@@ -647,9 +647,13 @@ export class ScreenSession {
       case "start":
         if (this.view.flow.kind === "lobby" && isFull(this.view.joints)) this.start();
         break;
-      case "set-team-name":
-        if (!this.mock && this.view.flow.kind === "lobby") this.setTeamName(message.name);
+      case "set-team-name": {
+        const { flow, teamName, teamNameInput } = this.view;
+        // 自動で付けた名前をそのまま決め直したときは、入力した名前にしない。全員が抜けたら外して次の番号にするため
+        const keepsAutoName = teamNameInput === "" && message.name === teamName;
+        if (!this.mock && flow.kind === "lobby" && !keepsAutoName) this.setTeamName(message.name);
         break;
+      }
       case "ready":
         this.dispatch({ type: "ready", joint: message.joint });
         this.checkHowto(performance.now());

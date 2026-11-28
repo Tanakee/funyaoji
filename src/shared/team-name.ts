@@ -18,7 +18,7 @@ const INVISIBLE_ONLY_PATTERN = /^[\s\p{Default_Ignorable_Code_Point}]*$/u;
 /** チーム名。NFKC で正規化して前後の空白を除き、1〜10文字にする */
 export const TeamName = v.pipe(
   v.string(),
-  v.maxLength(TEAM_NAME_RAW_MAX_LENGTH),
+  v.maxLength(TEAM_NAME_RAW_MAX_LENGTH, `チーム名は${TEAM_NAME_MAX_LENGTH}文字までです`),
   v.regex(WELL_FORMED_PATTERN, "チーム名に壊れた文字が含まれています"),
   // 全角の英数字や全角の空白を半角にそろえてから、前後の空白を除く
   v.normalize("NFKC"),
@@ -27,4 +27,6 @@ export const TeamName = v.pipe(
   v.check((name) => !INVISIBLE_ONLY_PATTERN.test(name), "チーム名を入れてください"),
   v.minGraphemes(1, "チーム名を入れてください"),
   v.maxGraphemes(TEAM_NAME_MAX_LENGTH, `チーム名は${TEAM_NAME_MAX_LENGTH}文字までです`),
+  // 正規化で長くなる文字がある。中継先でもう一度検証しても通るように、整えたあとの長さも抑える
+  v.maxLength(TEAM_NAME_RAW_MAX_LENGTH, `チーム名は${TEAM_NAME_MAX_LENGTH}文字までです`),
 );

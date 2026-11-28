@@ -56,7 +56,8 @@ export function Lobby({
 
   function submitTeamName() {
     if (leaving || draft === undefined || error !== undefined) return;
-    if (!blank) onSetTeamName(draft);
+    // 変えていない名前は送らない
+    if (!blank && validation?.success && validation.output !== teamName) onSetTeamName(draft);
     setDraft(undefined);
   }
 

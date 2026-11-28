@@ -1029,6 +1029,23 @@ describe("ScreenSession", () => {
     session.dispose();
   });
 
+  it("スマホが自動の名前をそのまま決め直しても、全員が抜けたら次の番号にする", async () => {
+    const session = await open(undefined, "");
+    room(FOUR);
+    handlers.onMessage({ type: "start", joint: "leftHip" });
+    expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
+    handlers.onMessage({ type: "phase", phase: "playing", mode: "normal", input: "tilt" });
+    expect(session.getSnapshot().flow.kind).toBe("lobby");
+    handlers.onMessage({ type: "set-team-name", name: "町内会チーム 1号", joint: "rightHip" });
+    expect(session.getSnapshot().teamNameInput).toBe("");
+    for (const joint of FOUR) {
+      const rest = session.getSnapshot().joints.filter((j) => j !== joint);
+      handlers.onMessage({ type: "room", roomCode: "ABCD", joints: rest, vacated: joint });
+    }
+    expect(session.getSnapshot().teamName).toBeUndefined();
+    session.dispose();
+  });
+
   it("チーム名が変わったときに送り、再接続で現在の名前を送り直す", async () => {
     const session = await open(undefined, "");
     const teamNames = () => sent.filter((message) => message.type === "team-name");

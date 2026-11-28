@@ -250,6 +250,12 @@ const rejected: { name: string; message: unknown }[] = [
 ];
 
 describe("メッセージのスキーマ", () => {
+  test("正規化で長くなる名前は、中継先で検証し直しても通るものだけを通す", () => {
+    // U+0344 は NFKC で2文字になる。整える前は100文字に収まるが、整えると198文字になる
+    const name = `a${"\u0344".repeat(99)}`;
+    expect(acceptedBy({ type: "set-team-name", name })).toEqual([]);
+  });
+
   test("チーム名のメッセージは共通の TeamName で名前を検証する", () => {
     const set = { type: "set-team-name", name: "　ＡＢＣ " };
     const teamName = { type: "team-name", name: set.name };
