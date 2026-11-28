@@ -9,6 +9,7 @@ import { modeSimOptions, type ModeSimOptions } from "./modes.ts";
 import { Moments } from "./moments.ts";
 import { Sim, initPhysics, type SimReadout } from "./sim.ts";
 import { SPEECH, SpeechPicker, speechTrigger } from "./speech.ts";
+import { hasSupport, type SupportState } from "./support.ts";
 import type { Game, GameOptions, GameResult, Seats } from "./types.ts";
 import { UNCLE_ART } from "./uncle-art/uncle-art.ts";
 import { createView } from "./view.ts";
@@ -39,6 +40,7 @@ declare global {
       practice: boolean;
       /** いまの走りか練習のモード */
       mode: Mode;
+      support: SupportState;
       torso: Pose;
       /** 関節の角度（rad） */
       joints: Record<Joint, number>;
@@ -57,6 +59,7 @@ export async function createGame({
   art,
   bubbleStyle,
   stringStyle,
+  supportStyle,
   slowmoStyle,
   sfxStyle,
   onProgress,
@@ -68,6 +71,7 @@ export async function createGame({
   const view = await createView(container, art ?? UNCLE_ART, {
     bubbleStyle,
     stringStyle,
+    supportStyle,
     sfxStyle,
     onStep: step,
   });
@@ -106,8 +110,8 @@ export async function createGame({
   }
 
   function resetExpression(): void {
-    uncleExpression = new UncleExpression();
-    setExpression("normal");
+    uncleExpression = new UncleExpression({ alwaysStrain: mode === "hard" });
+    setExpression(mode === "hard" ? "strain" : "normal");
   }
 
   function resumeSeats(): void {
@@ -181,6 +185,9 @@ export async function createGame({
         scene,
         practice: practicing,
         mode,
+        get support() {
+          return view.support;
+        },
         torso: state.poses.torso,
         joints: Object.fromEntries(
           Object.entries(readout!.joints).map(([joint, { angle }]) => [joint, angle]),
@@ -211,11 +218,14 @@ export async function createGame({
       stopped = false;
       resetExpression();
       resetMoments();
+      view.setSupport("attached");
+      view.setSweating(mode === "hard");
       setScene("countdown");
     },
     start() {
       sim.start();
       running = !stopped && sim.state().status === "running";
+      if (!hasSupport(mode)) view.setSupport("cut");
       setScene("playing");
     },
     practice(nextMode) {
@@ -229,6 +239,8 @@ export async function createGame({
       stopped = false;
       resetExpression();
       resetMoments();
+      view.setSupport(hasSupport(mode) ? "attached" : "none");
+      view.setSweating(!hasSupport(mode));
       setScene("lobby");
     },
     stop(options) {

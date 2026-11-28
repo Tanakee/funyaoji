@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { JOINTS, type PlayResult } from "../../shared/messages.ts";
+import { JOINTS, type Mode, type PlayResult } from "../../shared/messages.ts";
 import { GOAL_M } from "../game/index.ts";
 import { isFull } from "./flow.ts";
 import { INPUT_LABELS, MODE_LABELS } from "./Lobby.tsx";
@@ -18,6 +18,8 @@ export function parseResultLayout(search: string): ResultLayout {
 }
 
 const resultLayout = parseResultLayout(location.search);
+
+const DIVISIONS: Partial<Record<Mode, string>> = { hard: "もっとふにゃふにゃの部" };
 
 const HEADINGS: Record<Exclude<PlayResult["outcome"], "goal">, string> = {
   fell: "転んだ！",
@@ -63,7 +65,13 @@ export function ResultScreen({
       className={`overlay result-screen result-screen--${result.outcome} result-screen--${layout}`}
     >
       {result.outcome === "goal" ? (
-        <Certificate layout={layout} teamName={view.teamName} timeMs={result.timeMs} rank={rank} />
+        <Certificate
+          layout={layout}
+          teamName={view.teamName}
+          timeMs={result.timeMs}
+          rank={rank}
+          division={DIVISIONS[view.mode]}
+        />
       ) : (
         <Record
           title={HEADINGS[result.outcome]}
@@ -104,11 +112,13 @@ function Certificate({
   teamName,
   timeMs,
   rank,
+  division,
 }: {
   layout: ResultLayout;
   teamName: string | undefined;
   timeMs: number;
   rank: number | undefined;
+  division: string | undefined;
 }) {
   const [whole, fraction] = splitSeconds(timeMs);
   const stamp = rank !== undefined && (
@@ -123,6 +133,7 @@ function Certificate({
         <h1 id="result-title" className="certificate-title">
           賞状
         </h1>
+        {division && <p className="certificate-division">{division}</p>}
         {teamName && (
           <p className="certificate-team">
             {teamName}
@@ -148,6 +159,7 @@ function Certificate({
         <span id="result-title" className="certificate-title" role="heading" aria-level={1}>
           賞状
         </span>
+        {division && <span className="certificate-division">{division}</span>}
         {teamName && (
           <span className="certificate-team">
             {teamName}

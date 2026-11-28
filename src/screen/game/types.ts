@@ -4,6 +4,7 @@ import type { UncleArt } from "./art.ts";
 import type { ImpactOutcome, SfxStyle, SlowmoStyle } from "./moments.ts";
 import type { BubbleStyle } from "./speech.ts";
 import type { StringStyle } from "./strings.ts";
+import type { SupportStyle } from "./support.ts";
 
 /**
  * 関節ごとの入力。0〜1 の目標の位置。
@@ -57,6 +58,8 @@ export interface GameOptions {
   bubbleStyle?: BubbleStyle;
   /** 糸の見た目（?string= で切り替える）。省略時は DEFAULT_STRING_STYLE */
   stringStyle?: StringStyle;
+  /** 支え糸の見た目（?support= で切り替える）。省略時は DEFAULT_SUPPORT_STYLE */
+  supportStyle?: SupportStyle;
   /** 読み込みの段階が終わるたびに、終わった割合（0〜1）を渡す */
   onProgress?: (progress: number) => void;
 }

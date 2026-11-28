@@ -755,6 +755,11 @@ html[data-debug] .result-screen {
   outline: calc(1.5 * var(--u)) solid var(--color-ink);
   outline-offset: calc(-10 * var(--u));
 }
+.certificate-division {
+  color: var(--color-ink);
+  font-size: calc(26 * var(--u));
+  font-weight: 900;
+}
 .certificate-team {
   font-size: calc(28 * var(--u));
   font-weight: 900;
@@ -787,6 +792,9 @@ html[data-debug] .result-screen {
   letter-spacing: 0.6em;
   text-align: center;
 }
+.certificate--vertical .certificate-division {
+  padding-inline: 0.5em;
+}
 .certificate--vertical .certificate-team,
 .certificate--vertical .certificate-line {
   padding-block-start: 0;
@@ -813,6 +821,13 @@ html[data-debug] .result-screen {
   display: flex;
   align-items: baseline;
   gap: calc(28 * var(--u));
+}
+.certificate-head:has(.certificate-division) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.certificate--banner:has(.result-stamp) .certificate-head:has(.certificate-division) {
+  padding-inline-end: calc(96 * var(--u));
 }
 .certificate--banner .certificate-title {
   font-size: calc(44 * var(--u));

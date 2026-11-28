@@ -3,6 +3,7 @@ import { NEUTRAL_INPUTS } from "./body.ts";
 import { demoGait } from "./demo.ts";
 import { createGame } from "./game.ts";
 import type { SimOptions } from "./sim.ts";
+import type { SupportState } from "./support.ts";
 import type { View } from "./view.ts";
 
 // 作った Sim に渡したオプションを、作った順に残す
@@ -25,6 +26,7 @@ let frame: ((dtSec: number) => void) | undefined;
 vi.mock("./view.ts", () => {
   const createView: typeof import("./view.ts").createView = async () => {
     let speech: string | undefined;
+    let support: SupportState = "none";
     const view: View = {
       setScene() {},
       onFrame(callback) {
@@ -33,6 +35,13 @@ vi.mock("./view.ts", () => {
       setSeats() {},
       setCourse() {},
       setExpression() {},
+      setSupport(state) {
+        support = state;
+      },
+      get support() {
+        return support;
+      },
+      setSweating() {},
       say(text) {
         speech = text;
       },
@@ -69,12 +78,18 @@ test("ロビーの練習のあとにハードで始め、もう一度でも、�
   });
   try {
     game.practice("hard");
+    frame?.(1 / 60);
+    expect(window.__funyaojiGame?.support).toBe("none");
     game.reset("hard");
+    expect(window.__funyaojiGame?.support).toBe("attached");
     game.start();
+    expect(window.__funyaojiGame?.support).toBe("cut");
     frame?.(1 / 60);
     // もう一度
     game.reset("hard");
+    expect(window.__funyaojiGame?.support).toBe("attached");
     game.start();
+    expect(window.__funyaojiGame?.support).toBe("cut");
     frame?.(1 / 60);
     // 最初の1つは createGame が作る、まだ使わない Sim
     expect(created.slice(1)).toEqual([
