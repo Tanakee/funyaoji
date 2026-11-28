@@ -329,6 +329,7 @@ body {
   align-items: center;
   gap: clamp(6px, 1.1dvh, 10px);
   text-align: center;
+  overflow-y: auto;
 }
 
 .lobby-room {
@@ -488,6 +489,59 @@ body {
   width: 100%;
   display: grid;
   gap: clamp(6px, 1.1dvh, 10px);
+}
+
+.lobby-team-name {
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.lobby-team-name-form {
+  display: grid;
+  gap: 6px;
+}
+
+.lobby-team-name-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 2px solid var(--muted);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  user-select: text;
+}
+
+.lobby-team-name-form p {
+  margin: 0;
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.lobby-team-name-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.team-name-button {
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 2px solid var(--muted);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 16px;
+}
+
+.team-name-button:disabled {
+  background: var(--surface);
+  opacity: 0.55;
+}
+
+.team-name-button:enabled:active {
+  background: var(--inactive-soft);
 }
 
 .start-button {
