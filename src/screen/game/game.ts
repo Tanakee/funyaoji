@@ -60,7 +60,6 @@ export async function createGame({
   step();
   const view = await createView(container, art ?? UNCLE_ART, { bubbleStyle, onStep: step });
   const picker = new SpeechPicker();
-  let spoken = false;
   let sim = new Sim();
   let practicing = false;
   // いまの走りか練習のモード。reset と practice で物理演算（Sim）に渡す
@@ -96,11 +95,10 @@ export async function createGame({
     if (!stopped) {
       setExpression(uncleExpression.update(inputs, performance.now(), state.result?.outcome));
     }
-    if (state.result && !spoken) {
-      spoken = true;
-      const trigger = speechTrigger(state.result, sim.readout().sittingMs);
-      if (SPEECH.showOn[trigger]) view.say(picker.next(trigger));
-    }
+    const result = reported ? undefined : state.result;
+    const trigger = result && speechTrigger(result, sim.readout().sittingMs);
+    const speech = trigger && SPEECH.showOn[trigger] ? picker.next(trigger) : undefined;
+    if (speech !== undefined) view.say(speech);
     view.render(state, inputs, dtSec);
     if (import.meta.env.DEV) {
       window.__funyaojiGame = {
@@ -119,11 +117,11 @@ export async function createGame({
         ) as Record<Joint, number>,
       };
     }
-    if (state.result && !reported) {
+    if (result) {
       reported = true;
       // ゴールは FINISH の間、プレイ中の表示を残す。呼び出し側が stop({ showResult }) で結果にする
-      if (state.result.outcome !== "goal") setScene("result");
-      onEnd(state.result);
+      if (result.outcome !== "goal") setScene("result");
+      onEnd(trigger === "sat" ? { outcome: "sat", distanceM: result.distanceM } : result, speech);
     }
   });
 
@@ -141,7 +139,6 @@ export async function createGame({
       reported = false;
       stopped = false;
       resetExpression();
-      spoken = false;
       view.say(undefined);
       setScene("countdown");
     },
@@ -159,7 +156,6 @@ export async function createGame({
       reported = false;
       stopped = false;
       resetExpression();
-      spoken = false;
       view.say(undefined);
       setScene("lobby");
     },
