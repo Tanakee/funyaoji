@@ -44,7 +44,7 @@ import {
 import { INITIAL_FLOW, isFull, reduce, type Flow, type FlowEvent } from "./flow.ts";
 import { prepareScreen } from "./roomConnection.ts";
 import type { ResultMock } from "./resultMock.ts";
-import { SynthAudio, type AudioState, type ScreenAudio } from "./audio.ts";
+import { ScreenAudioPlayer, type AudioState, type ScreenAudio } from "./audio.ts";
 
 /** この時間のうちに tilt が届いた関節を、入力が効いている（active）とする（docs/api.md の status） */
 export const ACTIVE_WINDOW_MS = 500;
@@ -310,7 +310,7 @@ export class ScreenSession {
   ) {
     this.stage = stage;
     this.mock = mock;
-    this.audio = audio ?? new SynthAudio((state) => this.update({ audio: state }));
+    this.audio = audio ?? new ScreenAudioPlayer((state) => this.update({ audio: state }));
     this.view = { ...this.view, debug: { enabled: debugEnabled, autoplay: false } };
   }
 
@@ -1038,7 +1038,10 @@ export class ScreenSession {
         break;
       case "countdown":
         // 最初の表示の前（遅いスマホに届くのを待つあいだ）は鳴らさない
-        if (next.step.label !== "") this.audio.play("countdown");
+        if (next.step.label !== "") {
+          const last = COUNTDOWNS[next.countdownKind].steps.at(-1);
+          this.audio.play(next.step.label === last?.label ? "countdownLast" : "countdown");
+        }
         if (event.type === "start" || event.type === "restart" || event.type === "begin") {
           // 始めに phase を送り、スマホの画面を切り替えて、途中参加を断る
           // 前の走りのキーボードの入力を持ち越さない。スマホの関節は、次の tilt で上書きされる
@@ -1087,7 +1090,7 @@ export class ScreenSession {
         void this.loadRanking(next);
         clearTimeout(this.countdownTimer);
         if (next.result.outcome === "fell" || next.result.outcome === "sat") {
-          this.audio.play("fell");
+          this.audio.play(next.result.outcome);
         }
         this.send({ type: "phase", phase: "result", result: next.result });
         break;
