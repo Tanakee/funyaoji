@@ -32,14 +32,16 @@ function stairs(from: number, count: number, tread: number, rise: number, topWid
   return blocks;
 }
 
-export const HURDLE = { width: 0.04, height: 0.04 } as const;
-export const STAIR = { count: 2, tread: 0.6, rise: 0.04, topWidth: 1.2 } as const;
+// 高さは、お手本の歩き方とその変形を物理で走らせて決めた（docs/game.md の「障害物モード」）。
+// ハードル・1段とも 8cm にすると、ゴールできる歩き方が急に減る
+export const HURDLE = { width: 0.1, height: 0.06 } as const;
+export const STAIR = { from: 4.3, count: 3, tread: 0.5, rise: 0.06, topWidth: 1.0 } as const;
 
 /** 障害物モードのコース。決まった場所に置く（毎回同じ） */
 export const OBSTACLE_COURSE: readonly Block[] = [
-  { kind: "hurdle", x: 2.5, ...HURDLE },
-  ...stairs(4.5, STAIR.count, STAIR.tread, STAIR.rise, STAIR.topWidth),
-  { kind: "hurdle", x: 8.8, ...HURDLE },
+  { kind: "hurdle", x: 2.4, ...HURDLE },
+  ...stairs(STAIR.from, STAIR.count, STAIR.tread, STAIR.rise, STAIR.topWidth),
+  { kind: "hurdle", x: 9.0, ...HURDLE },
 ];
 
 /** モードのコース。障害物の無いモードは空 */
