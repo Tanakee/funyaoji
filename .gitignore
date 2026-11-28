@@ -3,3 +3,6 @@ node_modules
 *.log
 .DS_Store
 .cloudflare
+
+# 第三者の音源（Cloudflare R2 から配る）。公開のリポジトリに置かない（docs/cloudflare.md の「音のファイル」）
+/r2-audio/

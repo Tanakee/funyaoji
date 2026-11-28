@@ -1,9 +1,33 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite-plus";
+import { readFile } from "node:fs/promises";
+import { defineConfig, type Plugin } from "vite-plus";
+import { audioKey } from "./src/shared/audio.ts";
+
+function localAudio(): Plugin {
+  return {
+    name: "local-audio",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        if (req.method !== "GET" && req.method !== "HEAD") return next();
+        const key = audioKey(req.url?.split("?", 1)[0] ?? "");
+        if (!key) return next();
+        // r2-audio/ は R2 と同じキーで素材を置く、git の追跡対象外のフォルダー（docs/cloudflare.md）。
+        const file = await readFile(new URL(`./r2-audio/${key}`, import.meta.url)).catch(
+          () => undefined,
+        );
+        if (!file) return next();
+        res.setHeader("Content-Type", "audio/mpeg");
+        res.setHeader("Content-Length", file.length);
+        res.end(req.method === "HEAD" ? undefined : file);
+      });
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react(), cloudflare()],
+  plugins: [react(), localAudio(), cloudflare()],
   environments: {
     client: {
       build: {

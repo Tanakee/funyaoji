@@ -123,6 +123,24 @@
 
 - 使った数は、Cloudflare のダッシュボード（Workers & Pages → Durable Objects）で見られる。Durable Objects のメトリクスは 20 通で1回にする前の実際の数なので、上の計算より大きく見えることがある（[Durable Objects: Pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) の脚注）
 
+## 音のファイル
+
+スクリーンの音のうち、かまタマゴと効果音ラボの素材は、規約で再配布が禁止されているので、公開のリポジトリに置かない（どの音がどれかは `src/screen/ui/sounds.ts`、遊ぶ人から見た音は [ゲームの進行](game.md) の「スクリーンの音」）。R2 のバケットに置き、Worker が `/audio/<キー>` で返す。
+
+| 項目 | 内容 |
+|---|---|
+| バケット | `funyaoji-audio`（`cloudflare.config.ts` の `AUDIO`） |
+| キー | `src/screen/ui/sounds.ts` の URL から `/audio/` を除いたもの（例 `sfx/whistle-pip.mp3`） |
+| ローカル | リポジトリの直下の `r2-audio/<キー>`。`.gitignore` に入れている。開発サーバーがこのフォルダから返す |
+
+- バケットが無いとデプロイが失敗する。`AUDIO` を足した PR のプレビューより前に、バケットを作っておく
+- 本番とプレビューは同じバケットを読む。プレビューで音を差し替えて試すと、本番の音も変わる。試すときは別のキーで上げる
+- ファイルはリポジトリに無いので、GitHub Actions では上げられない。足す・差し替えるときは、手で上げる。上げるのは、R2 を書けるロールの人
+  - 上げ方：`npx cf r2 objects put <キー> --bucket-name funyaoji-audio --file r2-audio/<キー> --content-type audio/mpeg`
+- Worker は `Cache-Control: public, max-age=86400` で返す。同じキーで差し替えると、ブラウザによっては1日まで前の音が鳴る。差し替えるときは、キーの名前を変えて `src/screen/ui/sounds.ts` も直す
+- ローカルで `r2-audio/` が空でも、読めなかった音は合成音で鳴るので、開発は進められる。本物の音で試すときは、本番の `/audio/<キー>` から取って、同じキーの場所に置く
+- `src/screen/ui/sounds/` のピストルの音は lumina-sfx から書き出したもので、規約でリポジトリに置ける。R2 には上げない
+
 ## データや URL に影響する変更
 
 | 変更 | 影響 |

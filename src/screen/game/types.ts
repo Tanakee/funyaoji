@@ -41,8 +41,11 @@ export interface GameOptions {
   container: HTMLElement;
   /** 毎フレーム読む入力。呼び出し側が持ち、書き換える。ゲームは書き換えない */
   inputs: JointInputs;
-  /** ゴール・転倒のどちらかで、1回の走りにつき1回だけ呼ぶ */
-  onEnd: (result: GameResult) => void;
+  /**
+   * ゴール・転倒のどちらかで、1回の走りにつき1回だけ呼ぶ。
+   * 胴体が SIT_MS の間低いままで座り込んだ場合は、結果を fell とし、sat に true を渡す。
+   */
+  onEnd: (result: GameResult, detail: { sat: boolean }) => void;
   /** おじさんの部位画像。省略時は UNCLE_ART を使う */
   art?: UncleArt;
   /** デバッグで吹き出しの形を切り替える。省略時は SPEECH.defaultStyle */

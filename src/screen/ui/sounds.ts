@@ -1,0 +1,64 @@
+import pistolUrl from "./sounds/pistol.mp3";
+
+export type SoundSlot =
+  | "bgm"
+  | "join"
+  | "countdown"
+  | "countdownLast"
+  | "start"
+  | "goal"
+  | "cheer"
+  | "fell"
+  | "sat"
+  | "groan";
+
+export interface SoundFile {
+  url: string;
+  gain: number;
+}
+
+// 外部素材はリポジトリに置かず、Worker が R2 から配信する（docs/cloudflare.md）。
+const r2Url = (key: string): string => `/audio/${key}`;
+
+// gain はマスター音量に掛ける倍率。短い効果音はピーク -1 dBFS、BGM と歓声は -18 LUFS に調整済み。
+export const SOUND_FILES: Record<SoundSlot, SoundFile> = {
+  bgm: { url: r2Url("bgm/tengoku-to-jigoku.mp3"), gain: 0.3 },
+  join: { url: r2Url("sfx/taiko-kaka.mp3"), gain: 0.5 },
+  countdown: { url: r2Url("sfx/whistle-pip.mp3"), gain: 0.4 },
+  countdownLast: { url: r2Url("sfx/whistle-long.mp3"), gain: 0.4 },
+  start: { url: pistolUrl, gain: 0.7 },
+  goal: { url: r2Url("sfx/fanfare.mp3"), gain: 0.55 },
+  cheer: { url: r2Url("sfx/cheer-outdoor.mp3"), gain: 0.6 },
+  fell: { url: r2Url("sfx/fall-dotein.mp3"), gain: 0.7 },
+  sat: { url: r2Url("sfx/fall-dosa.mp3"), gain: 0.7 },
+  groan: { url: r2Url("sfx/crowd-aa.mp3"), gain: 0.6 },
+};
+
+export type SoundEffect =
+  | "join"
+  | "countdown"
+  | "countdownLast"
+  | "start"
+  | "goal"
+  | "fell"
+  | "sat";
+
+// 最初の音だけ、ファイルを使えないときに合成音で鳴らす。
+export const EFFECT_LAYERS: Record<SoundEffect, readonly { slot: SoundSlot; delayS: number }[]> = {
+  join: [{ slot: "join", delayS: 0 }],
+  countdown: [{ slot: "countdown", delayS: 0 }],
+  countdownLast: [{ slot: "countdownLast", delayS: 0 }],
+  start: [{ slot: "start", delayS: 0 }],
+  goal: [
+    { slot: "goal", delayS: 0 },
+    { slot: "cheer", delayS: 0.2 },
+  ],
+  fell: [
+    { slot: "fell", delayS: 0 },
+    { slot: "groan", delayS: 0.3 },
+  ],
+  sat: [
+    { slot: "sat", delayS: 0 },
+    { slot: "groan", delayS: 0.3 },
+  ],
+};

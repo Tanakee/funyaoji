@@ -6,13 +6,15 @@ export default defineConfig({
     name: "funyaoji",
     compatibilityDate: "2026-11-20",
     entrypoint,
-    assets: { runWorkerFirst: ["/api/*"] },
+    assets: { runWorkerFirst: ["/api/*", "/audio/*"] },
     exports: {
       Room: exports.durableObject({ storage: "sqlite" }),
       Ranking: exports.durableObject({ storage: "sqlite" }),
       RoomGate: exports.durableObject({ storage: "sqlite" }),
     },
     env: {
+      // 公開リポジトリに置けない外部の音声素材。デプロイ前にバケットを作る（アップロード手順は docs/cloudflare.md）。
+      AUDIO: bindings.r2({ name: "funyaoji-audio" }),
       // POST /api/rooms を IP ごとに1分に10回まで（設計の「ルームを作る API の乱用」）。
       // namespace はアカウントの中で重ならない整数。ロケーションごとに数えるので、厳密ではない
       ROOM_RATE_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),

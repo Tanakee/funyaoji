@@ -9,6 +9,7 @@ import {
   type SubmitRankingResponse,
   type TooManyRequests,
 } from "../shared/api.ts";
+import { audioKey } from "../shared/audio.ts";
 import { InputMethod, Mode, type RejectedMessage } from "../shared/messages.ts";
 import {
   isRoomCode,
@@ -52,6 +53,20 @@ let roomGateClosedUntil = 0;
 const ROOM_LOCATION_HINT = "apac";
 
 const app = new Hono<{ Bindings: Env }>();
+
+app.get("/audio/*", async (c) => {
+  const key = audioKey(new URL(c.req.url).pathname);
+  if (!key) return c.notFound();
+  const object = await c.env.AUDIO.get(key, { onlyIf: c.req.raw.headers });
+  if (!object) return c.notFound();
+  const headers = new Headers();
+  object.writeHttpMetadata(headers);
+  headers.set("ETag", object.httpEtag);
+  if (!headers.has("Content-Type")) headers.set("Content-Type", "audio/mpeg");
+  headers.set("Cache-Control", "public, max-age=86400");
+  if (!("body" in object)) return new Response(null, { status: 304, headers });
+  return new Response(object.body, { headers });
+});
 
 app.get("/api/ping", async (c) => {
   const count = await c.executionCtx.exports.Room.getByName(PING_OBJECT_NAME).countCall();
