@@ -17,6 +17,7 @@ import {
   type RoomMessage,
   type ServerToPhoneMessage,
   type ServerToScreenMessage,
+  type TeamNameMessage,
 } from "../shared/messages.ts";
 import { parseMessage } from "../shared/parse.ts";
 import { upgradeStoredPhase, type StoredPhase } from "./stored-phase.ts";
@@ -60,6 +61,8 @@ const CLOSED_KEY = "closed";
 const PHASE_KEY = "phase";
 /** 遊び方の間にスクリーンから最後に受信した howto */
 const HOWTO_KEY = "howto";
+/** スクリーンから最後に受信した team-name */
+const TEAM_NAME_KEY = "teamName";
 /** サーバーの時計でカウントダウンが終わる時刻（ミリ秒） */
 const COUNTDOWN_ENDS_AT_KEY = "countdownEndsAt";
 /** 誰もいないルームを消す時刻（ミリ秒）。誰かが接続しているあいだは無い */
@@ -119,10 +122,11 @@ export class Room extends DurableObject<Env> {
     }
     const { 0: client, 1: server } = new WebSocketPair();
     const roomCode = await this.ctx.storage.get<string>(ROOM_CODE_KEY);
-    const [storedPhase, countdownEndsAt, howto] = await Promise.all([
+    const [storedPhase, countdownEndsAt, howto, teamName] = await Promise.all([
       this.ctx.storage.get<StoredPhase>(PHASE_KEY),
       role === "phone" ? this.ctx.storage.get<number>(COUNTDOWN_ENDS_AT_KEY) : undefined,
       role === "phone" ? this.ctx.storage.get<HowtoMessage>(HOWTO_KEY) : undefined,
+      role === "phone" ? this.ctx.storage.get<TeamNameMessage>(TEAM_NAME_KEY) : undefined,
     ]);
     const phase = upgradeStoredPhase(storedPhase);
 
@@ -153,6 +157,7 @@ export class Room extends DurableObject<Env> {
             phase,
             countdownEndsAt,
             howto,
+            teamName,
             joint,
             clientId,
             returning !== undefined,
@@ -309,6 +314,13 @@ export class Room extends DurableObject<Env> {
       case "ready":
         this.sendToScreens({ type: received.type, joint });
         break;
+      case "set-team-name": {
+        const phase = upgradeStoredPhase(await this.ctx.storage.get<StoredPhase>(PHASE_KEY));
+        if (phase === undefined || phase.phase === "lobby") {
+          this.sendToScreens({ ...received, joint });
+        }
+        break;
+      }
       case "leave":
         await this.leave(ws, joint);
         break;
@@ -362,6 +374,10 @@ export class Room extends DurableObject<Env> {
         void this.ctx.storage.put(HOWTO_KEY, received);
         this.sendToPhones(received);
         break;
+      case "team-name":
+        void this.ctx.storage.put(TEAM_NAME_KEY, received);
+        this.sendToPhones(received);
+        break;
       case "status":
         this.sendToPhones(received);
         break;
@@ -380,7 +396,13 @@ export class Room extends DurableObject<Env> {
   private async closeRoom(): Promise<void> {
     await this.ctx.blockConcurrencyWhile(async () => {
       await this.ctx.storage.put(CLOSED_KEY, true);
-      await this.ctx.storage.delete([PHASE_KEY, HOWTO_KEY, RESERVATIONS_KEY, DELETE_AT_KEY]);
+      await this.ctx.storage.delete([
+        PHASE_KEY,
+        HOWTO_KEY,
+        TEAM_NAME_KEY,
+        RESERVATIONS_KEY,
+        DELETE_AT_KEY,
+      ]);
       await this.ctx.storage.deleteAlarm();
       for (const ws of this.ctx.getWebSockets()) {
         markDeparted(ws);
@@ -557,7 +579,7 @@ export class Room extends DurableObject<Env> {
   }
 
   /**
-   * 保存済みの phase と howto があれば、joined のあとにこの順で送る。
+   * 保存済みの phase・howto・team-name があれば、joined のあとにこの順で送る。
    * returning は、予約か置き換えで、同じ ID のスマホに関節を返したとき true
    */
   private acceptPhone(
@@ -566,6 +588,7 @@ export class Room extends DurableObject<Env> {
     phase: PhaseMessage | undefined,
     countdownEndsAt: number | undefined,
     howto: HowtoMessage | undefined,
+    teamName: TeamNameMessage | undefined,
     joint: Joint,
     clientId: string | undefined,
     returning: boolean,
@@ -609,6 +632,7 @@ export class Room extends DurableObject<Env> {
         send(ws, howto);
       }
     }
+    if (teamName !== undefined) send(ws, teamName);
     // 置き換えのときは関節が変わらないが、新しい接続に room を届けるために送る
     this.broadcastRoom(roomCode);
   }

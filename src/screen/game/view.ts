@@ -322,7 +322,7 @@ export async function createView(
   observer.observe(container);
 
   const backdrop = createBackdrop(app.renderer);
-  // 重なりの順：ルーラー → 後ろの糸 → おじさん → 前の糸 → 手 → 部位の名前 → 吹き出し → HUD
+  // 重なりの順：ルーラー → 後ろの糸 → おじさん → 砂ぼこり → 前の糸 → 手 → 部位の名前 → 吹き出し → HUD
   const ruler = new Graphics();
   const labelLayer = new Container();
   const rulerLabels = new Map<string, Text>();
@@ -460,7 +460,7 @@ export async function createView(
 
   const bubble = createSpeechBubble(options.bubbleStyle ?? SPEECH.defaultStyle);
   const moments = createMomentsView(app.renderer, options.sfxStyle);
-  // 転倒・座り込みの横揺れで、背景からおじさんとテープまでをまとめて揺らす。手・札・HUD は揺らさない。
+  // 転倒・座り込みの横揺れで、背景からおじさん・砂ぼこり・テープまでをまとめて揺らす。手・札・HUD は揺らさない。
   // 後ろの糸は重なりの都合で scenery に入れるが、揺れを打ち消して手と同じ画面の座標で描く（render）
   const scenery = new Container();
   scenery.addChild(
@@ -471,6 +471,7 @@ export async function createView(
     startLabel,
     puppeteer.back,
     world,
+    backdrop.front,
     moments.tape,
   );
   app.stage.addChild(
@@ -523,9 +524,11 @@ export async function createView(
   let courseMarks: Landmark[] = [];
   const camera = new Camera();
   let playing = false;
+  let resultScene = false;
   function setScene(scene: Scene, nowMs = performance.now()): void {
     playing = scene === "playing";
-    startLabel.visible = scene !== "result";
+    resultScene = scene === "result";
+    startLabel.visible = !resultScene;
     hud.visible = playing;
     route.visible = playing;
     backdrop.setBuntingVisible(scene === "countdown" || scene === "playing");
@@ -598,6 +601,7 @@ export async function createView(
     puppeteer.layout(seatLayer.x, ui);
     // 糸の両端は画面の座標（手は揺れず、糸の先は揺れた脚に付く）。scenery の揺れの分を戻す
     puppeteer.back.x -= shake;
+    puppeteer.setRetracted(moment.goal || resultScene);
     SEATS.forEach((joint, i) => {
       const { partGlow, stringAt } = seatGraphics[i];
       const seat = currentSeats?.[joint];

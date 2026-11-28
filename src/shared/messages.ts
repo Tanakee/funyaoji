@@ -1,6 +1,7 @@
 // メッセージの仕様は docs/api.md
 import * as v from "valibot";
 import { COUNTDOWN_KINDS } from "./countdown.ts";
+import { TeamName } from "./team-name.ts";
 
 // 参加順に割り当てる順番
 export const JOINTS = ["rightHip", "leftHip", "rightKnee", "leftKnee"] as const;
@@ -134,6 +135,21 @@ export type ReadyMessage = v.InferOutput<typeof ReadyMessage>;
 export const RelayedReadyMessage = v.object({ ...ReadyMessage.entries, joint: Joint });
 export type RelayedReadyMessage = v.InferOutput<typeof RelayedReadyMessage>;
 
+export const SetTeamNameMessage = v.object({
+  type: v.literal("set-team-name"),
+  name: TeamName,
+});
+export type SetTeamNameMessage = v.InferOutput<typeof SetTeamNameMessage>;
+
+export const RelayedSetTeamNameMessage = v.object({ ...SetTeamNameMessage.entries, joint: Joint });
+export type RelayedSetTeamNameMessage = v.InferOutput<typeof RelayedSetTeamNameMessage>;
+
+export const TeamNameMessage = v.object({
+  type: v.literal("team-name"),
+  name: v.optional(TeamName),
+});
+export type TeamNameMessage = v.InferOutput<typeof TeamNameMessage>;
+
 // 接続が生きていることを知らせる。サーバーは中継せず、同じ文字列をそのまま返す
 export const HeartbeatMessage = v.object({ type: v.literal("heartbeat") });
 export type HeartbeatMessage = v.InferOutput<typeof HeartbeatMessage>;
@@ -165,6 +181,7 @@ export const ServerToPhoneMessage = v.variant("type", [
   RoomMessage,
   PhaseMessage,
   HowtoMessage,
+  TeamNameMessage,
   StatusMessage,
   PingMessage,
   HeartbeatMessage,
@@ -184,6 +201,7 @@ export const ServerToScreenMessage = v.variant("type", [
   RelayedStartMessage,
   RelayedRetryMessage,
   RelayedReadyMessage,
+  RelayedSetTeamNameMessage,
   HowtoMessage,
   HeartbeatMessage,
 ]);
@@ -195,6 +213,7 @@ export const PhoneToServerMessage = v.variant("type", [
   StartMessage,
   RetryMessage,
   ReadyMessage,
+  SetTeamNameMessage,
   HeartbeatMessage,
   LeaveMessage,
 ]);
@@ -204,6 +223,7 @@ export const ScreenToServerMessage = v.variant("type", [
   CloseRoomMessage,
   PhaseMessage,
   HowtoMessage,
+  TeamNameMessage,
   StatusMessage,
   PingMessage,
   HeartbeatMessage,

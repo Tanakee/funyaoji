@@ -6,6 +6,7 @@ import type {
   Joint,
   ReadyMessage,
   RetryMessage,
+  SetTeamNameMessage,
   StartMessage,
 } from "../shared/messages.ts";
 import { startCamera } from "./camera/camera.ts";
@@ -19,7 +20,7 @@ const ALIVE_INTERVAL_MS = 1_000;
 interface PhoneSession {
   stop(): void;
   leave(): void;
-  send(message: StartMessage | RetryMessage | ReadyMessage): boolean;
+  send(message: StartMessage | RetryMessage | ReadyMessage | SetTeamNameMessage): boolean;
   /** 操作方法を切り替える。スクリーンが phase で知らせてくる。同じものなら何もしない */
   setInput(input: InputMethod): void;
 }

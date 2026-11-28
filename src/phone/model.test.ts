@@ -75,6 +75,25 @@ describe("JumpFilter", () => {
 });
 
 describe("reduce", () => {
+  it("チーム名は team-name で更新し、つなぎ直しても次の通知まで残す", () => {
+    const joined = run(joinedEvents);
+    expect(joined).toMatchObject({ kind: "joined", teamName: undefined });
+    const named = reduce(joined, message({ type: "team-name", name: "チームABC" }));
+    expect(named).toMatchObject({ teamName: "チームABC" });
+    const rejoined = run(
+      [
+        connection({ status: "reconnecting", attempt: 1 }),
+        message({ type: "joined", joint: "leftKnee" }),
+        message({ type: "room", roomCode: "K7Q2", joints: ["leftKnee"] }),
+      ],
+      named,
+    );
+    expect(rejoined).toMatchObject({ link: "open", teamName: "チームABC" });
+    expect(reduce(rejoined, message({ type: "team-name" }))).toMatchObject({
+      teamName: undefined,
+    });
+  });
+
   const playing = { type: "phase", phase: "playing", mode: "normal", input: "tilt" } as const;
   const countdown = { kind: "count", durationMs: 3_000, remainingMs: 2_000 } as const;
 

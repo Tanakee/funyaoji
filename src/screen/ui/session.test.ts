@@ -460,7 +460,10 @@ describe("ScreenSession", () => {
       sent.length = 0;
       connectionOpen = true;
       handlers.onStateChange?.({ status: "open" });
-      expect(sent).toEqual([{ type: "howto", ready: [] }]);
+      expect(sent).toEqual([
+        { type: "team-name", name: "テスト" },
+        { type: "howto", ready: [] },
+      ]);
       expect(session.getSnapshot().flow).toEqual({ kind: "howto", ready: [] });
       await vi.advanceTimersByTimeAsync(100);
       expect(session.getSnapshot().flow.kind).toBe("howto");
@@ -966,6 +969,7 @@ describe("ScreenSession", () => {
     room(FOUR);
     press("Space");
     expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
+    expect(sent).toContainEqual({ type: "team-name", name: "町内会チーム 1号" });
     expect(storage.getItem).toHaveBeenCalledWith("funyaoji:auto-team-number");
     expect(storage.setItem).toHaveBeenCalledExactlyOnceWith("funyaoji:auto-team-number", "1");
     session.dispose();
@@ -1047,6 +1051,70 @@ describe("ScreenSession", () => {
     expect(session.getSnapshot().ranking).toEqual({ status: "ready", rankings });
     press("KeyR");
     expect(session.getSnapshot().speech).toBeUndefined();
+    session.dispose();
+  });
+
+  it("スマホからのチーム名はロビーで上書きでき、プレイ中と結果では無視する", async () => {
+    const session = await open();
+    handlers.onMessage({ type: "set-team-name", name: "最初の名前", joint: "rightHip" });
+    expect(session.getSnapshot().teamName).toBe("最初の名前");
+    handlers.onMessage({ type: "set-team-name", name: "次の名前", joint: "leftKnee" });
+    expect(session.getSnapshot().teamName).toBe("次の名前");
+
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(session.getSnapshot().flow.kind).toBe("playing");
+    handlers.onMessage({ type: "set-team-name", name: "プレイ中", joint: "rightHip" });
+    expect(session.getSnapshot().teamName).toBe("次の名前");
+
+    game.onEnd({ outcome: "fell", distanceM: 1 });
+    await vi.advanceTimersByTimeAsync(FINISH_MS);
+    expect(session.getSnapshot().flow.kind).toBe("result");
+    handlers.onMessage({ type: "set-team-name", name: "結果", joint: "rightHip" });
+    expect(session.getSnapshot().teamName).toBe("次の名前");
+    session.dispose();
+  });
+
+  it("スマホが自動の名前をそのまま決め直しても、全員が抜けたら次の番号にする", async () => {
+    const session = await open(undefined, "");
+    room(FOUR);
+    handlers.onMessage({ type: "start", joint: "leftHip" });
+    expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
+    handlers.onMessage({ type: "phase", phase: "playing", mode: "normal", input: "tilt" });
+    expect(session.getSnapshot().flow.kind).toBe("lobby");
+    handlers.onMessage({ type: "set-team-name", name: "町内会チーム 1号", joint: "rightHip" });
+    expect(session.getSnapshot().teamNameInput).toBe("");
+    for (const joint of FOUR) {
+      const rest = session.getSnapshot().joints.filter((j) => j !== joint);
+      handlers.onMessage({ type: "room", roomCode: "ABCD", joints: rest, vacated: joint });
+    }
+    expect(session.getSnapshot().teamName).toBeUndefined();
+    session.dispose();
+  });
+
+  it("チーム名が変わったときに送り、再接続で現在の名前を送り直す", async () => {
+    const session = await open(undefined, "");
+    const teamNames = () => sent.filter((message) => message.type === "team-name");
+    expect(teamNames()).toEqual([{ type: "team-name" }]);
+    handlers.onMessage({ type: "set-team-name", name: "新しい名前", joint: "rightHip" });
+    session.setTeamName(" 新しい名前 ");
+    room(FOUR);
+    const named = { type: "team-name", name: "新しい名前" };
+    expect(teamNames()).toEqual([{ type: "team-name" }, named]);
+
+    connectionOpen = false;
+    handlers.onStateChange?.({ status: "reconnecting", attempt: 1 });
+    connectionOpen = true;
+    handlers.onStateChange?.({ status: "open" });
+    expect(teamNames()).toEqual([{ type: "team-name" }, named, named]);
+
+    connectionOpen = false;
+    handlers.onStateChange?.({ status: "reconnecting", attempt: 1 });
+    session.setTeamName("");
+    expect(teamNames()).toEqual([{ type: "team-name" }, named, named]);
+    connectionOpen = true;
+    handlers.onStateChange?.({ status: "open" });
+    expect(teamNames()).toEqual([{ type: "team-name" }, named, named, { type: "team-name" }]);
     session.dispose();
   });
 
@@ -1206,6 +1274,9 @@ describe("ScreenSession", () => {
     old.handlers.onMessage({ type: "room-closed" });
     await pending;
     expect(old.closed).toBe(true);
+    expect(next.sent.filter((message) => message.type === "team-name")).toEqual([
+      { type: "team-name", name: "テスト" },
+    ]);
     expect(calls).toEqual(["practice", "reset", "stop", "practice"]);
     // ルームを閉じて止めるときは、結果の画面にしない
     expect(stopOptions).toEqual([undefined]);

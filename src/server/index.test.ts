@@ -323,6 +323,82 @@ describe("GET /api/rooms/:roomCode/ws", () => {
     },
   );
 
+  test("スマホのチーム名は正規化して担当の関節を付け、11文字なら捨てる", async () => {
+    const roomCode = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode);
+    await phones[2]!.send(JSON.stringify({ type: "set-team-name", name: "あ".repeat(11) }));
+    await phones[2]!.send(
+      JSON.stringify({ type: "set-team-name", name: "ＡＢＣ", joint: "leftHip" }),
+    );
+    expect(await screen.next()).toEqual({ type: "set-team-name", name: "ABC", joint: "rightKnee" });
+
+    const phase = { type: "phase", phase: "lobby", input: "tilt" };
+    await phones[3]!.next(); // room
+    await screen.send(JSON.stringify(phase));
+    expect(await phones[3]!.next()).toEqual(phase);
+    await phones[3]!.send(JSON.stringify({ type: "set-team-name", name: "次の名前" }));
+    expect(await screen.next()).toEqual({
+      type: "set-team-name",
+      name: "次の名前",
+      joint: "leftKnee",
+    });
+    await closeAll([screen, ...phones]);
+  });
+
+  test.each([
+    { type: "phase", phase: "playing", mode: "normal", input: "tilt" },
+    { type: "phase", phase: "result", result: { outcome: "fell", distanceM: 1 } },
+  ])("$phase の間はスマホのチーム名を捨てる", async (phase) => {
+    const roomCode = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode);
+    const phone = phones[3]!;
+    await phone.next(); // room
+    await screen.send(JSON.stringify(phase));
+    expect(await phone.next()).toEqual(phase);
+    await phone.send(JSON.stringify({ type: "set-team-name", name: "変更" }));
+    await phone.send(JSON.stringify({ type: "ready" }));
+    expect(await screen.next()).toEqual({ type: "ready", joint: "leftKnee" });
+    await closeAll([screen, ...phones]);
+  });
+
+  test("チーム名を全員に送り、あとから参加したスマホにも room の前に最後の名前を送る", async () => {
+    const roomCode = await createRoom();
+    const screen = new Client(roomCode, "screen");
+    await screen.next(); // room
+    const phones = [];
+    for (let i = 0; i < 3; i++) {
+      const phone = new Client(roomCode, "phone");
+      await phone.next(); // joined
+      await screen.next(); // room
+      phones.push(phone);
+    }
+    for (const [i, phone] of phones.entries()) {
+      for (let received = i; received < phones.length; received++) {
+        expect(await phone.next()).toMatchObject({ type: "room" });
+      }
+    }
+
+    for (const name of ["最初の名前", "最後の名前"]) {
+      const teamName = { type: "team-name", name };
+      await screen.send(JSON.stringify(teamName));
+      for (const phone of phones) expect(await phone.next()).toEqual(teamName);
+    }
+    const phase = { type: "phase", phase: "lobby", input: "tilt" };
+    const howto = { type: "howto", ready: [] };
+    await screen.send(JSON.stringify(phase));
+    await screen.send(JSON.stringify(howto));
+    expect(await phones[0]!.next()).toEqual(phase);
+    expect(await phones[0]!.next()).toEqual(howto);
+
+    const later = new Client(roomCode, "phone");
+    expect(await later.next()).toEqual({ type: "joined", joint: "leftKnee" });
+    expect(await later.next()).toEqual(phase);
+    expect(await later.next()).toEqual(howto);
+    expect(await later.next()).toEqual({ type: "team-name", name: "最後の名前" });
+    expect(await later.next()).toMatchObject({ type: "room" });
+    await closeAll([screen, ...phones, later]);
+  });
+
   test("スクリーンが送った start、retry、ready と、スマホが送った howto は捨てる", async () => {
     const roomCode = await createRoom();
     const { screen, phones } = await fillRoom(roomCode);

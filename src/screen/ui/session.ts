@@ -263,6 +263,8 @@ export class ScreenSession {
   private game: Game | undefined;
   private seats: Seats | undefined;
   private connection: Connection<ScreenSent> | undefined;
+  /** null は今の接続で未送信。undefined は名前がないと送信済み */
+  private lastSentTeamName: string | undefined | null = null;
   private roomGeneration = 0;
   private roomEnded = false;
   private readonly lifetime = new AbortController();
@@ -496,6 +498,7 @@ export class ScreenSession {
           this.waitingForHowtoRoom = true;
         if (connection.status === "closed" && connection.code === ROOM_CLOSED_CODE)
           this.onRoomClosed();
+        if (connection.status === "open") this.lastSentTeamName = null;
         this.updateRoom(
           connection.status === "open" ? { connection, rejected: undefined } : { connection },
         );
@@ -547,7 +550,8 @@ export class ScreenSession {
       const generation = ++this.roomGeneration;
       this.roomEnded = false;
       this.connection?.close();
-      this.connection = prepared.connection;
+      this.connection = undefined;
+      this.lastSentTeamName = null;
       clearTimeout(this.countdownTimer);
       this.howtoDeadline = undefined;
       this.waitingForHowtoRoom = false;
@@ -575,6 +579,7 @@ export class ScreenSession {
         debug: { ...this.view.debug, autoplay: false },
         recreation: { status: "idle" },
       });
+      this.connection = prepared.connection;
       prepared.activate(this.roomHandlers(generation));
       // 新しいルームのスマホは傾きから始める。カメラを選んでいれば知らせる
       this.inputUnsent = this.view.input !== "tilt";
@@ -650,6 +655,13 @@ export class ScreenSession {
       case "start":
         if (this.view.flow.kind === "lobby" && isFull(this.view.joints)) this.start();
         break;
+      case "set-team-name": {
+        const { flow, teamName, teamNameInput } = this.view;
+        // 自動で付けた名前をそのまま決め直したときは、入力した名前にしない。全員が抜けたら外して次の番号にするため
+        const keepsAutoName = teamNameInput === "" && message.name === teamName;
+        if (!this.mock && flow.kind === "lobby" && !keepsAutoName) this.setTeamName(message.name);
+        break;
+      }
       case "ready":
         this.dispatch({ type: "ready", joint: message.joint });
         this.checkHowto(performance.now());
@@ -1201,6 +1213,16 @@ export class ScreenSession {
 
   private update(patch: Partial<ScreenView>): void {
     this.view = { ...this.view, ...patch };
+    const { teamName } = this.view;
+    if (
+      this.connection !== undefined &&
+      this.lastSentTeamName !== teamName &&
+      this.send(
+        teamName === undefined ? { type: "team-name" } : { type: "team-name", name: teamName },
+      )
+    ) {
+      this.lastSentTeamName = teamName;
+    }
     if (this.game) {
       const seats = seatsOf(this.view);
       const previous = this.seats;
