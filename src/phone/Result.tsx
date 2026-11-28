@@ -4,6 +4,7 @@ import { JointBand } from "./JointBand.tsx";
 const OUTCOME_LABELS: Record<PlayResult["outcome"], string> = {
   goal: "ゴール！",
   fell: "転倒",
+  sat: "座り込み",
   disconnected: "切断",
 };
 
