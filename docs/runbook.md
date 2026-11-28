@@ -13,6 +13,7 @@
 | ダッシュボード | Cloudflare のダッシュボード（アカウントは `team-sweater`）。ログと使用量を見る |
 
 - スクリーンのページを開くと、新しいルームを作る。開き直すと別のルームになり、スマホは QR コードを読み直す
+- 開いたら、読み込みが終わってから「はじめる」を押す。押すと音が使えるようになり、全画面になって、QR コードが出る
 - 1日の上限は、本番とプレビューの合計で数える。当日にプレビューを使う分も、残りから減る
 
 TODO：担当（スクリーンの PC を操作する人、ログを見る人、バージョンを戻す人）を決めて、ここに書く。
@@ -72,10 +73,10 @@ TODO：会場の Wi-Fi の名前と、スマホをどの回線につなぐかを
 4. 会場の回線から、ランキングが空なのを確かめる
 
 ```sh
-for mode in normal hard; do for input in tilt camera; do
+for mode in normal hard obstacle; do for input in tilt camera; do
   curl --fail --show-error "https://funyaoji.team-sweater.workers.dev/api/rankings?mode=$mode&input=$input"; echo
 done; done
-# 4行とも {"mode":"normal","input":"tilt","rankings":[]} のように rankings が空なら空
+# 6行とも {"mode":"normal","input":"tilt","rankings":[]} のように rankings が空なら空
 ```
 
 - 前のシーズンの記録は消えずに、前の名前の Durable Object に残る。値を戻せば、また見える

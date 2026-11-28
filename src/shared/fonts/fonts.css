@@ -1,3 +1,26 @@
-@import "@fontsource/zen-old-mincho/900.css";
-@import "@fontsource/zen-kaku-gothic-new/700.css";
-@import "@fontsource/zen-kaku-gothic-new/900.css";
+:root {
+  --font-display: "Dela Gothic One", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --font-display-weight: 400;
+  --font-body:
+    "Zen Maru Gothic", "Hiragino Maru Gothic ProN", system-ui, "Noto Sans JP", sans-serif;
+  --font-body-weight: 700;
+  --font-body-strong-weight: 900;
+  /* 組に無い太さを擬似の太字にしない。画面の CSS の 700・900 は、読み込んだ中で近い太さで出る */
+  font-synthesis: none;
+}
+
+:root[data-font="b"] {
+  --font-display: "Zen Antique", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  --font-display-weight: 400;
+  --font-body: "BIZ UDPGothic", system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --font-body-weight: 700;
+  --font-body-strong-weight: 700;
+}
+
+:root[data-font="c"] {
+  --font-display: "Yusei Magic", "Hiragino Maru Gothic ProN", "Noto Sans JP", sans-serif;
+  --font-display-weight: 400;
+  --font-body: "Kiwi Maru", "Hiragino Maru Gothic ProN", system-ui, "Noto Sans JP", sans-serif;
+  --font-body-weight: 500;
+  --font-body-strong-weight: 500;
+}
