@@ -30,6 +30,7 @@ vi.mock("./view.ts", () => {
         frame = callback;
       },
       setSeats() {},
+      setCourse() {},
       setExpression() {},
       say(text) {
         speech = text;
