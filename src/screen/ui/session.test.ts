@@ -1353,8 +1353,13 @@ describe("ScreenSession", () => {
     await vi.advanceTimersByTimeAsync(FINISH_MS);
     press("KeyR");
     await vi.advanceTimersByTimeAsync(1500);
-    game.onEnd({ outcome: "fell", distanceM: 1 });
+    game.onImpact?.("sat");
     expect(audio.play).toHaveBeenLastCalledWith("fell");
+    expect(audio.setPlaying).toHaveBeenLastCalledWith(true);
+    const sounds = audio.play.mock.calls.length;
+    game.onEnd({ outcome: "sat", distanceM: 1 });
+    expect(audio.play).toHaveBeenCalledTimes(sounds);
+    expect(audio.setPlaying).toHaveBeenLastCalledWith(false);
     session.dispose();
   });
 
