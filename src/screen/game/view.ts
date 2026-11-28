@@ -562,6 +562,7 @@ export async function createView(
   let currentSeats: Seats | undefined;
   function setSeats(seats: Seats): void {
     currentSeats = seats;
+    backdrop.setSeats(seats);
     SEATS.forEach((joint, i) => {
       const { state, showName, key } = seats[joint];
       const graphics = seatGraphics[i];
@@ -640,7 +641,17 @@ export async function createView(
     const camX = camera.centerM(state.poses.torso.x, w, pxPerM, performance.now());
     const worldOriginX = originX - camX * pxPerM;
     const screenX = (m: number) => worldOriginX + m * pxPerM;
-    backdrop.update({ width: w, height: h, ui, groundY, pxPerM, worldOriginX });
+    backdrop.update({
+      width: w,
+      height: h,
+      ui,
+      groundY,
+      pxPerM,
+      worldOriginX,
+      nowMs: performance.now(),
+      poses: state.poses,
+      outcome: state.result?.outcome,
+    });
 
     world.position.set(worldOriginX, groundY);
     world.scale.set(pxPerM, -pxPerM);
