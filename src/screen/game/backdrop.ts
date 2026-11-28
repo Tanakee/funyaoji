@@ -67,6 +67,8 @@ export type BackdropFrame = {
 export type Backdrop = {
   back: Container;
   ground: Container;
+  /** おじさんの手前に描く砂ぼこり */
+  front: Container;
   update(frame: BackdropFrame): void;
   setBuntingVisible(visible: boolean): void;
   setSeats(seats: Seats): void;
@@ -385,7 +387,7 @@ export function createBackdrop(renderer: Renderer): Backdrop {
   const lines = new Graphics();
   const marks = new Graphics();
   const dustLayer = new Container();
-  ground.addChild(soilDots, lines, marks, dustLayer);
+  ground.addChild(soilDots, lines, marks);
   const dust: DustParticle[] = [];
   let nextDust = 0;
   let footfalls = SHINS.map(() => new FootfallDetector());
@@ -525,6 +527,7 @@ export function createBackdrop(renderer: Renderer): Backdrop {
   return {
     back,
     ground,
+    front: dustLayer,
     update(frame) {
       const { width, height, ui, groundY, pxPerM, worldOriginX, nowMs, outcome } = frame;
       const dtSec = Math.min(0.1, Math.max(0, (nowMs - (lastMs ?? nowMs)) / 1000));
@@ -624,6 +627,7 @@ export function createBackdrop(renderer: Renderer): Backdrop {
       }
       back.destroy({ children: true });
       ground.destroy({ children: true });
+      dustLayer.destroy({ children: true });
       releaseCrowdArt?.();
       paperTexture.destroy(true);
       buntingTexture.destroy(true);

@@ -78,6 +78,8 @@ function makeHand(art: HandArt, joint: Joint, x: number, label: MakeLabel) {
   let seat: SeatView | undefined;
   let frame = art.idle;
   let pull = { amount: 0, pulled: false };
+  let seatShown = false;
+  let retracted = false;
   let shown = false;
   let offset = HIDDEN_Y;
   let transitionFrom = HIDDEN_Y;
@@ -112,15 +114,20 @@ function makeHand(art: HandArt, joint: Joint, x: number, label: MakeLabel) {
   }
   rebuildTexts();
 
-  function setSeat(next: SeatView) {
-    seat = next;
-    const nextShown = next.state.kind !== "empty" || next.key !== undefined;
+  function updateShown() {
+    const nextShown = seatShown && !retracted;
     if (shown !== nextShown) {
       transitionFrom = offset;
       elapsed = 0;
       shown = nextShown;
     }
-    if (shown) alpha = next.state.kind === "joined" ? (next.state.active ? 1 : 0.4) : 0.5;
+  }
+
+  function setSeat(next: SeatView) {
+    seat = next;
+    seatShown = next.state.kind !== "empty" || next.key !== undefined;
+    updateShown();
+    if (seatShown) alpha = next.state.kind === "joined" ? (next.state.active ? 1 : 0.4) : 0.5;
     setLabels();
   }
 
@@ -135,16 +142,16 @@ function makeHand(art: HandArt, joint: Joint, x: number, label: MakeLabel) {
     }
 
     root.visible = shown || t < 1;
-    if (!root.visible) {
+    if (root.visible) {
+      pull = handPull(pull, input, dtSec);
+      const nextFrame: HandFrame = pull.pulled ? art.pull : art.idle;
+      if (frame !== nextFrame) {
+        frame = nextFrame;
+        image.texture = frame.texture;
+        placeImage(image, frame, mirror);
+      }
+    } else {
       pull = { amount: 0, pulled: false };
-      return;
-    }
-    pull = handPull(pull, input, dtSec);
-    const nextFrame: HandFrame = pull.pulled ? art.pull : art.idle;
-    if (frame !== nextFrame) {
-      frame = nextFrame;
-      image.texture = frame.texture;
-      placeImage(image, frame, mirror);
     }
     root.position.set(x, WRIST_Y + offset - MAX_LIFT * pull.amount);
     root.alpha = alpha;
@@ -154,10 +161,17 @@ function makeHand(art: HandArt, joint: Joint, x: number, label: MakeLabel) {
   return {
     root,
     setSeat,
+    setRetracted(next: boolean) {
+      retracted = next;
+      updateShown();
+    },
     update,
     rebuildTexts,
     get stringAlpha() {
-      return shown ? alpha : 0;
+      return seatShown ? alpha : 0;
+    },
+    get retractAmount() {
+      return retracted ? Math.min(1, Math.max(0, offset / HIDDEN_Y)) : 0;
     },
     get fingertip() {
       fingertip.x = root.x + (frame.fingertip.x - frame.origin.x) * image.scale.x;
@@ -318,6 +332,9 @@ export async function createPuppeteer(
     setSeats(seats: Seats) {
       for (const [joint, { hand }] of puppets) hand.setSeat(seats[joint]);
     },
+    setRetracted(retracted: boolean) {
+      for (const { hand } of puppets.values()) hand.setRetracted(retracted);
+    },
     layout(centerX: number, ui: number) {
       for (const layer of [back, front, hands]) {
         layer.position.set(centerX, 0);
@@ -329,7 +346,8 @@ export async function createPuppeteer(
       if (!puppet) return;
       const { hand, string } = puppet;
       hand.update(input, dtSec);
-      string.update(hand.fingertip, end, input, hand.stringAlpha, glow, dtSec);
+      const tension = Math.max(input, hand.retractAmount);
+      string.update(hand.fingertip, end, tension, hand.stringAlpha, glow, dtSec);
     },
     rebuildTexts() {
       for (const { hand } of puppets.values()) hand.rebuildTexts();
