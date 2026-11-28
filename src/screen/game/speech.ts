@@ -1,31 +1,9 @@
+import { SPEECH_LINES } from "../../shared/speech-lines.ts";
 import { SIT_MS } from "./sim.ts";
 import type { GameResult } from "./types.ts";
 
 export const SPEECH = {
-  // 各表の最初の台詞は、その終わり方で初めて表示するときに使う
-  lines: {
-    fell: [
-      "アキレス腱がー！",
-      "あいたたた…",
-      "膝がー！",
-      "明日は筋肉痛だな…",
-      "準備運動、しとけば…",
-      "母さん、湿布！",
-      "昔はもっと走れたんだ",
-      "今のはナシ！",
-    ],
-    sat: [
-      "膝がー！",
-      "もう立てん…",
-      "膝が笑ってる…",
-      "ちょっと一服…",
-      "腰が抜けた…",
-      "あとは若いのに任せた",
-      "息が、上がった…",
-      "足が棒だ…",
-    ],
-    goal: ["まだまだ若いもんには\n負けん！", "やったー！膝が笑ってる"],
-  },
+  lines: SPEECH_LINES,
   showOn: { fell: true, sat: true, goal: false },
   // null なら結果画面でも次の走りまで残す
   durationMs: null as number | null,
