@@ -13,7 +13,7 @@ export const COURSE_ART = {
   /** マットの奥行き（m）。手前に付ける */
   matDepthM: 0.2,
   /** マット1枚の横の長さ（m）。段の長さを、これに近い枚数で割る */
-  matLengthM: 1.2,
+  matLengthM: 1.0,
   /** 角材の長さ（m）。トラックを横切って手前に伸ばす */
   beamDepthM: 0.45,
   beamStripes: 5,
