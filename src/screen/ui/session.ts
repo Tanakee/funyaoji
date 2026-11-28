@@ -16,6 +16,7 @@ import {
 import { COUNTDOWNS, countdownLeadMs, GO_DISPLAY_MS } from "../../shared/countdown.ts";
 import {
   JOINTS,
+  MODES,
   ROOM_CLOSED_CODE,
   type InputMethod,
   type Joint,
@@ -346,6 +347,12 @@ export class ScreenSession {
     this.update({ mode });
     // 練習もプレイ中と同じ関節のモーターで動かすので、吊ったおじさんを選んだモードで作り直す
     this.game?.practice(mode);
+  }
+
+  /** ロビーの「本日の種目」の札で、← → のキーで隣の種目に移る。端からは反対の端に回る */
+  stepMode(delta: 1 | -1): void {
+    const index = MODES.indexOf(this.view.mode);
+    this.setMode(MODES[(index + delta + MODES.length) % MODES.length]);
   }
 
   /**
@@ -757,6 +764,12 @@ export class ScreenSession {
       if (flow.kind === "lobby") this.start();
       else if (flow.kind === "howto") this.skipHowto();
       else this.restart();
+    } else if (
+      flow.kind === "lobby" &&
+      (event.code === "ArrowLeft" || event.code === "ArrowRight")
+    ) {
+      event.preventDefault();
+      this.stepMode(event.code === "ArrowLeft" ? -1 : 1);
     } else if (debug.enabled && event.code === "Enter" && flow.kind === "lobby") {
       this.startDebug();
     } else if (debug.enabled && event.code === "KeyR") {
@@ -909,7 +922,8 @@ export class ScreenSession {
     this.dispatch(event);
   }
 
-  private takeAutoTeamNumber(): number {
+  /** 保存した番号を読み直す。ほかのタブで進んだ番号に合わせる */
+  private readAutoTeamNumber(): number {
     if (this.autoTeamStorageAvailable) {
       try {
         const stored = Number(localStorage.getItem(AUTO_TEAM_NUMBER_KEY));
@@ -920,7 +934,22 @@ export class ScreenSession {
         this.autoTeamStorageAvailable = false;
       }
     }
-    this.autoTeamNumber = (this.autoTeamNumber % AUTO_TEAM_NUMBER_MAX) + 1;
+    return this.autoTeamNumber;
+  }
+
+  /**
+   * いまのチームに付ける名前。入れた名前か、前の走りで付けた名前。どちらも無ければ、開始したときに付く自動の名前を、
+   * 番号を使わずに返す（ロビーの「出場チーム」に出す）
+   */
+  displayTeamName(): string {
+    return (
+      this.view.teamName ??
+      formatAutoTeamName((this.readAutoTeamNumber() % AUTO_TEAM_NUMBER_MAX) + 1)
+    );
+  }
+
+  private takeAutoTeamNumber(): number {
+    this.autoTeamNumber = (this.readAutoTeamNumber() % AUTO_TEAM_NUMBER_MAX) + 1;
     if (this.autoTeamStorageAvailable) {
       try {
         localStorage.setItem(AUTO_TEAM_NUMBER_KEY, String(this.autoTeamNumber));

@@ -655,6 +655,23 @@ describe("ScreenSession", () => {
     session.dispose();
   });
 
+  it("ロビーの ← → で、隣の種目に移り、端からは反対の端に回る。ロビーのほかでは変わらない", async () => {
+    const session = await open();
+    press("ArrowRight");
+    expect(session.getSnapshot().mode).toBe("hard");
+    press("ArrowRight");
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    press("ArrowRight");
+    expect(session.getSnapshot().mode).toBe("normal");
+    press("ArrowLeft");
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    press("Enter");
+    expect(session.getSnapshot().flow.kind).toBe("countdown");
+    press("ArrowLeft");
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    session.dispose();
+  });
+
   it("つながっていないときに変えた操作方法は、つながったときに送り直す", async () => {
     const session = await open();
     connectionOpen = false;
@@ -890,6 +907,22 @@ describe("ScreenSession", () => {
     room(FOUR);
     press("Space");
     expect(session.getSnapshot().teamName).toBe("町内会チーム 2号");
+    session.dispose();
+  });
+
+  it("ロビーに出す自動の名前は、番号を使わずに、開始したときに付く名前を返す", async () => {
+    const storage = { getItem: vi.fn(() => "4"), setItem: vi.fn() };
+    vi.stubGlobal("localStorage", storage);
+    const session = await open(undefined, "");
+    expect(session.displayTeamName()).toBe("町内会チーム 5号");
+    expect(storage.setItem).not.toHaveBeenCalled();
+    session.setTeamName("ふにゃ組");
+    expect(session.displayTeamName()).toBe("ふにゃ組");
+    session.setTeamName("");
+    room(FOUR);
+    press("Space");
+    expect(session.getSnapshot().teamName).toBe("町内会チーム 5号");
+    expect(session.displayTeamName()).toBe("町内会チーム 5号");
     session.dispose();
   });
 
