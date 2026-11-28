@@ -49,7 +49,7 @@ export type InputMethod = v.InferOutput<typeof InputMethod>;
 export const PlayResult = v.variant("outcome", [
   v.object({ outcome: v.literal("goal"), distanceM: FiniteNumber, timeMs: FiniteNumber }),
   v.object({
-    outcome: v.picklist(["fell", "disconnected"]),
+    outcome: v.picklist(["fell", "sat", "disconnected"]),
     distanceM: FiniteNumber,
   }),
 ]);
