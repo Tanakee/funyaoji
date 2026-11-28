@@ -33,7 +33,8 @@ import {
 import { formatDistance, formatTime } from "./format.ts";
 import { createHowtoLabels } from "./howto-labels.ts";
 import { CAMERA, Camera, type Scene } from "./camera.ts";
-import { landmarks, type Block, type Landmark } from "./course.ts";
+import type { Block } from "./course.ts";
+import { createCourseView } from "./course-view.ts";
 import { bottomRightControlsLeft, SCREEN_LAYOUT, screenScale } from "./layout.ts";
 import { MOMENT_CHARS, createMomentsView } from "./moments-view.ts";
 import type { MomentFrame, SfxStyle } from "./moments.ts";
@@ -52,11 +53,6 @@ const COLORS = {
   outline: 0x1f3a68,
   goal: 0xa8282e,
   goalLabelBackground: 0xfbf8f0,
-  /** ハードルの紅白と、階段の木の色 */
-  hurdleRed: 0xa8282e,
-  hurdleWhite: 0xfbf8f0,
-  step: 0xd9c19a,
-  stepEdge: 0xc2a682,
   torso: 0xc2a682,
   head: 0xf2cfae,
   foot: 0xf4efe3,
@@ -112,7 +108,7 @@ function hudFontName(state: FontState): string {
 
 // Canvas に本文フォントで描く字をすべて入れる。document.fonts.load は、渡した字を含む unicode-range のファイルしか読まない。
 // ここに無い字は、代替フォントで描かれることがある
-const BODY_CHARS = "0123456789 mQWOPスタートゴール左右ひざももあと秒OK!";
+const BODY_CHARS = "0123456789 mQWOPスタートゴール左右ひざももあと秒OK!ハードル階段";
 
 async function loadViewFonts(): Promise<boolean> {
   try {
@@ -243,31 +239,6 @@ function createPartGlow(
   return graphics;
 }
 
-/** 障害物を描く。部位と同じく cm で描いて 0.01 倍にする。座標は世界の m（上が +y） */
-function drawCourse(g: Graphics, course: readonly Block[]): void {
-  g.clear();
-  const line = { width: 1.2, color: COLORS.outline };
-  for (const b of course) {
-    const x = b.x * CM;
-    const w = b.width * CM;
-    const h = b.height * CM;
-    if (b.kind === "step") {
-      // 上の面の縁を濃くして、段の切れ目を見せる
-      g.rect(x, 0, w, h).fill(COLORS.step).stroke(line);
-      g.rect(x, h - 1.5, w, 1.5).fill(COLORS.stepEdge);
-      continue;
-    }
-    // 紅白に塗り分けた、低いハードル
-    const bands = 3;
-    for (let i = 0; i < bands; i++) {
-      g.rect(x, (h * i) / bands, w, h / bands).fill(
-        i % 2 === 0 ? COLORS.hurdleRed : COLORS.hurdleWhite,
-      );
-    }
-    g.rect(x, 0, w, h).stroke(line);
-  }
-}
-
 function label(text: string, size: number, color: ColorSource, bold = false): Text {
   const { body } = canvasFonts();
   return new Text({
@@ -352,9 +323,8 @@ export async function createView(
   // 世界の座標（m、上が +y）で動かす。原点の位置と拡大は、描くたびに決める
   const world = new Container();
   // 障害物は、おじさんの奥に描く
-  const courseGraphics = new Graphics();
-  courseGraphics.scale.set(1 / CM);
-  world.addChild(courseGraphics);
+  const course = createCourseView(label);
+  world.addChild(course.art);
   const parts = {} as Record<PartName, { node: Container; body: Graphics | Sprite }>;
   for (const name of DRAW_ORDER) {
     const node = new Container();
@@ -468,6 +438,7 @@ export async function createView(
     backdrop.ground,
     ruler,
     labelLayer,
+    course.signs,
     startLabel,
     puppeteer.back,
     world,
@@ -513,6 +484,7 @@ export async function createView(
     addStartLabel();
     howtoLabels.rebuildTexts();
     moments.rebuildTexts();
+    course.rebuildTexts();
   }
   if (fontState === "timeout") {
     void fontsLoaded.then((loaded) => {
@@ -520,7 +492,6 @@ export async function createView(
     });
   }
 
-  let courseMarks: Landmark[] = [];
   const camera = new Camera();
   let playing = false;
   function setScene(scene: Scene, nowMs = performance.now()): void {
@@ -664,13 +635,7 @@ export async function createView(
     startLabel.scale.set(ui);
     startLabel.position.set(screenX(0) - 10 * ui, groundY - 6 * ui);
 
-    // 障害物の名前を、障害物のすぐ上に出す（低くて見落としやすいので）
-    for (const [i, mark] of courseMarks.entries()) {
-      const t = rulerLabel(`course${i}`, mark.name, 20, COLORS.goal, true);
-      t.visible = true;
-      t.scale.set(ui);
-      t.position.set(screenX(mark.x), groundY - (mark.height + 0.45) * pxPerM);
-    }
+    course.layout({ screenX, groundY, ui });
 
     // ゴールしたら看板は消す。上に出る FINISH に重なり、ゴールの場所はテープと竿で分かるため
     if (!moment.goal) {
@@ -718,9 +683,8 @@ export async function createView(
     },
     render,
     setSeats,
-    setCourse(course) {
-      courseMarks = landmarks(course);
-      drawCourse(courseGraphics, course);
+    setCourse(blocks) {
+      course.setCourse(blocks);
     },
     setExpression,
     say(text, nowMs = performance.now()) {
