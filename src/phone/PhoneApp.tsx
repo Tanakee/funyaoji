@@ -176,11 +176,13 @@ function Body({
           {state.joint && <JointBand joint={state.joint} />}
           {state.reason === "left" ? (
             <Notice
+              figure="wave"
               title="遊んでくれてありがとう"
               next="また遊ぶときは、スクリーンのQRを読み取ろう"
             />
           ) : (
             <Notice
+              figure="wave"
               title="このルームは終了しました"
               reason="遊んでくれてありがとう！"
               next="また遊ぶときは、スクリーンのQRを読み取ってください。"

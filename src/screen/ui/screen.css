@@ -1039,21 +1039,51 @@ html[data-debug] .restart-hint {
 }
 
 /* 「はじめる」の画面・待つ型・お知らせ型。Canvas を紙の色で隠す */
-.gate,
-.gate-body {
+.gate {
+  z-index: 10;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  justify-content: center;
+  gap: calc(30 * var(--u));
+  overflow: hidden;
+  padding: var(--safe-y) var(--safe-x);
+  background: var(--color-bg);
+  color: var(--color-ink);
+  text-align: center;
+}
+.gate-copy {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: calc(20 * var(--u));
 }
-.gate {
-  z-index: 10;
-  justify-content: safe center;
-  overflow: auto;
-  padding: var(--safe-y) var(--safe-x);
-  background: var(--color-bg);
-  color: var(--color-ink);
-  text-align: center;
+.gate-figure {
+  width: 100%;
+  min-width: 0;
+}
+.gate-figure--start {
+  height: min(calc(600 * var(--u)), calc(100% + var(--safe-y)));
+  align-self: start;
+  margin-top: calc(-1 * var(--safe-y));
+}
+.gate--waiting {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  padding-top: 0;
+}
+.gate-figure--waiting {
+  height: min(calc(540 * var(--u)), 74dvh);
+  margin-bottom: calc(20 * var(--u));
+}
+.gate--notice {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.gate-figure--notice {
+  height: calc(100% + var(--safe-y));
+  align-self: start;
+  margin-top: calc(-1 * var(--safe-y));
 }
 /* 待つ型は、すぐ終わる待ちでちらつかないように、0.3秒たってから中身を出す */
 .gate-delayed {
@@ -1098,64 +1128,4 @@ html[data-debug] .restart-hint {
 .gate-button[data-pressed] {
   border-bottom-width: 2px;
   transform: translateY(6px);
-}
-.gate-progress {
-  width: calc(420 * var(--u));
-  height: 20px;
-  overflow: hidden;
-  border: 2px solid var(--color-ink);
-  border-radius: 999px;
-  background: var(--color-surface);
-}
-.gate-progress-bar {
-  height: 100%;
-  background: var(--color-ink);
-  transform-origin: 0 50%;
-  transition: transform 0.2s;
-}
-
-/* 灰色の形の絵（おじさんの絵ができるまで） */
-.figure-svg {
-  width: calc(140 * var(--u));
-  height: calc(198 * var(--u));
-  overflow: visible;
-}
-.figure-sitting {
-  width: calc(260 * var(--u));
-  height: calc(156 * var(--u));
-}
-.figure-body {
-  fill: var(--color-line);
-  stroke: var(--color-line-strong);
-  stroke-width: 3;
-}
-.figure-string,
-.figure-limb,
-.figure-ground {
-  fill: none;
-  stroke: var(--color-line-strong);
-  stroke-linecap: round;
-}
-.figure-string {
-  stroke-width: 2;
-}
-.figure-limb {
-  stroke: var(--color-line);
-  stroke-width: 12;
-}
-.figure-ground {
-  stroke-width: 3;
-}
-/* 待つ型の絵は揺れ続けて、固まっていないことを見せる。動きを減らす設定でも止めない */
-.figure-swing {
-  transform-origin: 50% 0;
-  animation: swing 2.4s ease-in-out infinite alternate;
-}
-@keyframes swing {
-  from {
-    transform: rotate(-8deg);
-  }
-  to {
-    transform: rotate(8deg);
-  }
 }

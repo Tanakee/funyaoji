@@ -51,7 +51,9 @@ export const ART_ORIGINS: Record<ArtSlot, Point> = {
   shin: { x: 0, y: 0 },
 };
 
-export function imageTransform(image: PartImage, textureSize: Size, slot: ArtSlot) {
+export type PartPlacement = Omit<PartImage, "src" | "lines">;
+
+export function imageTransform(image: PartPlacement, textureSize: Size, slot: ArtSlot) {
   const { x, y } = image.at ?? ART_ORIGINS[slot];
   const scaleX = image.width / textureSize.width;
   const scaleY = -(image.height ?? scaleX * textureSize.height) / textureSize.height;
@@ -67,7 +69,7 @@ export function imageTransform(image: PartImage, textureSize: Size, slot: ArtSlo
 }
 
 export function imagePointInPart(
-  image: PartImage,
+  image: PartPlacement,
   textureSize: Size,
   slot: ArtSlot,
   u: number,
