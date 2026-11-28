@@ -55,12 +55,16 @@ export interface HandPull {
   pulled: boolean;
 }
 
-/** 持ち上げはなめらかに追従させ、絵の切り替えは入力が境界を越えたときだけ行う */
+/** 入力がこれ以上で「引いた」絵に替え、これ以下で戻す。境界の近くで絵が行き来しないよう、2つに分ける */
+const PULL_ENTER = 0.55;
+const PULL_RELEASE = 0.45;
+
+/** 持ち上げの量（amount）は入力へなめらかに寄せる。pulled は、引いた絵を出すか */
 export function handPull(previous: HandPull, input: number, dtSec: number): HandPull {
   const target = Math.min(1, Math.max(0, input));
   return {
     amount: previous.amount + (target - previous.amount) * (1 - Math.exp(-12 * dtSec)),
-    pulled: previous.pulled ? target > 0.45 : target >= 0.55,
+    pulled: previous.pulled ? target > PULL_RELEASE : target >= PULL_ENTER,
   };
 }
 

@@ -379,7 +379,7 @@ export class ScreenSession {
       const query = this.view.debug.enabled ? new URLSearchParams(location.search) : undefined;
       const usePlaceholder = query?.get("art") === "placeholder";
       const bubbleStyle = parseBubbleStyle(query?.get("bubble") ?? null);
-      // 糸の見え方は、本番の画面で本人が見比べるので、?debug が無くても ?string= で切り替える
+      // 糸の見た目は本番の画面で見比べるため、?debug が無くても ?string= で切り替えられる
       const stringStyle = parseStringStyle(new URLSearchParams(location.search).get("string"));
       const game = await createGame({
         container: this.stage,

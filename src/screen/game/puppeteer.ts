@@ -21,17 +21,27 @@ import {
 } from "./strings.ts";
 import type { Seats, SeatView } from "./types.ts";
 
-/** 手首の x（画面の中央から、1280×720 での px）。左の脚の2人は左に、右の脚の2人は右に寄せる */
-const WRIST_X = [-250, -170, -15, 65];
+/** 手首の x（画面の中央から、1280×720 での px） */
+const WRIST_X: Record<Joint, number> = {
+  leftKnee: -250,
+  leftHip: -170,
+  rightKnee: -15,
+  rightHip: 65,
+};
 const WRIST_Y = 60;
 const HIDDEN_Y = -190;
 const MAX_LIFT = 26;
 const INK = 0x1f3a68;
 const PAPER = 0xfbf8f0;
 const ROPE_POINTS = 24;
-/** 名前の札と、布の上の端のあいだ */
 const TAG_GAP = 4;
 const TAG_HEIGHT = 24;
+
+/** 少し行き過ぎて戻る */
+function easeOutBack(t: number): number {
+  const overshoot = 1.4;
+  return 1 + (overshoot + 1) * (t - 1) ** 3 + overshoot * (t - 1) ** 2;
+}
 
 type MakeLabel = (text: string, size: number, color: ColorSource, bold?: boolean) => Text;
 
@@ -59,7 +69,6 @@ function makeHand(art: HandArt, joint: Joint, x: number, label: MakeLabel) {
   band.tint = color;
   root.addChild(band);
 
-  // 名前の札（ロビーと遊び方）と、キーボードの文字・つなぎ直しの残り秒数を、布の上に1段で出す
   const tag = new Container();
   tag.y = -art.bandTop - TAG_GAP - TAG_HEIGHT / 2;
   const tagBackground = new Graphics();
@@ -84,7 +93,6 @@ function makeHand(art: HandArt, joint: Joint, x: number, label: MakeLabel) {
     if (!force && text.text === next) return;
     text.text = next;
     if (!tag.visible) return;
-    // 名前だけのときはその人の色の札、残り秒数やキーがあるときは面の色の札にする
     const filled = detail === "";
     text.style.fill = filled ? display.textOnColor : INK;
     const width = Math.ceil(text.width) + 14;
@@ -121,10 +129,7 @@ function makeHand(art: HandArt, joint: Joint, x: number, label: MakeLabel) {
     elapsed = Math.min(duration, elapsed + dtSec);
     const t = elapsed / duration;
     if (shown) {
-      // 少し行き過ぎて戻る（easeOutBack）
-      const remaining = t - 1;
-      const ease = 1 + 2.4 * remaining ** 3 + 1.4 * remaining ** 2;
-      offset = transitionFrom * (1 - ease);
+      offset = transitionFrom * (1 - easeOutBack(t));
     } else {
       offset = transitionFrom + (HIDDEN_Y - transitionFrom) * t ** 2;
     }
@@ -163,8 +168,8 @@ function makeHand(art: HandArt, joint: Joint, x: number, label: MakeLabel) {
 }
 
 function createRope(renderer: Renderer, color: string, root: Container) {
-  // MeshRope は太さ（テクスチャの高さ × textureScale）ごとに模様を繰り返す。
-  // 8px 四方の撚りの模様を半分に縮めて、太さ 4px の糸にする。ところどころ薄くして、刷りのかすれを出す
+  // MeshRope は太さ（テクスチャの高さ × textureScale）の長さごとに模様を繰り返す。
+  // 8px 四方の模様を textureScale 0.5 で縮め、太さ 4px の糸にする
   const pattern = new Graphics()
     .rect(0, 0, 8, 1.5)
     .rect(0, 6.5, 8, 1.5)
@@ -298,8 +303,8 @@ export async function createPuppeteer(
   const hands = new Container();
   const strings = style === "a" ? front : back;
   const puppets = new Map(
-    SEATS.map((joint, i) => {
-      const hand = makeHand(art, joint, WRIST_X[i], label);
+    SEATS.map((joint) => {
+      const hand = makeHand(art, joint, WRIST_X[joint], label);
       const string = makeString(renderer, joint, style);
       hands.addChild(hand.root);
       strings.addChild(string.root);

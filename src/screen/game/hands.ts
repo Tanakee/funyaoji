@@ -1,4 +1,3 @@
-// 操り人形師の手の絵。絵の部品と、糸を付ける点の座標は、ここだけで読む。描く側（puppeteer.ts）は HandArt だけを見る
 import {
   Assets,
   Container,
@@ -13,19 +12,20 @@ import {
 import atlasData from "./hand-art/hands.json";
 
 /**
- * 手のアトラス（左手の「ふだん」と「引いた」、白の布）。座標は hands.json に、手首（布を巻く所の中央）・
- * 手首の幅・糸を付ける指先を、切り抜く前の絵の px で書く。undefined にすると、Graphics で描いた仮の手になる
+ * 手のアトラス（左手の「ふだん」と「引いた」、白の布）。hands.json の wrist（布を巻く所の中央）・wristWidth・
+ * fingertip と、band の center・width は、切り抜く前の絵（sourceSize）の px で書く
  */
 const HAND_ATLAS: { image: string; data: SpritesheetData } | undefined = {
   image: new URL("./hand-art/hands.webp", import.meta.url).href,
   data: atlasData as SpritesheetData,
 };
-/** アトラスの手を、手首の幅が 1280×720 でこの px になるように縮める */
+/** 1280×720 での手首の幅（px） */
 const WRIST_WIDTH = 27;
-/** 布の幅は、手首の幅のこの倍 */
 const BAND_OVER_WRIST = 1.3;
-/** 袖（アトラスの絵の腕の上の端を隠す）の倍率 */
 const SLEEVE_SCALE = 0.72;
+
+/** 仮の手の絵の px を、1280×720 での px に直す倍率 */
+const PLACEHOLDER_SCALE = 1.2;
 
 const INK = 0x1f3a68;
 const PAPER = 0xfbf8f0;
@@ -52,9 +52,9 @@ export interface HandArt {
   pull: HandFrame;
   /** 白の布。表示の側で tint を掛けて、その人の色にする */
   band: PlacedImage;
-  /** 手の絵の上に重ねる袖。仮の手は袖ごと描いてあるので無い */
+  /** アトラスの腕の上の端を隠す袖。仮の手は袖ごと描いてあるので無い */
   sleeve?: PlacedImage;
-  /** 布の上の端（手首から上へ、1280×720 での px）。名前の札をこれより上に置く */
+  /** 布の上の端（手首から上へ、1280×720 での px） */
   bandTop: number;
   destroy(): void;
 }
@@ -152,7 +152,7 @@ function drawIdleHand(g: Graphics): void {
     .stroke({ color: INK, width: 1.2, cap: "round" });
 }
 
-/** 指を握って糸をつまみ、手首を外へ返した手。手首を原点に、返す前の向きで描く */
+/** 手首を原点に、返す前の向きで描く */
 function drawPulledHand(): Graphics {
   return new Graphics()
     .moveTo(-15, -15)
@@ -189,11 +189,10 @@ const PULL_ROTATION = 0.5;
 /** 握った指で糸をつまむ所（返す前、手首から） */
 const PULL_PINCH = { x: 10, y: 40 };
 
-/** 仮の布。白で描き、tint で色を掛ける。縁の藍は tint で少し色が乗るが、暗いまま残る */
+/** 縁の藍にも tint が掛かるが、暗いまま残る */
 function drawBand(): Graphics {
   const g = new Graphics();
   const finish = () => g.fill(0xffffff).stroke({ color: INK, width: 2, join: "round" });
-  // 結びの端は帯の下に垂らす
   g.poly([22, 6, 30, 6, 38, 24, 31, 22, 27, 26]).closePath();
   finish();
   g.poly([23, 6, 30, 8, 25, 27, 21, 24, 17, 26]).closePath();
@@ -211,8 +210,7 @@ function makePlaceholder(renderer: Renderer): HandArt {
     target.destroy({ children: true });
     return texture;
   };
-  // 仮の手は、1280×720 での px の 1.2 倍の大きさで描いてある
-  const scale = 1.2;
+  const scale = PLACEHOLDER_SCALE;
   const handBounds = new Rectangle(-40, -160, 80, 224);
   const wrist = { x: 40, y: 160 };
   const idle = drawSleeve();

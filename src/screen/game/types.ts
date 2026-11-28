@@ -22,7 +22,7 @@ export type SeatState =
 
 export interface SeatView {
   state: SeatState;
-  /** 手首の布に部位の名前を出す（ロビーと遊び方） */
+  /** 手首の布の上の札に部位の名前を出す（ロビーと遊び方） */
   showName: boolean;
   /** 遊び方で準備OKになった部位に OK! を出す */
   ready: boolean;
