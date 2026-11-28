@@ -50,6 +50,8 @@ export interface GameOptions {
   bubbleStyle?: BubbleStyle;
   /** 糸の見た目（?string= で切り替える）。省略時は DEFAULT_STRING_STYLE */
   stringStyle?: StringStyle;
+  /** 読み込みの段階が終わるたびに、終わった割合（0〜1）を渡す */
+  onProgress?: (progress: number) => void;
 }
 
 export interface Game {
