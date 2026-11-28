@@ -17,9 +17,6 @@
   --gauge-track: #e6dcc4;
   --figure: #f2cfae;
   --figure-line: #1f3a68;
-  --font:
-    "Zen Kaku Gothic New", system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
-  --font-display: "Zen Old Mincho", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
 }
 
 *,
@@ -46,7 +43,7 @@ body {
 body {
   background: var(--bg);
   color: var(--fg);
-  font-family: var(--font);
+  font-family: var(--font-body);
   font-weight: 700;
   font-size: 18px;
   line-height: 1.5;

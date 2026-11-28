@@ -3,8 +3,9 @@ import type { Joint, Mode } from "../../shared/messages.ts";
 import type { Expression } from "./art.ts";
 import type { Pose } from "./body.ts";
 import type { Scene } from "./camera.ts";
+import { OBSTACLE_COURSE, courseFor } from "./course.ts";
 import { UncleExpression } from "./expression.ts";
-import { modeSimOptions } from "./modes.ts";
+import { modeSimOptions, type ModeSimOptions } from "./modes.ts";
 import { Sim, initPhysics } from "./sim.ts";
 import { SPEECH, SpeechPicker, speechTrigger } from "./speech.ts";
 import type { Game, GameOptions } from "./types.ts";
@@ -13,6 +14,14 @@ import { createView } from "./view.ts";
 
 /** タブが裏に回ったあとなど、大きな間隔は物理に渡さない（1 フレームで進めすぎない） */
 const MAX_FRAME_S = 0.1;
+
+/**
+ * モードの Sim の設定。障害物モードは、理論値の記録（docs/ml.md の「モードの一覧」）がまだ無いので、
+ * モードの一覧（modes.ts）に載せず、ノーマルの物理にコースだけを足す
+ */
+function gameSimOptions(mode: Mode): ModeSimOptions {
+  return mode === "obstacle" ? { course: OBSTACLE_COURSE } : modeSimOptions(mode);
+}
 
 declare global {
   interface Window {
@@ -34,15 +43,22 @@ declare global {
   }
 }
 
+/** 読み込みの段階の数：物理（Rapier）、おじさんの画像、PixiJS の用意、フォント */
+const LOAD_STEPS = 4;
+
 export async function createGame({
   container,
   inputs,
   onEnd,
   art,
   bubbleStyle,
+  onProgress,
 }: GameOptions): Promise<Game> {
+  let loaded = 0;
+  const step = () => onProgress?.(++loaded / LOAD_STEPS);
   await initPhysics();
-  const view = await createView(container, art ?? UNCLE_ART, { bubbleStyle });
+  step();
+  const view = await createView(container, art ?? UNCLE_ART, { bubbleStyle, onStep: step });
   const picker = new SpeechPicker();
   let sim = new Sim();
   let practicing = false;
@@ -81,7 +97,8 @@ export async function createGame({
     }
     const result = reported ? undefined : state.result;
     const trigger = result && speechTrigger(result, sim.readout().sittingMs);
-    if (trigger && SPEECH.showOn[trigger]) view.say(picker.next(trigger));
+    const speech = trigger && SPEECH.showOn[trigger] ? picker.next(trigger) : undefined;
+    if (speech !== undefined) view.say(speech);
     view.render(state, inputs, dtSec);
     if (import.meta.env.DEV) {
       window.__funyaojiGame = {
@@ -104,7 +121,7 @@ export async function createGame({
       reported = true;
       // ゴールは FINISH の間、プレイ中の表示を残す。呼び出し側が stop({ showResult }) で結果にする
       if (result.outcome !== "goal") setScene("result");
-      onEnd(result, { sat: trigger === "sat" });
+      onEnd(trigger === "sat" ? { outcome: "sat", distanceM: result.distanceM } : result, speech);
     }
   });
 
@@ -115,7 +132,9 @@ export async function createGame({
     reset(nextMode) {
       mode = nextMode;
       sim.free();
-      sim = new Sim(modeSimOptions(mode));
+      const course = courseFor(mode);
+      sim = new Sim(gameSimOptions(mode));
+      view.setCourse(course);
       practicing = false;
       reported = false;
       stopped = false;
@@ -130,7 +149,9 @@ export async function createGame({
     practice(nextMode) {
       mode = nextMode;
       sim.free();
-      sim = new Sim({ ...modeSimOptions(mode), practice: true });
+      // 練習は吊った脚を動かすだけなので、障害物モードもノーマルの物理で吊り、障害物を置かず、出さない
+      sim = new Sim({ ...gameSimOptions(mode === "obstacle" ? "normal" : mode), practice: true });
+      view.setCourse([]);
       practicing = true;
       reported = false;
       stopped = false;
