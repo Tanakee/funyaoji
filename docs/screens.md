@@ -48,6 +48,7 @@
 
 - 3コマの絵は、SVG と、ゲームのおじさんの部品の絵（`src/screen/game/uncle-art/`）で描く。ももとすねの色は、4人の色を SVG のフィルターで掛ける
 - 1280×720 で作り、幅 1800px・高さ 1000px 以上では 1.5倍にする
+- フォントは、ほかの画面と同じ A の組（見出しは Dela Gothic One、本文は Zen Maru Gothic）。`top.css` が `src/shared/fonts/fonts.css` と `set-a.css` を直に読み、`--font-display`・`--font-body` と太さの変数で指定する。JavaScript を読まないので `?font=b`・`?font=c` では切り替わらない
 
 ## 全画面に共通の決まり
 
