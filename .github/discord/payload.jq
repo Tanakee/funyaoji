@@ -74,21 +74,26 @@ def issue_embed:
 
 def workflow_run_embed:
   .workflow_run as $w
+  # run の name は run-name の値になる（Deploy はコミットを入れている）ので、ワークフローはファイルで見分ける
+  | ($w.path | ltrimstr(".github/workflows/")) as $file
   | if .action != "completed" or $w.head_branch != "main" then empty
     # 本番へのデプロイは main の CI のあとに workflow_run で動く。main への push の CI と、その Deploy だけを知らせる
-    elif $w.event != (if $w.name == "Deploy" then "workflow_run" else "push" end) then empty
-    elif $w.name == "CI" and ($w.conclusion | failed) then ["main の CI が落ちた", red]
-    elif $w.name == "Deploy" and $w.conclusion == "success" then ["本番にデプロイした", green]
-    elif $w.name == "Deploy" and ($w.conclusion | failed) then ["本番へのデプロイが落ちた", red]
+    elif $w.event != (if $file == "deploy.yml" then "workflow_run" else "push" end) then empty
+    elif $file == "ci.yml" and ($w.conclusion | failed) then ["main の CI が落ちた", red]
+    elif $file == "deploy.yml" and $w.conclusion == "success" then ["本番にデプロイした", green]
+    elif $file == "deploy.yml" and ($w.conclusion | failed) then ["本番へのデプロイが落ちた", red]
     else empty end
+  # Deploy の head_sha は、動き出したときの main の最新で、デプロイしたコミットと違うことがある。
+  # Deploy は run の名前を「<コミットの1行目> (<SHA>)」にしているので、そこから読む
+  | ($w.display_title | capture("^(?<message>.*) \\((?<sha>[0-9a-f]{40})\\)$")
+      // {message: ($w.head_commit.message // $w.display_title), sha: $w.head_sha}) as $c
   | {
       title: (.[0]),
       url: $w.html_url,
-      # workflow_run で動く Deploy の display_title は「Deploy」になるので、コミットの1行目を使う
-      description: ($w.head_commit.message // $w.display_title | split("\n")[0] | cut(4096)),
+      description: ($c.message | split("\n")[0] | cut(4096)),
       color: (.[1]),
       author: ($w.actor | who),
-      fields: [{name: "コミット", value: ("`" + $w.head_sha[0:7] + "`"), inline: true}]
+      fields: [{name: "コミット", value: ("`" + $c.sha[0:7] + "`"), inline: true}]
     };
 
 if $event == "pull_request_target" then pull_request_embed

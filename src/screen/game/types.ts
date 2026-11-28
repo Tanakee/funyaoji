@@ -1,6 +1,7 @@
 // スクリーンのゲーム（物理演算と描画）と、その外（React の UI・通信）のあいだの形（docs/design.md の「ディレクトリ構成」）
 import type { Joint, Mode, PlayResult } from "../../shared/messages.ts";
 import type { UncleArt } from "./art.ts";
+import type { BubbleStyle } from "./speech.ts";
 
 /**
  * 関節ごとの入力。0〜1 の目標の位置。
@@ -20,8 +21,12 @@ export type SeatState =
 
 export interface SeatView {
   state: SeatState;
-  /** 札の近くに部位の名前を出す（ロビー） */
+  /** 札の近くに部位の名前を出す（ロビーと遊び方） */
   showName: boolean;
+  /** 遊び方で準備OKになった部位に OK! を出す */
+  ready: boolean;
+  /** 遊び方で動かした部位の横に名前を出す */
+  moveName: boolean;
   /** キーボードで動かしているときの、キーの表示 */
   key?: string;
 }
@@ -40,6 +45,8 @@ export interface GameOptions {
   onEnd: (result: GameResult) => void;
   /** おじさんの部位画像。省略時は UNCLE_ART を使う */
   art?: UncleArt;
+  /** デバッグで吹き出しの形を切り替える。省略時は SPEECH.defaultStyle */
+  bubbleStyle?: BubbleStyle;
   /** 読み込みの段階が終わるたびに、終わった割合（0〜1）を渡す */
   onProgress?: (progress: number) => void;
 }
@@ -51,8 +58,11 @@ export interface Game {
   reset(mode: Mode): void;
   /** 物理演算とタイムを進め始める。reset() のあとに呼ぶ */
   start(): void;
-  /** おじさんを空中に吊り直して関節を動かす。距離とタイムは進めず、ゴールと転倒は判定しない */
-  practice(): void;
+  /**
+   * おじさんを空中に吊り直して関節を動かす。距離とタイムは進めず、ゴールと転倒は判定しない。
+   * mode は選んでいるモード。プレイ中と同じ関節のモーターで動かす
+   */
+  practice(mode: Mode): void;
   /**
    * 物理演算とタイムをいまの場所で止め、最後の絵を残す。onEnd は呼ばない。いまの距離（m）を返す。
    * showResult のときは、結果の画面の表示にする（距離とタイムを消し、止まった場所を映す）

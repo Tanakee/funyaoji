@@ -32,6 +32,7 @@ const view = (patch: Partial<ScreenView>): ScreenView => ({
   teamNameInput: "",
   teamNameError: undefined,
   teamName: undefined,
+  howtoRemainingSec: undefined,
   ...patch,
 });
 

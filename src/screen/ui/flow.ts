@@ -13,6 +13,7 @@ import { JOINTS, type Joint, type PlayResult } from "../../shared/messages.ts";
  */
 export type Flow =
   | { kind: "lobby" }
+  | { kind: "howto"; ready: readonly Joint[] }
   | {
       kind: "countdown";
       countdownKind: CountdownKind;
@@ -20,6 +21,8 @@ export type Flow =
       players: readonly Joint[];
     }
   | { kind: "playing"; players: readonly Joint[] }
+  /** ゴールの線を越えて、FINISH を出している。この間はやり直せない（記録を落とさないため） */
+  | { kind: "finish"; result: PlayResult; players: readonly Joint[] }
   | { kind: "result"; result: PlayResult; players: readonly Joint[] };
 
 export type FlowEvent =
@@ -33,12 +36,17 @@ export type FlowEvent =
       debug: boolean;
       delayMs?: Partial<Record<Joint, number>>;
     }
+  | { type: "ready"; joint: Joint }
+  | { type: "howto"; ready: readonly Joint[] }
+  | { type: "begin"; joints: readonly Joint[]; delayMs?: Partial<Record<Joint, number>> }
   /** やり直しのキー。結果・プレイ中・カウントダウン中のどこからでも、同じ players で始める */
   | { type: "restart"; delayMs?: Partial<Record<Joint, number>> }
   /** カウントダウンのタイマーが動いた。elapsedMs は最初の表示からの経過時間。その前は負 */
   | { type: "tick"; elapsedMs: number }
   /** 終わった。ゴール・転倒はゲームが、切断はスクリーンが決める */
   | { type: "ended"; result: PlayResult }
+  /** FINISH を出し終えた */
+  | { type: "finished" }
   /** room が変わった。joints は接続中のスマホの関節 */
   | { type: "room"; joints: readonly Joint[] }
   /** ロビーに戻す。つなぎ直したとき、サーバーが playing を持っていたとき */
@@ -51,19 +59,34 @@ export function isFull(joints: readonly Joint[]): boolean {
   return JOINTS.every((joint) => joints.includes(joint));
 }
 
+function firstCountdown(
+  joints: readonly Joint[],
+  delayMs: Partial<Record<Joint, number>> = {},
+): Flow {
+  return {
+    kind: "countdown",
+    countdownKind: "count",
+    step: countdownStep("count", -countdownLeadMs(delayMs)),
+    players: joints,
+  };
+}
+
 export function reduce(flow: Flow, event: FlowEvent): Flow {
   switch (event.type) {
     case "start":
       if (flow.kind !== "lobby") return flow;
-      if (!event.debug && !isFull(event.joints)) return flow;
-      return {
-        kind: "countdown",
-        countdownKind: "count",
-        step: countdownStep("count", -countdownLeadMs(event.delayMs ?? {})),
-        players: event.joints,
-      };
+      if (event.debug) return firstCountdown(event.joints, event.delayMs);
+      return isFull(event.joints) ? { kind: "howto", ready: [] } : flow;
+    case "ready":
+      if (flow.kind !== "howto" || flow.ready.includes(event.joint)) return flow;
+      return { kind: "howto", ready: [...flow.ready, event.joint] };
+    case "howto":
+      return flow.kind === "howto" ? { kind: "howto", ready: event.ready } : flow;
+    case "begin":
+      if (flow.kind !== "howto" || !isFull(event.joints)) return flow;
+      return firstCountdown(event.joints, event.delayMs);
     case "restart":
-      if (flow.kind === "lobby") return flow;
+      if (flow.kind === "lobby" || flow.kind === "howto" || flow.kind === "finish") return flow;
       return {
         kind: "countdown",
         countdownKind: "readyGo",
@@ -80,7 +103,14 @@ export function reduce(flow: Flow, event: FlowEvent): Flow {
     }
     case "ended":
       if (flow.kind !== "playing") return flow;
-      return { kind: "result", result: event.result, players: flow.players };
+      return {
+        kind: event.result.outcome === "goal" ? "finish" : "result",
+        result: event.result,
+        players: flow.players,
+      };
+    case "finished":
+      if (flow.kind !== "finish") return flow;
+      return { kind: "result", result: flow.result, players: flow.players };
     case "room":
       // 結果の画面で誰かが切れたら、ロビーに戻す。カウントダウンとプレイ中は、つなぎ直しを待つので戻さない
       if (flow.kind !== "result") return flow;

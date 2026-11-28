@@ -3,7 +3,10 @@ import type { Joint, Mode } from "../../shared/messages.ts";
 import type { Expression } from "./art.ts";
 import type { Pose } from "./body.ts";
 import type { Scene } from "./camera.ts";
+import { UncleExpression } from "./expression.ts";
+import { modeSimOptions } from "./modes.ts";
 import { Sim, initPhysics } from "./sim.ts";
+import { SPEECH, SpeechPicker, speechTrigger } from "./speech.ts";
 import type { Game, GameOptions } from "./types.ts";
 import { UNCLE_ART } from "./uncle-art/uncle-art.ts";
 import { createView } from "./view.ts";
@@ -18,10 +21,11 @@ declare global {
       distanceM: number;
       elapsedMs: number;
       ended: boolean;
+      speech?: string;
       scene: Scene;
       /** ロビーの練習で吊っているか */
       practice: boolean;
-      /** いまの走りのモード。練習のあいだは、最後に走ったモード */
+      /** いまの走りか練習のモード */
       mode: Mode;
       torso: Pose;
       /** 関節の角度（rad） */
@@ -38,21 +42,25 @@ export async function createGame({
   inputs,
   onEnd,
   art,
+  bubbleStyle,
   onProgress,
 }: GameOptions): Promise<Game> {
   let loaded = 0;
   const step = () => onProgress?.(++loaded / LOAD_STEPS);
   await initPhysics();
   step();
-  const view = await createView(container, art ?? UNCLE_ART, step);
+  const view = await createView(container, art ?? UNCLE_ART, { bubbleStyle, onStep: step });
+  const picker = new SpeechPicker();
+  let spoken = false;
   let sim = new Sim();
   let practicing = false;
-  // いまの走りのモード。物理演算（Sim）にはまだ渡していない。ハードの物理ができたら、reset で渡す
+  // いまの走りか練習のモード。reset と practice で物理演算（Sim）に渡す
   let mode: Mode = "normal";
   let reported = false;
   let stopped = false;
   let destroyed = false;
   let expression: Expression = "normal";
+  let uncleExpression = new UncleExpression();
   let scene: Scene = "lobby";
 
   function setScene(next: Scene): void {
@@ -62,13 +70,27 @@ export async function createGame({
     if (import.meta.env.DEV && window.__funyaojiGame) window.__funyaojiGame.scene = scene;
   }
 
+  function setExpression(next: Expression): void {
+    if (expression === next) return;
+    expression = next;
+    view.setExpression(expression);
+  }
+
+  function resetExpression(): void {
+    uncleExpression = new UncleExpression();
+    setExpression("normal");
+  }
+
   view.onFrame((dtSec) => {
     if (!stopped) sim.advance(inputs, Math.min(dtSec, MAX_FRAME_S));
     const state = sim.state();
-    const nextExpression = state.result?.outcome === "fell" ? "fell" : "normal";
-    if (expression !== nextExpression) {
-      expression = nextExpression;
-      view.setExpression(expression);
+    if (!stopped) {
+      setExpression(uncleExpression.update(inputs, performance.now(), state.result?.outcome));
+    }
+    if (state.result && !spoken) {
+      spoken = true;
+      const trigger = speechTrigger(state.result, sim.readout().sittingMs);
+      if (SPEECH.showOn[trigger]) view.say(picker.next(trigger));
     }
     view.render(state, inputs, dtSec);
     if (import.meta.env.DEV) {
@@ -76,6 +98,9 @@ export async function createGame({
         distanceM: state.distanceM,
         elapsedMs: state.elapsedMs,
         ended: state.status === "ended",
+        get speech() {
+          return view.speech;
+        },
         scene,
         practice: practicing,
         mode,
@@ -87,7 +112,8 @@ export async function createGame({
     }
     if (state.result && !reported) {
       reported = true;
-      setScene("result");
+      // ゴールは FINISH の間、プレイ中の表示を残す。呼び出し側が stop({ showResult }) で結果にする
+      if (state.result.outcome !== "goal") setScene("result");
       onEnd(state.result);
     }
   });
@@ -99,22 +125,29 @@ export async function createGame({
     reset(nextMode) {
       mode = nextMode;
       sim.free();
-      sim = new Sim();
+      sim = new Sim(modeSimOptions(mode));
       practicing = false;
       reported = false;
       stopped = false;
+      resetExpression();
+      spoken = false;
+      view.say(undefined);
       setScene("countdown");
     },
     start() {
       sim.start();
       setScene("playing");
     },
-    practice() {
+    practice(nextMode) {
+      mode = nextMode;
       sim.free();
-      sim = new Sim({ practice: true });
+      sim = new Sim({ ...modeSimOptions(mode), practice: true });
       practicing = true;
       reported = false;
       stopped = false;
+      resetExpression();
+      spoken = false;
+      view.say(undefined);
       setScene("lobby");
     },
     stop(options) {
