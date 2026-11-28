@@ -67,7 +67,7 @@ const isEditable = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable ||
     ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
-    target.closest("dialog, [role=menu]") !== null);
+    target.closest("dialog, [role=dialog]") !== null);
 
 /** attachKeyboard の戻り値 */
 export interface KeyboardHandle {
