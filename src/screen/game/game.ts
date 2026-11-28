@@ -40,9 +40,10 @@ export async function createGame({
   onEnd,
   art,
   bubbleStyle,
+  stringStyle,
 }: GameOptions): Promise<Game> {
   await initPhysics();
-  const view = await createView(container, art ?? UNCLE_ART, { bubbleStyle });
+  const view = await createView(container, art ?? UNCLE_ART, { bubbleStyle, stringStyle });
   const picker = new SpeechPicker();
   let spoken = false;
   let sim = new Sim();

@@ -37,44 +37,48 @@ export class TiltGlow {
   }
 }
 
-export interface StringLook {
-  /** たるんだときの曲がり具合に掛ける割合 */
-  slack: number;
-  coreWidth: number;
-  outlineWidth: number;
-  alpha: number;
-  /** 芯の色を空の色に寄せる割合 */
-  skyBlend: number;
-  /** 結び玉の位置。0 が札、1 が部位の先 */
-  knotPosition: number;
-  knotRadius: number;
+export type StringStyle = "a" | "b" | "c";
+
+export const DEFAULT_STRING_STYLE: StringStyle = "b";
+export const STRING_STYLES = {
+  a: { baseAlpha: 0.45, glowAlpha: 0.5 },
+  b: { baseAlpha: 0.4, glowAlpha: 0.6 },
+  c: { baseAlpha: 0.5, glowAlpha: 0.5 },
+} satisfies Record<StringStyle, { baseAlpha: number; glowAlpha: number }>;
+
+export function parseStringStyle(value: string | null): StringStyle | undefined {
+  return value === "a" || value === "b" || value === "c" ? value : undefined;
 }
 
-/** 張り（0 がたるんだ、1 が張り切った）での糸の見た目。大きさは 1280×720 での値 */
-export function stringLook(tension: number): StringLook {
-  const t = Math.min(1, Math.max(0, tension));
-  const coreWidth = 1.5 + 3 * t;
+export interface HandPull {
+  amount: number;
+  pulled: boolean;
+}
+
+/** 持ち上げはなめらかに追従させ、絵の切り替えは入力が境界を越えたときだけ行う */
+export function handPull(previous: HandPull, input: number, dtSec: number): HandPull {
+  const target = Math.min(1, Math.max(0, input));
   return {
-    slack: 1 - t,
-    coreWidth,
-    outlineWidth: coreWidth + 2.5,
-    alpha: 0.45 + 0.55 * t,
-    skyBlend: 0.5 * (1 - t),
-    knotPosition: 0.75 - 0.55 * t,
-    knotRadius: 5 + 2 * t,
+    amount: previous.amount + (target - previous.amount) * (1 - Math.exp(-12 * dtSec)),
+    pulled: previous.pulled ? target > 0.45 : target >= 0.55,
   };
 }
 
 type Point = { x: number; y: number };
 
-export function quadraticBezierPoint(start: Point, control: Point, end: Point, u: number): Point {
+export function quadraticBezierPoint(
+  start: Point,
+  control: Point,
+  end: Point,
+  u: number,
+  out: Point = { x: 0, y: 0 },
+): Point {
   const startWeight = (1 - u) ** 2;
   const controlWeight = 2 * (1 - u) * u;
   const endWeight = u ** 2;
-  return {
-    x: startWeight * start.x + controlWeight * control.x + endWeight * end.x,
-    y: startWeight * start.y + controlWeight * control.y + endWeight * end.y,
-  };
+  out.x = startWeight * start.x + controlWeight * control.x + endWeight * end.x;
+  out.y = startWeight * start.y + controlWeight * control.y + endWeight * end.y;
+  return out;
 }
 
 export function mixRgb(from: number, to: number, ratio: number): number {

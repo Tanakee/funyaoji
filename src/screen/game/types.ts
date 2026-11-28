@@ -2,6 +2,7 @@
 import type { Joint, Mode, PlayResult } from "../../shared/messages.ts";
 import type { UncleArt } from "./art.ts";
 import type { BubbleStyle } from "./speech.ts";
+import type { StringStyle } from "./strings.ts";
 
 /**
  * 関節ごとの入力。0〜1 の目標の位置。
@@ -21,7 +22,7 @@ export type SeatState =
 
 export interface SeatView {
   state: SeatState;
-  /** 札の近くに部位の名前を出す（ロビーと遊び方） */
+  /** 手首の布に部位の名前を出す（ロビーと遊び方） */
   showName: boolean;
   /** 遊び方で準備OKになった部位に OK! を出す */
   ready: boolean;
@@ -47,10 +48,12 @@ export interface GameOptions {
   art?: UncleArt;
   /** デバッグで吹き出しの形を切り替える。省略時は SPEECH.defaultStyle */
   bubbleStyle?: BubbleStyle;
+  /** 糸の見た目（?string= で切り替える）。省略時は DEFAULT_STRING_STYLE */
+  stringStyle?: StringStyle;
 }
 
 export interface Game {
-  /** 席の状態を、札・糸・部位の色に出す */
+  /** 席の状態を、手・糸・部位の色に出す */
   setSeats(seats: Seats): void;
   /** おじさんをスタートラインに立たせ直し、止めて待つ。タイムは 0 に戻る。mode はこの走りのモード */
   reset(mode: Mode): void;

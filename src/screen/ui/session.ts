@@ -33,6 +33,7 @@ import {
   type KeyboardHandle,
 } from "../game/index.ts";
 import { parseBubbleStyle } from "../game/speech.ts";
+import { parseStringStyle } from "../game/strings.ts";
 import {
   tiltToInput,
   type Game,
@@ -362,12 +363,15 @@ export class ScreenSession {
       const query = this.view.debug.enabled ? new URLSearchParams(location.search) : undefined;
       const usePlaceholder = query?.get("art") === "placeholder";
       const bubbleStyle = parseBubbleStyle(query?.get("bubble") ?? null);
+      // 糸の見え方は、本番の画面で本人が見比べるので、?debug が無くても ?string= で切り替える
+      const stringStyle = parseStringStyle(new URLSearchParams(location.search).get("string"));
       const game = await createGame({
         container: this.stage,
         inputs: this.inputs,
         onEnd: (result) => this.dispatch({ type: "ended", result }),
         ...(usePlaceholder ? { art: PLACEHOLDER_ART } : {}),
         ...(bubbleStyle === undefined ? {} : { bubbleStyle }),
+        ...(stringStyle === undefined ? {} : { stringStyle }),
       });
       if (this.disposed) return game.destroy();
       this.game = game;

@@ -1,0 +1,96 @@
+{
+  "frames": {
+    "idle": {
+      "frame": {
+        "x": 2,
+        "y": 2,
+        "w": 203,
+        "h": 396
+      },
+      "trimmed": true,
+      "rotated": false,
+      "sourceSize": {
+        "w": 512,
+        "h": 512
+      },
+      "spriteSourceSize": {
+        "x": 165,
+        "y": 0,
+        "w": 203,
+        "h": 396
+      },
+      "wrist": {
+        "x": 257.5,
+        "y": 48.0
+      },
+      "wristWidth": 91,
+      "fingertip": {
+        "x": 251,
+        "y": 386
+      }
+    },
+    "pull": {
+      "frame": {
+        "x": 207,
+        "y": 2,
+        "w": 220,
+        "h": 342
+      },
+      "trimmed": true,
+      "rotated": false,
+      "sourceSize": {
+        "w": 512,
+        "h": 512
+      },
+      "spriteSourceSize": {
+        "x": 156,
+        "y": 0,
+        "w": 220,
+        "h": 342
+      },
+      "wrist": {
+        "x": 260.0,
+        "y": 48.0
+      },
+      "wristWidth": 90,
+      "fingertip": {
+        "x": 265,
+        "y": 337
+      }
+    },
+    "band": {
+      "frame": {
+        "x": 429,
+        "y": 2,
+        "w": 398,
+        "h": 133
+      },
+      "trimmed": true,
+      "rotated": false,
+      "sourceSize": {
+        "w": 512,
+        "h": 512
+      },
+      "spriteSourceSize": {
+        "x": 57,
+        "y": 190,
+        "w": 398,
+        "h": 133
+      },
+      "center": {
+        "x": 294.5,
+        "y": 259.0
+      },
+      "width": 315
+    }
+  },
+  "meta": {
+    "image": "hands.webp",
+    "format": "RGBA8888",
+    "size": {
+      "w": 829,
+      "h": 400
+    },
+    "scale": 1
+  }
+}
