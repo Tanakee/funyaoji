@@ -1,11 +1,4 @@
-import { TEAM_NAME_MAX_LENGTH } from "../../shared/api.ts";
-import {
-  INPUT_METHODS,
-  JOINTS,
-  MODES,
-  type InputMethod,
-  type Mode,
-} from "../../shared/messages.ts";
+import { JOINTS, type InputMethod, type Mode } from "../../shared/messages.ts";
 import { isFull } from "./flow.ts";
 import { QrCode } from "./QrCode.tsx";
 import { canOperate, type ScreenSession, type ScreenView } from "./session.ts";
@@ -20,13 +13,6 @@ export const MODE_LABELS: Record<Mode, string> = {
 /** 操作方法の呼び名（docs/game.md の「操作方法」） */
 export const INPUT_LABELS: Record<InputMethod, string> = { tilt: "傾き", camera: "カメラ" };
 
-/** ロビーで、選んでいるモードの下に出す一言 */
-const MODE_DESCRIPTIONS: Record<Mode, string> = {
-  normal: "いつものおじさん",
-  hard: "転びやすいおじさん",
-  obstacle: "ハードルと階段を越える",
-};
-
 /** ヘッダーに出す、モードと操作方法（ランキングはこの組ごとに分かれる） */
 export function modeLabel(mode: Mode, input: InputMethod): string {
   return `${MODE_LABELS[mode]}モード・${INPUT_LABELS[input]}`;
@@ -35,7 +21,7 @@ export function modeLabel(mode: Mode, input: InputMethod): string {
 export function Lobby({ session, view }: { session: ScreenSession; view: ScreenView }) {
   const { room, joints } = view;
   const full = isFull(joints);
-  const ready = full && view.teamName !== undefined;
+  const ready = full && view.teamNameError === undefined;
   return (
     <main className="overlay lobby">
       <header className="screen-header">
@@ -63,84 +49,29 @@ export function Lobby({ session, view }: { session: ScreenSession; view: ScreenV
                 {full
                   ? ready
                     ? "押して開始"
-                    : "チーム名を入れてから開始"
+                    : "チーム名を直してから開始"
                   : "4人そろったら、押して開始"}
               </span>
             </p>
-            <p className="start-row start-row--debug">
-              <kbd>Enter</kbd>
-              <span>デバッグ開始（空きの関節はキーボード操作）</span>
-            </p>
             {view.debug.enabled && (
-              // 画面のタップ・クリックで、Enter と同じ開始。空きの関節は、ゲームの下のつまみで動かす
-              <button
-                type="button"
-                className="debug-button debug-button--start"
-                disabled={!canOperate(view)}
-                onClick={() => session.startDebug()}
-              >
-                デバッグ開始
-              </button>
+              <>
+                <p className="start-row start-row--debug">
+                  <kbd>Enter</kbd>
+                  <span>デバッグ開始（空きの関節はキーボード操作）</span>
+                </p>
+                <button
+                  type="button"
+                  className="debug-button debug-button--start"
+                  disabled={!canOperate(view)}
+                  onClick={() => session.startDebug()}
+                >
+                  デバッグ開始
+                </button>
+              </>
             )}
           </div>
         </section>
       </div>
-
-      <footer className="lobby-settings">
-        <div className="team-name-field">
-          <label htmlFor="team-name">チーム名</label>
-          <input
-            id="team-name"
-            type="text"
-            required
-            value={view.teamNameInput}
-            onChange={(event) => session.setTeamName(event.target.value)}
-            aria-invalid={Boolean(view.teamNameError)}
-            aria-describedby="team-name-message"
-            autoComplete="off"
-            placeholder={`1〜${TEAM_NAME_MAX_LENGTH}文字`}
-          />
-          <p id="team-name-message" role="status">
-            {view.teamNameError ?? `ランキングに使う名前（${TEAM_NAME_MAX_LENGTH}文字まで）`}
-          </p>
-        </div>
-        <fieldset className="input-field mode-field">
-          <legend>モード</legend>
-          {MODES.map((mode) => (
-            <label key={mode} className="input-option">
-              <input
-                type="radio"
-                name="mode"
-                value={mode}
-                checked={view.mode === mode}
-                onChange={() => session.setMode(mode)}
-              />
-              <span>{MODE_LABELS[mode]}</span>
-            </label>
-          ))}
-          <p>{MODE_DESCRIPTIONS[view.mode]}</p>
-        </fieldset>
-        <fieldset className="input-field">
-          <legend>操作方法</legend>
-          {INPUT_METHODS.map((input) => (
-            <label key={input} className="input-option">
-              <input
-                type="radio"
-                name="input-method"
-                value={input}
-                checked={view.input === input}
-                onChange={() => session.setInputMethod(input)}
-              />
-              <span>{INPUT_LABELS[input]}</span>
-            </label>
-          ))}
-          <p>
-            {view.input === "tilt"
-              ? "スマホを立てると糸が引かれる"
-              : "前面カメラに映した人差し指を曲げると糸が引かれる"}
-          </p>
-        </fieldset>
-      </footer>
     </main>
   );
 }

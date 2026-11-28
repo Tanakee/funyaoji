@@ -10,6 +10,7 @@ import {
   Text,
   type ColorSource,
 } from "pixi.js";
+import { canvasFonts, fontsReady } from "../../shared/fonts/fonts.ts";
 import { JOINT_DISPLAY, SEATS } from "../../shared/joints.ts";
 import { loadUncleArt, type LoadedImage } from "./art-load.ts";
 import {
@@ -36,7 +37,7 @@ import { landmarks, type Block, type Landmark } from "./course.ts";
 import { bottomRightControlsLeft, SCREEN_LAYOUT, screenScale } from "./layout.ts";
 import { GOAL_M, type SimState } from "./sim.ts";
 import { SPEECH, SPEECH_CHARS, type BubbleStyle } from "./speech.ts";
-import { createSpeechBubble, DISPLAY_FONT_FAMILY } from "./speech-bubble.ts";
+import { createSpeechBubble } from "./speech-bubble.ts";
 import { mixRgb, quadraticBezierPoint, stringLook, TiltGlow, type StringLook } from "./strings.ts";
 import type { JointInputs, Seats, SeatState } from "./types.ts";
 
@@ -87,8 +88,6 @@ const LAYOUT = {
   pegNumbers: { from: 2, to: 6 },
   /** 右上の道のり。値は 1280×720 でのもの（画面設計の S6）。fromRight は線の左端の、画面の右端からの距離 */
   route: { fromRight: 380, y: 80, length: 300 },
-  fontFamily:
-    "'Zen Kaku Gothic New', system-ui, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic', sans-serif",
 };
 
 type FontState = "loaded" | "fallback";
@@ -103,26 +102,32 @@ function hudFontName(state: FontState): string {
   if (installedHudFonts.has(state)) return name;
   // 以前の画面で代替フォントを計測していても、新しい字形の幅を使う
   if (state === "loaded") CanvasTextMetrics.clearMetrics();
+  const { display } = canvasFonts();
   BitmapFont.install({
     name,
     chars: "0123456789.- m秒",
     resolution: Math.min(2, window.devicePixelRatio || 1),
-    style: { fontFamily: DISPLAY_FONT_FAMILY, fontSize: 64, fontWeight: "900", fill: 0xffffff },
+    style: { fontFamily: display.family, fontSize: 64, fontWeight: display.weight, fill: 0xffffff },
   });
   installedHudFonts.add(state);
   return name;
 }
 
-// Canvas に Zen Kaku Gothic New で描く字をすべて入れる。フォントは字の範囲ごとのファイルに分かれていて、
-// document.fonts.load は渡した字を含むファイルしか読まない。ここに無い字は、代替フォントで描かれることがある
-const GOTHIC_CHARS = "0123456789 mQWOPスタートゴール左右ひざももあと秒OK!";
+// Canvas に本文フォントで描く字をすべて入れる。document.fonts.load は、渡した字を含む unicode-range のファイルしか読まない。
+// ここに無い字は、代替フォントで描かれることがある
+const BODY_CHARS = "0123456789 mQWOPスタートゴール左右ひざももあと秒OK!";
 
 async function loadViewFonts(): Promise<boolean> {
   try {
+    await fontsReady();
+    const { display, body } = canvasFonts();
     const faces = await Promise.all([
-      document.fonts.load('900 64px "Zen Old Mincho"', `0123456789.m秒${SPEECH_CHARS}`),
-      document.fonts.load('700 24px "Zen Kaku Gothic New"', GOTHIC_CHARS),
-      document.fonts.load('900 24px "Zen Kaku Gothic New"', GOTHIC_CHARS),
+      document.fonts.load(
+        `${display.weight} 64px ${display.family}`,
+        `0123456789.m秒${SPEECH_CHARS}`,
+      ),
+      document.fonts.load(`${body.weight} 24px ${body.family}`, BODY_CHARS),
+      document.fonts.load(`${body.strongWeight} 24px ${body.family}`, BODY_CHARS),
     ]);
     return faces.every((face) => face.length > 0);
   } catch {
@@ -262,12 +267,13 @@ function drawCourse(g: Graphics, course: readonly Block[]): void {
 }
 
 function label(text: string, size: number, color: ColorSource, bold = false): Text {
+  const { body } = canvasFonts();
   return new Text({
     text,
     style: {
-      fontFamily: LAYOUT.fontFamily,
+      fontFamily: body.family,
       fontSize: size,
-      fontWeight: bold ? "900" : "700",
+      fontWeight: bold ? body.strongWeight : body.weight,
       fill: color,
     },
   });

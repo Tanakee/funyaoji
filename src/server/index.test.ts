@@ -165,6 +165,13 @@ describe("POST /api/rooms", () => {
   });
 });
 
+describe("GET /audio/*", () => {
+  test.each(["/audio/sfx/missing.mp3", "/audio/..%2Fx"])("%s は 404 を返す", async (path) => {
+    const response = await fetch(new URL(path, serverUrl));
+    expect(response.status).toBe(404);
+  });
+});
+
 describe("GET /api/ping", () => {
   test("呼ぶたびに回数が増える", async () => {
     const ping = async () =>
