@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { createRoom, submitRanking } from "../../net/api.ts";
+import { createRoom, fetchRankings, submitRanking } from "../../net/api.ts";
 import type { ConnectionState, Latency, ScreenReceived, ScreenSent } from "../../net/client.ts";
 import { GO_DISPLAY_MS } from "../../shared/countdown.ts";
 import type { Joint, Mode } from "../../shared/messages.ts";
 import type { Game, GameOptions, JointInputs } from "../game/types.ts";
 import type { ScreenAudio } from "./audio.ts";
+import { parseResultMock } from "./resultMock.ts";
 import {
   formatAutoTeamName,
   HOWTO_AUTO_ADVANCE_MS,
@@ -52,6 +53,7 @@ vi.mock("../../net/api.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../net/api.ts")>()),
   createRoom: vi.fn(async () => "ABCD"),
   submitRanking: vi.fn(),
+  fetchRankings: vi.fn(),
 }));
 vi.mock("../../net/client.ts", () => ({
   connectScreen: (roomCode: string, h: typeof handlers) => {
@@ -117,6 +119,7 @@ beforeEach(() => {
   stopOptions.length = 0;
   connections.length = 0;
   vi.mocked(createRoom).mockReset().mockResolvedValue("ABCD");
+  vi.mocked(fetchRankings).mockReset().mockResolvedValue([]);
   vi.mocked(submitRanking)
     .mockReset()
     .mockResolvedValue({
@@ -199,6 +202,7 @@ describe("seatsOf", () => {
     debug: { enabled: false, autoplay: false },
     audio: { ready: false, muted: false, unavailable: false },
     recreation: { status: "idle" },
+    speech: undefined,
     ranking: { status: "idle" },
     teamNameInput: "",
     teamNameError: undefined,
@@ -300,6 +304,36 @@ describe("seatsOf", () => {
 });
 
 describe("ScreenSession", () => {
+  it("結果モックでは通信せず、スタートラインで結果の絵を出す", async () => {
+    const mock = parseResultMock("?outcome=sat&mode=hard")!;
+    const session = new ScreenSession({} as HTMLElement, false, undefined, mock);
+    session.open();
+    await vi.advanceTimersByTimeAsync(10);
+    press("Space");
+    press("KeyR");
+    await session.recreateRoom();
+    expect(session.getSnapshot()).toMatchObject({
+      started: true,
+      game: "ready",
+      room: { status: "ready", roomCode: "K7Q2", connection: { status: "open" } },
+      flow: { kind: "result", result: mock.result, players: FOUR },
+      mode: "hard",
+      joints: FOUR,
+      teamName: mock.teamName,
+      teamNameInput: mock.teamName,
+      speech: mock.speech,
+      ranking: { status: "ready", rankings: mock.ranking.rankings },
+    });
+    expect(calls).toEqual(["reset", "stop"]);
+    expect(resetModes).toEqual(["hard"]);
+    expect(stopOptions).toEqual([{ showResult: true }]);
+    expect(createRoom).not.toHaveBeenCalled();
+    expect(connections).toHaveLength(0);
+    expect(submitRanking).not.toHaveBeenCalled();
+    expect(fetchRankings).not.toHaveBeenCalled();
+    session.dispose();
+  });
+
   describe("遊び方", () => {
     it("通常のスタートで練習のまま遊び方に入り、空の howto を送る", async () => {
       const session = await open();
@@ -936,12 +970,37 @@ describe("ScreenSession", () => {
       teamName: "ABC",
       timeMs: 4000,
     });
+    expect(session.getSnapshot().ranking).toEqual({
+      status: "ready",
+      entry: { rank: 1, teamName: "テスト", timeMs: 4000, createdAt: 1 },
+      rankings: [],
+    });
     session.setTeamName("結果での変更");
     expect(session.getSnapshot().teamName).toBe("ABC");
     press("KeyR");
     expect(session.getSnapshot().flow.kind).toBe("countdown");
     expect(session.getSnapshot().teamName).toBe("ABC");
     expect(session.getSnapshot().teamNameInput).toBe("  ＡＢＣ  ");
+    session.dispose();
+  });
+
+  it("転倒すると台詞を残し、モードと操作方法に対応するランキングを取得する", async () => {
+    const session = await open();
+    const rankings = [{ rank: 1, teamName: "テスト", timeMs: 4000, createdAt: 1 }];
+    vi.mocked(fetchRankings).mockResolvedValue(rankings);
+    session.setMode("hard");
+    session.setInputMethod("camera");
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    game.onEnd({ outcome: "fell", distanceM: 1 }, "あいたたた…");
+    expect(session.getSnapshot().speech).toBe("あいたたた…");
+    expect(session.getSnapshot().ranking).toEqual({ status: "loading" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchRankings).toHaveBeenCalledExactlyOnceWith("hard", "camera");
+    expect(submitRanking).not.toHaveBeenCalled();
+    expect(session.getSnapshot().ranking).toEqual({ status: "ready", rankings });
+    press("KeyR");
+    expect(session.getSnapshot().speech).toBeUndefined();
     session.dispose();
   });
 

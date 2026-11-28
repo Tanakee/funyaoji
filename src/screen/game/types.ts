@@ -34,15 +34,15 @@ export interface SeatView {
 export type Seats = Record<Joint, SeatView>;
 
 /** プレイの終わり方のうち、ゲームが決めるもの。切断は通信の側が決める */
-export type GameResult = Exclude<PlayResult, { outcome: "disconnected" }>;
+export type GameResult = PlayResult & { outcome: Exclude<PlayResult["outcome"], "disconnected"> };
 
 export interface GameOptions {
   /** 描画の Canvas を入れる要素。大きさはこの要素に合わせる */
   container: HTMLElement;
   /** 毎フレーム読む入力。呼び出し側が持ち、書き換える。ゲームは書き換えない */
   inputs: JointInputs;
-  /** ゴール・転倒のどちらかで、1回の走りにつき1回だけ呼ぶ */
-  onEnd: (result: GameResult) => void;
+  /** 1回の走りにつき1回だけ呼ぶ。speech は吹き出しの台詞 */
+  onEnd: (result: GameResult, speech?: string) => void;
   /** おじさんの部位画像。省略時は UNCLE_ART を使う */
   art?: UncleArt;
   /** デバッグで吹き出しの形を切り替える。省略時は SPEECH.defaultStyle */
