@@ -1,10 +1,7 @@
 @import "../../shared/fonts/fonts.css";
 
-/* 色とフォントはここに集める。値の決まりは docs/screens.md の「色・フォント・刷り」 */
+/* 色はここに集める。値の決まりは docs/screens.md の「色・フォント・刷り」 */
 :root {
-  --font-body:
-    "Zen Kaku Gothic New", system-ui, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
-  --font-display: "Zen Old Mincho", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
   --debug-h: 0px;
   --u: clamp(
     calc(var(--layout-scale-min) * 1px),
