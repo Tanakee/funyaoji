@@ -11,6 +11,8 @@ const MODE_DESCRIPTIONS: Record<Mode, string> = {
 };
 
 export function LobbySettings({ session, view }: { session: ScreenSession; view: ScreenView }) {
+  // 入力欄が空で名前があるのは、前の走りで自動で付けた名前を、交代のあとも使い続けているとき
+  const autoName = view.teamNameInput === "" ? view.teamName : undefined;
   return (
     <>
       <div className="team-name-field">
@@ -23,11 +25,13 @@ export function LobbySettings({ session, view }: { session: ScreenSession; view:
           aria-invalid={Boolean(view.teamNameError)}
           aria-describedby="team-name-message"
           autoComplete="off"
-          placeholder={`1〜${TEAM_NAME_MAX_LENGTH}文字`}
+          placeholder={autoName ?? `1〜${TEAM_NAME_MAX_LENGTH}文字`}
         />
         <p id="team-name-message" role="status">
           {view.teamNameError ??
-            `ランキングに使う名前（${TEAM_NAME_MAX_LENGTH}文字まで。空なら自動で付ける）`}
+            (autoName
+              ? `空のままなら「${autoName}」を使う（全員が抜けると次の番号）`
+              : `ランキングに使う名前（${TEAM_NAME_MAX_LENGTH}文字まで。空なら自動で付ける）`)}
         </p>
       </div>
       <fieldset className="input-field mode-field">

@@ -832,11 +832,45 @@ describe("ScreenSession", () => {
     press("KeyR");
     expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
 
+    // スクリーンがつなぎ直してロビーに戻っても、1人が交代しても、同じチームとして名前を残す
     handlers.onMessage({ type: "phase", phase: "playing", mode: "normal", input: "tilt" });
     expect(session.getSnapshot().flow.kind).toBe("lobby");
+    expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
+    handlers.onMessage({
+      type: "room",
+      roomCode: "ABCD",
+      joints: ["rightHip", "leftHip", "rightKnee"],
+      vacated: "leftKnee",
+    });
+    room(FOUR);
+    press("Space");
+    expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
+
+    // 全員が抜けたら次のチーム
+    handlers.onMessage({ type: "phase", phase: "playing", mode: "normal", input: "tilt" });
+    for (const joint of FOUR) {
+      const rest = session.getSnapshot().joints.filter((j) => j !== joint);
+      handlers.onMessage({ type: "room", roomCode: "ABCD", joints: rest, vacated: joint });
+    }
     expect(session.getSnapshot().teamName).toBeUndefined();
-    press("Enter");
+    room(FOUR);
+    press("Space");
     expect(session.getSnapshot().teamName).toBe("町内会チーム 2号");
+    session.dispose();
+  });
+
+  it("デバッグ開始では、空の名前に番号を付けず、ランキングにも載せない", async () => {
+    const storage = { getItem: vi.fn(() => "4"), setItem: vi.fn() };
+    vi.stubGlobal("localStorage", storage);
+    const session = await open(undefined, "");
+    press("Enter");
+    expect(session.getSnapshot().flow.kind).toBe("countdown");
+    expect(session.getSnapshot().teamName).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(3000);
+    game.onEnd({ outcome: "goal", distanceM: 10, timeMs: 4000 });
+    await vi.advanceTimersByTimeAsync(FINISH_MS);
+    expect(submitRanking).not.toHaveBeenCalled();
+    expect(storage.setItem).not.toHaveBeenCalled();
     session.dispose();
   });
 
@@ -849,7 +883,8 @@ describe("ScreenSession", () => {
     const session = await open(undefined, "");
     press("Space");
     expect(storage.setItem).not.toHaveBeenCalled();
-    session.startDebug();
+    room(FOUR);
+    press("Space");
     expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
     expect(storage.getItem).toHaveBeenCalledWith("funyaoji:auto-team-number");
     expect(storage.setItem).toHaveBeenCalledExactlyOnceWith("funyaoji:auto-team-number", "1");

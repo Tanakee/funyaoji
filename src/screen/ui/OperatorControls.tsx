@@ -4,13 +4,21 @@ import { FullscreenIcon, GearIcon, SoundIcon } from "./icons.tsx";
 import { LobbySettings } from "./LobbySettings.tsx";
 import type { ScreenSession, ScreenView } from "./session.ts";
 
+/**
+ * 運営は、メニューを閉じたあと Space で開始する。ボタンにフォーカスが残ると、Space がそのボタンを押し直すので、
+ * クリックではフォーカスを移さず、メニューと確認画面を閉じたらフォーカスを外す
+ */
+const keepFocus = (event: React.MouseEvent) => event.preventDefault();
+const releaseFocus = () => {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+};
+
 /** S2〜S7 と待つ画面に共通の操作。ルームの寿命はセッションが持つ。 */
 export function OperatorControls({ session, view }: { session: ScreenSession; view: ScreenView }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
   const [fullscreenError, setFullscreenError] = useState("");
   const container = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const busy = view.recreation.status === "creating" || view.recreation.status === "closing";
@@ -36,10 +44,10 @@ export function OperatorControls({ session, view }: { session: ScreenSession; vi
     };
     const escape = (event: KeyboardEvent) => {
       // 日本語入力の変換を取り消す Esc では閉じない
-      if (event.key !== "Escape" || event.isComposing) return;
+      if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       setMenuOpen(false);
-      trigger.current?.focus();
+      releaseFocus();
     };
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape);
@@ -80,13 +88,13 @@ export function OperatorControls({ session, view }: { session: ScreenSession; vi
       )}
       <div className="operator-buttons" aria-label="運営の操作">
         <button
-          ref={trigger}
           type="button"
           aria-label="運営のメニュー"
           title="運営のメニュー"
           aria-haspopup="dialog"
           aria-expanded={menuOpen}
           disabled={view.room.status !== "ready" || busy}
+          onMouseDown={keepFocus}
           onClick={() => setMenuOpen(!menuOpen)}
         >
           <GearIcon />
@@ -95,6 +103,7 @@ export function OperatorControls({ session, view }: { session: ScreenSession; vi
           type="button"
           aria-label={fullscreen ? "全画面を戻す" : "全画面にする"}
           title={fullscreen ? "全画面を戻す" : "全画面にする"}
+          onMouseDown={keepFocus}
           onClick={() => void toggleFullscreen()}
         >
           <FullscreenIcon fullscreen={fullscreen} />
@@ -104,6 +113,7 @@ export function OperatorControls({ session, view }: { session: ScreenSession; vi
           aria-label={view.audio.muted ? "音を出す" : "音を消す"}
           title={view.audio.muted ? "音を出す（M）" : "音を消す（M）"}
           aria-pressed={view.audio.muted}
+          onMouseDown={keepFocus}
           onClick={() => session.toggleMute()}
         >
           <SoundIcon muted={view.audio.muted} />
@@ -143,7 +153,7 @@ export function OperatorControls({ session, view }: { session: ScreenSession; vi
         className="operator-dialog"
         aria-labelledby="reset-room-title"
         aria-describedby="reset-room-description"
-        onClose={() => trigger.current?.focus()}
+        onClose={releaseFocus}
       >
         <h2 id="reset-room-title">ルームを作り直しますか？</h2>
         <p id="reset-room-description">

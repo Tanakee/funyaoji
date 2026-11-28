@@ -64,6 +64,10 @@ const ABSENT_INPUT = tiltToInput(0);
 const AUTO_TEAM_NUMBER_KEY = "funyaoji:auto-team-number";
 const AUTO_TEAM_NUMBER_MAX = 999;
 
+/** 空のチーム名（空白だけを含む）。開始のときに自動で名前を付ける */
+const isBlankTeamName = (input: string): boolean => input.normalize("NFKC").trim() === "";
+
+/** 自動で付けるチーム名 */
 export function formatAutoTeamName(number: number): string {
   // 3桁の番号は空白を省き、チーム名の10文字に収める
   return `町内会チーム${number < 100 ? " " : ""}${number}号`;
@@ -312,7 +316,7 @@ export class ScreenSession {
   /** 名前を編集できるのはロビーだけ。プレイ中と結果の名前は書き換えない */
   setTeamName(teamNameInput: string): void {
     if (this.view.flow.kind !== "lobby") return;
-    if (teamNameInput.normalize("NFKC").trim() === "") {
+    if (isBlankTeamName(teamNameInput)) {
       this.update({ teamNameInput, teamNameError: undefined, teamName: undefined });
       return;
     }
@@ -645,7 +649,18 @@ export class ScreenSession {
       this.dispatch({ type: "howto", ready: flow.ready.filter((joint) => joint !== vacated) });
     }
     this.dispatch({ type: "room", joints });
+    this.clearAutoTeamName();
     this.checkActive();
+  }
+
+  /**
+   * 自動で付けた名前（入力欄は空のまま）は、ロビーで全員が抜けたら外し、次のチームに次の番号を付ける。
+   * 1人の交代では結果からロビーに戻っても、同じ名前を使い続ける
+   */
+  private clearAutoTeamName(): void {
+    const { flow, joints, teamNameInput, teamName } = this.view;
+    if (flow.kind === "lobby" && joints.length === 0 && teamNameInput === "" && teamName)
+      this.update({ teamName: undefined });
   }
 
   /**
@@ -840,9 +855,12 @@ export class ScreenSession {
     // ルームは「はじめる」の前に作るので、キーだけでなく、スマホからの開始もここで止める
     if (this.game === undefined || !this.view.started || !canOperate(this.view)) return;
     if (event.type === "start" && this.view.flow.kind === "lobby") {
-      // 開始の操作がどこから届いても、不正な名前では始めない
-      this.setTeamName(this.view.teamNameInput);
-      if (this.view.teamNameError !== undefined) return;
+      // 開始の操作がどこから届いても、不正な名前では始めない。
+      // 空の欄は検証し直さない（交代のあとも使い続けている、自動で付けた名前を消さない）
+      if (!isBlankTeamName(this.view.teamNameInput)) {
+        this.setTeamName(this.view.teamNameInput);
+        if (this.view.teamNameError !== undefined) return;
+      }
     }
     this.dispatch(event);
   }
@@ -884,9 +902,13 @@ export class ScreenSession {
           ? HOWTO_AUTO_ADVANCE_MS / 1000
           : this.view.howtoRemainingSec
         : undefined;
-    // 人数不足などでロビーを出なかったときは、チーム番号を使わない
+    // 人数不足などでロビーを出なかったときは、チーム番号を使わない。
+    // デバッグ開始は名前を付けず、ランキングに載せない（試しの走りで番号を進めない）
     const autoTeam =
-      event.type === "start" && prev.kind === "lobby" && this.view.teamName === undefined
+      event.type === "start" &&
+      !event.debug &&
+      prev.kind === "lobby" &&
+      this.view.teamName === undefined
         ? { teamName: formatAutoTeamName(this.takeAutoTeamNumber()), teamNameInput: "" }
         : {};
     this.update({ flow: next, startLabel, howtoRemainingSec, ...autoTeam });
@@ -1048,10 +1070,7 @@ export class ScreenSession {
         break;
       case "lobby":
         clearTimeout(this.countdownTimer);
-        // 自動で付けた名前は入力欄が空のままなので、次のチームには持ち越さない
-        if (this.view.teamNameInput === "" && this.view.teamName !== undefined) {
-          this.update({ teamName: undefined });
-        }
+        this.clearAutoTeamName();
         // ロビーではつまみが消え、つかんだまま消えると離したことが届かない。次のプレイに持ち越さない
         this.grabbed.clear();
         // 待ちが残ると、checkActive がその関節の入力を 0 に戻し、吊った脚が後ろに振れたままになる
