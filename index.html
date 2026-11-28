@@ -4,12 +4,254 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ふにゃおじ</title>
+    <meta
+      name="description"
+      content="4人のスマホが糸になって、ふにゃふにゃのおじさんを走らせるゲーム"
+    />
+    <link rel="stylesheet" href="/src/top/top.css" />
   </head>
   <body>
-    <h1>ふにゃおじ</h1>
-    <ul>
-      <li><a href="/screen">スクリーンのページ</a></li>
-      <li><a href="/play">スマホのページ</a></li>
-    </ul>
+    <main class="top">
+      <header class="lead">
+        <h1 class="title">ふにゃおじ</h1>
+        <p class="tagline">
+          4人のスマホが<wbr />糸になって、<wbr />ふにゃふにゃの<wbr />おじさんを<wbr />走らせる
+        </p>
+      </header>
+
+      <div class="start for-pc">
+        <a class="button" href="/screen">スクリーンを開く</a>
+        <p class="note">大きな画面につないだ PC で開いてね</p>
+      </div>
+
+      <!-- 遊び方の3コマ。絵は SVG と、ゲームのおじさんの部品の絵で描く -->
+      <ol class="strip">
+        <li class="koma for-pc">
+          <svg viewBox="0 0 380 300" role="img" aria-label="スクリーンの QR をスマホで読む">
+            <defs>
+              <symbol id="qr" viewBox="0 0 21 21">
+                <path
+                  d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM9 0h1v1h-1zM14 0h1v1h-1zM15 0h1v1h-1zM16 0h1v1h-1zM17 0h1v1h-1zM18 0h1v1h-1zM19 0h1v1h-1zM20 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM11 1h1v1h-1zM14 1h1v1h-1zM20 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM14 2h1v1h-1zM16 2h1v1h-1zM17 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM14 3h1v1h-1zM16 3h1v1h-1zM17 3h1v1h-1zM18 3h1v1h-1zM20 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM12 4h1v1h-1zM14 4h1v1h-1zM16 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM14 5h1v1h-1zM20 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM14 6h1v1h-1zM15 6h1v1h-1zM16 6h1v1h-1zM17 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM20 6h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM0 8h1v1h-1zM1 8h1v1h-1zM3 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM13 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM19 8h1v1h-1zM2 9h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM17 9h1v1h-1zM18 9h1v1h-1zM20 9h1v1h-1zM0 10h1v1h-1zM3 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM9 10h1v1h-1zM11 10h1v1h-1zM14 10h1v1h-1zM15 10h1v1h-1zM17 10h1v1h-1zM18 10h1v1h-1zM0 11h1v1h-1zM1 11h1v1h-1zM2 11h1v1h-1zM3 11h1v1h-1zM5 11h1v1h-1zM11 11h1v1h-1zM12 11h1v1h-1zM14 11h1v1h-1zM0 12h1v1h-1zM4 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM12 12h1v1h-1zM15 12h1v1h-1zM17 12h1v1h-1zM18 12h1v1h-1zM10 13h1v1h-1zM12 13h1v1h-1zM14 13h1v1h-1zM15 13h1v1h-1zM17 13h1v1h-1zM19 13h1v1h-1zM20 13h1v1h-1zM0 14h1v1h-1zM1 14h1v1h-1zM2 14h1v1h-1zM3 14h1v1h-1zM4 14h1v1h-1zM5 14h1v1h-1zM6 14h1v1h-1zM12 14h1v1h-1zM14 14h1v1h-1zM17 14h1v1h-1zM0 15h1v1h-1zM6 15h1v1h-1zM8 15h1v1h-1zM11 15h1v1h-1zM14 15h1v1h-1zM16 15h1v1h-1zM17 15h1v1h-1zM18 15h1v1h-1zM19 15h1v1h-1zM0 16h1v1h-1zM2 16h1v1h-1zM3 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM10 16h1v1h-1zM11 16h1v1h-1zM13 16h1v1h-1zM14 16h1v1h-1zM15 16h1v1h-1zM16 16h1v1h-1zM19 16h1v1h-1zM0 17h1v1h-1zM2 17h1v1h-1zM3 17h1v1h-1zM4 17h1v1h-1zM6 17h1v1h-1zM8 17h1v1h-1zM10 17h1v1h-1zM12 17h1v1h-1zM13 17h1v1h-1zM14 17h1v1h-1zM16 17h1v1h-1zM18 17h1v1h-1zM19 17h1v1h-1zM20 17h1v1h-1zM0 18h1v1h-1zM2 18h1v1h-1zM3 18h1v1h-1zM4 18h1v1h-1zM6 18h1v1h-1zM8 18h1v1h-1zM10 18h1v1h-1zM12 18h1v1h-1zM13 18h1v1h-1zM14 18h1v1h-1zM15 18h1v1h-1zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM9 19h1v1h-1zM13 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM18 19h1v1h-1zM19 19h1v1h-1zM20 19h1v1h-1zM0 20h1v1h-1zM1 20h1v1h-1zM2 20h1v1h-1zM3 20h1v1h-1zM4 20h1v1h-1zM5 20h1v1h-1zM6 20h1v1h-1zM14 20h1v1h-1z"
+                />
+              </symbol>
+            </defs>
+            <!-- スクリーン -->
+            <rect class="ink-line" x="34" y="34" width="236" height="158" fill="var(--surface)" />
+            <path class="ink-fill" d="M138 192h28v26h-28zM106 218h92v10h-92z" />
+            <use href="#qr" x="105" y="66" width="94" height="94" class="ink-fill" />
+            <!-- 読み取る線 -->
+            <path class="scan" d="M105 66L262 158M199 66L330 158M105 160L262 248M199 160L330 248" />
+            <!-- スマホ -->
+            <rect
+              class="ink-line"
+              x="250"
+              y="140"
+              width="92"
+              height="150"
+              rx="14"
+              fill="var(--surface)"
+            />
+            <path class="finder" d="M268 172v-10h10M324 172v-10h-10M268 244v10h10M324 244v10h-10" />
+            <use href="#qr" x="278" y="190" width="36" height="36" class="ink-fill" />
+          </svg>
+          <p class="caption">QR を読む</p>
+        </li>
+        <li class="koma for-pc">
+          <svg viewBox="0 0 380 300" role="img" aria-label="スマホを傾けて立てる">
+            <!-- 寝かせたスマホ（奥に倒れて見える） -->
+            <path class="ghost" d="M56 262h124l-22 -56h-80z" />
+            <path class="ghost" d="M76 252h84l-13 -36h-58z" />
+            <!-- 立てたスマホ。上から糸が出る -->
+            <path class="string-outline" d="M276 102V0" />
+            <path class="string" d="M276 102V0" style="stroke: var(--seat-right-hip)" />
+            <circle class="knot" cx="276" cy="40" r="10" style="fill: var(--seat-right-hip)" />
+            <rect
+              class="ink-line"
+              x="226"
+              y="100"
+              width="100"
+              height="176"
+              rx="14"
+              fill="var(--surface)"
+            />
+            <rect x="238" y="116" width="76" height="22" style="fill: var(--seat-right-hip)" />
+            <path class="gauge" d="M250 258V156" />
+            <path class="gauge-fill" d="M250 258V176" />
+            <path class="gauge" d="M300 258V156" />
+            <!-- 寝かせる → 立てる -->
+            <path class="arrow" d="M150 190C160 120 190 96 210 92" />
+            <path class="arrow-head" d="M196 80L214 91L198 106" />
+          </svg>
+          <p class="caption">スマホを傾ける</p>
+        </li>
+        <li class="koma koma-run">
+          <svg viewBox="0 0 380 300" role="img" aria-label="4人の糸で、おじさんが走る">
+            <defs>
+              <!-- 白で描いた部品に、受け持つ人の色を掛ける -->
+              <filter id="tint-left-knee" color-interpolation-filters="sRGB">
+                <feFlood style="flood-color: var(--seat-left-knee)" />
+                <feBlend in2="SourceGraphic" mode="multiply" />
+                <feComposite in2="SourceGraphic" operator="in" />
+              </filter>
+              <filter id="tint-left-hip" color-interpolation-filters="sRGB">
+                <feFlood style="flood-color: var(--seat-left-hip)" />
+                <feBlend in2="SourceGraphic" mode="multiply" />
+                <feComposite in2="SourceGraphic" operator="in" />
+              </filter>
+              <filter id="tint-right-knee" color-interpolation-filters="sRGB">
+                <feFlood style="flood-color: var(--seat-right-knee)" />
+                <feBlend in2="SourceGraphic" mode="multiply" />
+                <feComposite in2="SourceGraphic" operator="in" />
+              </filter>
+              <filter id="tint-right-hip" color-interpolation-filters="sRGB">
+                <feFlood style="flood-color: var(--seat-right-hip)" />
+                <feBlend in2="SourceGraphic" mode="multiply" />
+                <feComposite in2="SourceGraphic" operator="in" />
+              </filter>
+            </defs>
+            <rect class="ground" x="0" y="278" width="380" height="22" />
+            <path class="speed" d="M12 128h46M24 154h40M8 180h50" />
+            <!-- おじさん。部品の絵は 512 px/m。原点は胴の中心で、角度は走っている途中の形 -->
+            <g transform="translate(200 126) scale(0.24)">
+              <g transform="rotate(10.3)">
+                <g transform="translate(0 191) rotate(25.8)">
+                  <image
+                    href="/src/screen/game/uncle-art/thigh.png"
+                    x="-74.5"
+                    y="-76.3"
+                    width="140"
+                    height="376"
+                    filter="url(#tint-left-hip)"
+                  />
+                  <image
+                    href="/src/screen/game/uncle-art/thigh-lines.png"
+                    x="-74.5"
+                    y="-76.3"
+                    width="140"
+                    height="376"
+                  />
+                  <g transform="translate(0 246.8) rotate(77.3)">
+                    <image
+                      href="/src/screen/game/uncle-art/shin.png"
+                      x="-51"
+                      y="-44.3"
+                      width="173"
+                      height="293"
+                      filter="url(#tint-left-knee)"
+                    />
+                    <image
+                      href="/src/screen/game/uncle-art/shin-lines.png"
+                      x="-51"
+                      y="-44.3"
+                      width="173"
+                      height="293"
+                    />
+                  </g>
+                </g>
+                <image
+                  href="/src/screen/game/uncle-art/head-strain.png"
+                  x="-125.4"
+                  y="-366.5"
+                  width="237"
+                  height="243"
+                />
+                <image
+                  href="/src/screen/game/uncle-art/torso.png"
+                  x="-135.1"
+                  y="-195.9"
+                  width="270"
+                  height="444"
+                />
+                <g transform="translate(0 191) rotate(-48.7)">
+                  <image
+                    href="/src/screen/game/uncle-art/thigh.png"
+                    x="-74.5"
+                    y="-76.3"
+                    width="140"
+                    height="376"
+                    filter="url(#tint-right-hip)"
+                  />
+                  <image
+                    href="/src/screen/game/uncle-art/thigh-lines.png"
+                    x="-74.5"
+                    y="-76.3"
+                    width="140"
+                    height="376"
+                  />
+                  <g transform="translate(0 246.8) rotate(20.1)">
+                    <image
+                      href="/src/screen/game/uncle-art/shin.png"
+                      x="-51"
+                      y="-44.3"
+                      width="173"
+                      height="293"
+                      filter="url(#tint-right-knee)"
+                    />
+                    <image
+                      href="/src/screen/game/uncle-art/shin-lines.png"
+                      x="-51"
+                      y="-44.3"
+                      width="173"
+                      height="293"
+                    />
+                  </g>
+                </g>
+              </g>
+            </g>
+            <!-- 4人のスマホと糸。並びは画面の上の席と同じ（左ひざ・左もも・右ひざ・右もも） -->
+            <g class="strings">
+              <path
+                class="string-outline"
+                d="M70 30L110 190.2M140 30L163.9 224M260 30L238.4 271.6M330 30L235.4 212.2"
+              />
+              <path class="string" d="M70 30L110 190.2" style="stroke: var(--seat-left-knee)" />
+              <path class="string" d="M140 30L163.9 224" style="stroke: var(--seat-left-hip)" />
+              <path class="string" d="M260 30L238.4 271.6" style="stroke: var(--seat-right-knee)" />
+              <path class="string" d="M330 30L235.4 212.2" style="stroke: var(--seat-right-hip)" />
+            </g>
+            <g class="seats">
+              <rect
+                x="56"
+                y="4"
+                width="28"
+                height="30"
+                rx="5"
+                style="fill: var(--seat-left-knee)"
+              />
+              <rect
+                x="126"
+                y="4"
+                width="28"
+                height="30"
+                rx="5"
+                style="fill: var(--seat-left-hip)"
+              />
+              <rect
+                x="246"
+                y="4"
+                width="28"
+                height="30"
+                rx="5"
+                style="fill: var(--seat-right-knee)"
+              />
+              <rect
+                x="316"
+                y="4"
+                width="28"
+                height="30"
+                rx="5"
+                style="fill: var(--seat-right-hip)"
+              />
+            </g>
+          </svg>
+          <p class="caption for-pc">4人の糸で走る</p>
+        </li>
+      </ol>
+
+      <div class="join for-phone">
+        <p class="join-lead">遊ぶ人は、<wbr />スクリーンの QR を<wbr />読もう</p>
+        <a class="button" href="/play">ルームコードを入れる</a>
+      </div>
+    </main>
   </body>
 </html>

@@ -12,6 +12,7 @@ const UNRESPONSIVE_MISSES = 2;
 /** 確かめるための折りたたみ。普段は閉じていて、開くまで何もしない */
 export function DebugPanel({ session, view }: { session: ScreenSession; view: ScreenView }) {
   const [open, setOpen] = useState(false);
+  if (!view.debug.enabled) return null;
   return (
     <details className="debug" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>デバッグ</summary>
