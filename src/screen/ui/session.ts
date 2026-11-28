@@ -44,6 +44,7 @@ import {
   type SeatView,
 } from "../game/types.ts";
 import { INITIAL_FLOW, isFull, reduce, type Flow, type FlowEvent } from "./flow.ts";
+import { screenGate } from "./gate.ts";
 import { prepareScreen } from "./roomConnection.ts";
 import type { ResultMock } from "./resultMock.ts";
 import { ScreenAudioPlayer, type AudioState, type ScreenAudio } from "./audio.ts";
@@ -740,21 +741,8 @@ export class ScreenSession {
       return;
     const { flow, debug } = this.view;
     const target = event.target instanceof HTMLElement ? event.target : null;
-    if (target?.closest("input, textarea, select, dialog, [role=dialog]")) {
-      // チーム名の入力欄では、日本語の変換を確定する Enter を開始に使わない
-      if (
-        event.code === "Enter" &&
-        target.id === "team-name" &&
-        debug.enabled &&
-        flow.kind === "lobby" &&
-        !event.isComposing &&
-        event.keyCode !== 229
-      ) {
-        event.preventDefault();
-        this.startDebug();
-      }
-      return;
-    }
+    // 入力欄（ロビーの「出場チーム」など）とメニューのキーは、開始・やり直しに使わない
+    if (target?.closest("input, textarea, select, dialog, [role=dialog]")) return;
     // ボタンの Space / Enter はブラウザのクリックに任せ、開始・やり直しを二重に起こさない。
     if (target?.closest("button") && (event.code === "Space" || event.code === "Enter")) return;
     if (event.code === "KeyM") {
@@ -766,6 +754,8 @@ export class ScreenSession {
       else this.restart();
     } else if (
       flow.kind === "lobby" &&
+      // 「はじめる」や待つ画面でロビーが隠れている間は、見えない札を変えない
+      screenGate(this.view) === undefined &&
       (event.code === "ArrowLeft" || event.code === "ArrowRight")
     ) {
       event.preventDefault();

@@ -672,6 +672,19 @@ describe("ScreenSession", () => {
     session.dispose();
   });
 
+  it("「はじめる」を押す前は、← → で種目を変えない", async () => {
+    const session = new ScreenSession({} as HTMLElement, true);
+    session.open();
+    await vi.advanceTimersByTimeAsync(10);
+    handlers.onStateChange?.({ status: "open" });
+    press("ArrowRight");
+    expect(session.getSnapshot().mode).toBe("normal");
+    session.begin();
+    press("ArrowRight");
+    expect(session.getSnapshot().mode).toBe("hard");
+    session.dispose();
+  });
+
   it("つながっていないときに変えた操作方法は、つながったときに送り直す", async () => {
     const session = await open();
     connectionOpen = false;
@@ -1072,14 +1085,9 @@ describe("ScreenSession", () => {
     session.dispose();
   });
 
-  it.each([
-    { debugEnabled: true, isComposing: false, keyCode: 13, starts: true },
-    { debugEnabled: true, isComposing: true, keyCode: 13, starts: false },
-    { debugEnabled: true, isComposing: false, keyCode: 229, starts: false },
-    { debugEnabled: false, isComposing: false, keyCode: 13, starts: false },
-  ])(
-    "チーム名欄の Enter（debug=$debugEnabled, isComposing=$isComposing, keyCode=$keyCode）",
-    async ({ debugEnabled, isComposing, keyCode, starts }) => {
+  it.each([true, false])(
+    "「出場チーム」の入力欄の Enter では開始しない（debug=%s）",
+    async (debugEnabled) => {
       const session = await open(undefined, "テスト", debugEnabled);
       const target = Object.assign(new HTMLElement(), {
         id: "team-name",
@@ -1087,9 +1095,9 @@ describe("ScreenSession", () => {
         closest: (selector: string) => (selector.includes("input") ? target : null),
       });
       const preventDefault = vi.fn();
-      fire("keydown", "Enter", { target, isComposing, keyCode, preventDefault });
-      expect(session.getSnapshot().flow.kind).toBe(starts ? "countdown" : "lobby");
-      expect(preventDefault).toHaveBeenCalledTimes(starts ? 1 : 0);
+      fire("keydown", "Enter", { target, preventDefault });
+      expect(session.getSnapshot().flow.kind).toBe("lobby");
+      expect(preventDefault).not.toHaveBeenCalled();
       session.dispose();
     },
   );

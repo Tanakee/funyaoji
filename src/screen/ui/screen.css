@@ -331,7 +331,7 @@ kbd {
   grid-template-columns: minmax(0, 1fr) calc(44 * var(--u));
   align-items: center;
   width: 100%;
-  min-height: calc(62 * var(--u));
+  min-height: calc(58 * var(--u));
   padding: calc(4 * var(--u)) calc(8 * var(--u));
   border: 0;
   background: transparent;
@@ -392,7 +392,7 @@ kbd {
 /* 0人のときのランキングの上位3つ。種目の札の下に小さく */
 .lobby-ranking {
   right: var(--safe-x);
-  top: calc(var(--safe-y) + 300 * var(--u));
+  top: calc(var(--safe-y) + 280 * var(--u));
   width: calc(330 * var(--u));
   padding: calc(8 * var(--u)) calc(14 * var(--u)) calc(10 * var(--u));
 }
@@ -429,7 +429,7 @@ kbd {
 /* 出場チーム。ふだんは名前だけを出し、クリックで入力欄にする */
 .team-card {
   right: var(--safe-x);
-  top: calc(var(--safe-y) + 300 * var(--u));
+  top: calc(var(--safe-y) + 280 * var(--u));
   width: calc(330 * var(--u));
 }
 .team-card-show,
@@ -483,12 +483,11 @@ kbd {
 .team-card-edit input:focus {
   outline: none;
 }
-.team-card-error {
-  padding: 0 calc(14 * var(--u)) calc(8 * var(--u));
-  font-size: calc(20 * var(--u));
-}
 .team-card--error {
   border-style: dashed;
+}
+.team-card--error .team-card-label {
+  color: var(--color-ink);
 }
 
 /* 残りの人数とスタート。4人そろうと、スタートが藍の地になって押せる見た目になる */
@@ -953,6 +952,9 @@ html[data-debug] .result-screen {
   html[data-debug] .lobby-start {
     flex-direction: row;
     align-items: center;
+  }
+  html[data-debug] .lobby .lobby-join .qr {
+    width: 120px;
   }
   html[data-debug] .lobby .lobby-title {
     font-size: 40px;

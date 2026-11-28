@@ -187,11 +187,24 @@ function TeamCard({ session, view }: { session: ScreenSession; view: ScreenView 
     return () => document.removeEventListener("pointerdown", outside);
   }, [editing]);
   const error = view.teamNameError;
+  // 不正な名前の理由は「出場チーム」の代わりに出し、札の高さを変えない（下のスタートに重ならないように）
+  const label = (
+    <span id="team-name-message" className="team-card-label" aria-live="polite">
+      {error ?? "出場チーム"}
+    </span>
+  );
   return (
-    <div ref={card} className={`team-card${error ? " team-card--error" : ""}`}>
+    <div
+      ref={card}
+      className={`team-card${error ? " team-card--error" : ""}`}
+      // 開いている札の中（余白や理由の文）をクリックしても、入力欄からフォーカスを外さない
+      onMouseDown={(event) => {
+        if (editing && event.target !== input.current) event.preventDefault();
+      }}
+    >
       {editing ? (
         <label className="team-card-edit">
-          <span className="team-card-label">出場チーム</span>
+          {label}
           <input
             ref={input}
             id="team-name"
@@ -204,9 +217,8 @@ function TeamCard({ session, view }: { session: ScreenSession; view: ScreenView 
               if (event.key === "Escape" || (event.key === "Enter" && error === undefined))
                 setEditing(false);
             }}
-            onBlur={() => setEditing(false)}
             aria-invalid={Boolean(error)}
-            aria-describedby="team-name-message"
+            aria-describedby={error ? "team-name-message" : undefined}
             autoComplete="off"
             placeholder={session.displayTeamName()}
           />
@@ -219,16 +231,11 @@ function TeamCard({ session, view }: { session: ScreenSession; view: ScreenView 
           onMouseDown={keepFocus}
           onClick={() => setEditing(true)}
         >
-          <span className="team-card-label">出場チーム</span>
+          {label}
           <strong className="team-card-name">
             {error ? view.teamNameInput : session.displayTeamName()}
           </strong>
         </button>
-      )}
-      {error && (
-        <p id="team-name-message" className="team-card-error" role="status">
-          {error}
-        </p>
       )}
     </div>
   );
