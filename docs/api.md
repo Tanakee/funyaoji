@@ -272,8 +272,8 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 | `countdown.durationMs` | `number` | カウントダウンの長さ。`count` は3000ms、`readyGo` は1500ms |
 | `countdown.remainingMs` | `number` | 送信時点で開始までに残っている時間（ミリ秒） |
 | `countdown.delayMs` | `Partial<Record<Joint, number>>` | 関節ごとの片道の遅延（ミリ秒、0以上の整数）。計測できていない関節は省く |
-| `result.outcome` | `string` | `result` のときだけ。`goal`：ゴール。`fell`：転倒。`disconnected`：切断（切れたスマホが60秒の予約のうちにつなぎ直さなかった） |
-| `result.distanceM` | `number` | 進んだ距離（m）。後ろに進むと負の値 |
+| `result.outcome` | `string` | `result` のときだけ。`goal`：ゴール。`fell`：転倒。`sat`：座り込み。`disconnected`：切断（切れたスマホが60秒の予約のうちにつなぎ直さなかった） |
+| `result.distanceM` | `number` | 進んだ距離（m）。スクリーンは 0 m より下を 0 にして送る（[ゲームの進行](game.md)の「距離」）。受け取る側の検証は、負の値も受け付ける |
 | `result.timeMs` | `number` | ゴールまでの時間（ミリ秒）。`goal` のときだけ |
 
 ```json

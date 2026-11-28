@@ -6,6 +6,7 @@ import { resultSpeech } from "./result-speech.ts";
 const OUTCOME_LABELS: Record<PlayResult["outcome"], string> = {
   goal: "ゴール！",
   fell: "転倒",
+  sat: "座り込み",
   disconnected: "切断",
 };
 

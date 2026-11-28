@@ -88,6 +88,11 @@ const accepted: { name: string; message: unknown; directions: Direction[] }[] = 
     directions: ["ServerToPhoneMessage", "ServerToScreenMessage", "ScreenToServerMessage"],
   },
   {
+    name: "phase: result (sat)",
+    message: { type: "phase", phase: "result", result: { outcome: "sat", distanceM: 0 } },
+    directions: ["ServerToPhoneMessage", "ServerToScreenMessage", "ScreenToServerMessage"],
+  },
+  {
     name: "phase: result (disconnected)",
     message: { type: "phase", phase: "result", result: { outcome: "disconnected", distanceM: 3 } },
     directions: ["ServerToPhoneMessage", "ServerToScreenMessage", "ScreenToServerMessage"],
