@@ -170,10 +170,11 @@ function LobbyRanking({ mode, input }: { mode: Mode; input: InputMethod }) {
 
 /**
  * 「出場チーム」の札。ふだんは名前を出すだけにし、クリックでその場に入力欄を開く。
- * Enter か欄の外のクリックで閉じる。日本語入力の変換を確定する Enter では閉じない
+ * Enter か欄の外のクリックで、打った名前で閉じる。Esc は打った名前を取りやめて閉じる（ScreenSession.endTeamNameEdit）。
+ * 日本語入力の変換を確定・取り消す Enter と Esc では閉じない
  */
 function TeamCard({ session, view }: { session: ScreenSession; view: ScreenView }) {
-  const [editing, setEditing] = useState(false);
+  const editing = view.teamNameEditing;
   const input = useRef<HTMLInputElement>(null);
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -181,11 +182,12 @@ function TeamCard({ session, view }: { session: ScreenSession; view: ScreenView 
     input.current?.focus();
     input.current?.select();
     const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !card.current?.contains(event.target)) setEditing(false);
+      if (event.target instanceof Node && !card.current?.contains(event.target))
+        session.endTeamNameEdit("commit");
     };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
-  }, [editing]);
+  }, [editing, session]);
   const error = view.teamNameError;
   // 不正な名前の理由は「出場チーム」の代わりに出し、札の高さを変えない（下のスタートに重ならないように）
   const label = (
@@ -214,8 +216,9 @@ function TeamCard({ session, view }: { session: ScreenSession; view: ScreenView 
             onKeyDown={(event) => {
               // 日本語入力の変換を確定・取り消すキーでは閉じない
               if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-              if (event.key === "Escape" || (event.key === "Enter" && error === undefined))
-                setEditing(false);
+              if (event.key === "Escape") session.endTeamNameEdit("cancel");
+              else if (event.key === "Enter" && error === undefined)
+                session.endTeamNameEdit("commit");
             }}
             aria-invalid={Boolean(error)}
             aria-describedby={error ? "team-name-message" : undefined}
@@ -229,7 +232,7 @@ function TeamCard({ session, view }: { session: ScreenSession; view: ScreenView 
           className="team-card-show"
           aria-label="出場チームの名前を変える"
           onMouseDown={keepFocus}
-          onClick={() => setEditing(true)}
+          onClick={() => session.beginTeamNameEdit()}
         >
           {label}
           <strong className="team-card-name">

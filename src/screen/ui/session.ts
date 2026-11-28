@@ -70,6 +70,14 @@ const AUTO_TEAM_NUMBER_KEY = "funyaoji:auto-team-number";
 const AUTO_TEAM_NUMBER_MAX = 999;
 
 /** 空のチーム名（空白だけを含む）。開始のときに自動で名前を付ける */
+/** チーム名を外したときの値 */
+const NO_TEAM_NAME = {
+  teamNameInput: "",
+  teamNameError: undefined,
+  teamName: undefined,
+  teamNameEditing: false,
+} as const satisfies Partial<ScreenView>;
+
 const isBlankTeamName = (input: string): boolean => input.normalize("NFKC").trim() === "";
 
 /** 自動で付けるチーム名 */
@@ -142,6 +150,8 @@ export interface ScreenView {
   teamNameError: string | undefined;
   /** ランキングに使う名前。入力を正規化するか、空欄なら開始時に付ける */
   teamName: string | undefined;
+  /** ロビーの「出場チーム」の欄を、運営が開いて打っている間 */
+  teamNameEditing: boolean;
   recreation: { status: "idle" | "creating" | "closing" } | { status: "failed"; message: string };
 }
 
@@ -258,6 +268,7 @@ export class ScreenSession {
     teamNameInput: "",
     teamNameError: undefined,
     teamName: undefined,
+    teamNameEditing: false,
   };
   private readonly listeners = new Set<() => void>();
   private game: Game | undefined;
@@ -265,6 +276,16 @@ export class ScreenSession {
   private connection: Connection<ScreenSent> | undefined;
   /** null は今の接続で未送信。undefined は名前がないと送信済み */
   private lastSentTeamName: string | undefined | null = null;
+  /**
+   * 「出場チーム」の欄を開く前の名前と、開いている間にスマホから届いた最後の名前。
+   * 欄を取りやめたときに使う（beginTeamNameEdit・endTeamNameEdit）
+   */
+  private teamNameEdit:
+    | {
+        before: Pick<ScreenView, "teamNameInput" | "teamNameError" | "teamName">;
+        received?: string;
+      }
+    | undefined;
   private roomGeneration = 0;
   private roomEnded = false;
   private readonly lifetime = new AbortController();
@@ -339,6 +360,41 @@ export class ScreenSession {
       teamNameError: result.success ? undefined : result.issues[0].message,
       teamName: result.success ? result.output : undefined,
     });
+  }
+
+  /**
+   * ロビーの「出場チーム」の欄を開く。閉じるまでは、スマホから届いた名前で欄の中身を変えず、
+   * 打っている途中の名前もスマホに送らない
+   */
+  beginTeamNameEdit(): void {
+    if (this.view.flow.kind !== "lobby" || this.teamNameEdit) return;
+    const { teamNameInput, teamNameError, teamName } = this.view;
+    this.teamNameEdit = { before: { teamNameInput, teamNameError, teamName } };
+    this.update({ teamNameEditing: true });
+  }
+
+  /**
+   * 「出場チーム」の欄を閉じる。commit（Enter・欄の外のクリック）は打った名前で確定する。
+   * cancel（Esc）は打った名前を取りやめ、開いている間にスマホから届いた名前があればそれに、無ければ開く前の名前に戻す。
+   * 何も変えずに閉じたときも、届いた名前にする
+   */
+  endTeamNameEdit(how: "commit" | "cancel"): void {
+    const edit = this.teamNameEdit;
+    if (!edit) return;
+    this.teamNameEdit = undefined;
+    const unchanged = this.view.teamNameInput === edit.before.teamNameInput;
+    if (how === "cancel" || unchanged) this.update(edit.before);
+    if ((how === "cancel" || unchanged) && edit.received !== undefined)
+      this.receiveTeamName(edit.received);
+    this.update({ teamNameEditing: false });
+  }
+
+  /** スマホから届いた名前を、スクリーンで入力した名前と同じに扱う */
+  private receiveTeamName(name: string): void {
+    const { teamName, teamNameInput } = this.view;
+    // 自動で付けた名前をそのまま決め直したときは、入力した名前にしない（入力欄は空のまま）
+    if (teamNameInput === "" && name === teamName) return;
+    this.setTeamName(name);
   }
 
   /**
@@ -552,6 +608,7 @@ export class ScreenSession {
       this.connection?.close();
       this.connection = undefined;
       this.lastSentTeamName = null;
+      this.teamNameEdit = undefined;
       clearTimeout(this.countdownTimer);
       this.howtoDeadline = undefined;
       this.waitingForHowtoRoom = false;
@@ -575,7 +632,8 @@ export class ScreenSession {
         active: [],
         absent: {},
         reserved: {},
-        teamName: this.view.teamNameInput === "" ? undefined : this.view.teamName,
+        // 入れた名前も自動で付けた名前も、前のルームのチームのものなので外す
+        ...NO_TEAM_NAME,
         debug: { ...this.view.debug, autoplay: false },
         recreation: { status: "idle" },
       });
@@ -655,13 +713,12 @@ export class ScreenSession {
       case "start":
         if (this.view.flow.kind === "lobby" && isFull(this.view.joints)) this.start();
         break;
-      case "set-team-name": {
-        const { flow, teamName, teamNameInput } = this.view;
-        // 自動で付けた名前をそのまま決め直したときは、入力した名前にしない。全員が抜けたら外して次の番号にするため
-        const keepsAutoName = teamNameInput === "" && message.name === teamName;
-        if (!this.mock && flow.kind === "lobby" && !keepsAutoName) this.setTeamName(message.name);
+      case "set-team-name":
+        if (this.mock || this.view.flow.kind !== "lobby") break;
+        // 運営が欄を開いて打っている間は、欄の中身を変えずに覚えておき、取りやめたときに使う
+        if (this.teamNameEdit) this.teamNameEdit.received = message.name;
+        else this.receiveTeamName(message.name);
         break;
-      }
       case "ready":
         this.dispatch({ type: "ready", joint: message.joint });
         this.checkHowto(performance.now());
@@ -712,18 +769,20 @@ export class ScreenSession {
       this.dispatch({ type: "howto", ready: flow.ready.filter((joint) => joint !== vacated) });
     }
     this.dispatch({ type: "room", joints });
-    this.clearAutoTeamName();
+    this.clearTeamName();
     this.checkActive();
   }
 
   /**
-   * 自動で付けた名前（入力欄は空のまま）は、ロビーで全員が抜けたら外し、次のチームに次の番号を付ける。
-   * 1人の交代では結果からロビーに戻っても、同じ名前を使い続ける
+   * チーム名（入れた名前も、自動で付けた名前も）は、ロビーで全員が抜けたら外し、次のチームに次の番号を付ける。
+   * 開いている「出場チーム」の欄も閉じる。1人の交代では結果からロビーに戻っても、同じ名前を使い続ける
    */
-  private clearAutoTeamName(): void {
-    const { flow, joints, teamNameInput, teamName } = this.view;
-    if (flow.kind === "lobby" && joints.length === 0 && teamNameInput === "" && teamName)
-      this.update({ teamName: undefined });
+  private clearTeamName(): void {
+    if (this.view.flow.kind !== "lobby" || this.view.joints.length > 0) return;
+    this.teamNameEdit = undefined;
+    const { teamNameInput, teamName, teamNameEditing } = this.view;
+    if (teamNameInput !== "" || teamName !== undefined || teamNameEditing)
+      this.update({ ...NO_TEAM_NAME });
   }
 
   /**
@@ -914,6 +973,8 @@ export class ScreenSession {
     if (this.mock || this.game === undefined || !this.view.started || !canOperate(this.view))
       return;
     if (event.type === "start" && this.view.flow.kind === "lobby") {
+      // 欄を開いたまま始めたら、打った名前で確定してから検証する
+      this.endTeamNameEdit("commit");
       // 開始の操作がどこから届いても、不正な名前では始めない。
       // 空の欄は検証し直さない（交代のあとも使い続けている、自動で付けた名前を消さない）
       if (!isBlankTeamName(this.view.teamNameInput)) {
@@ -1131,7 +1192,7 @@ export class ScreenSession {
         break;
       case "lobby":
         clearTimeout(this.countdownTimer);
-        this.clearAutoTeamName();
+        this.clearTeamName();
         // ロビーではつまみが消え、つかんだまま消えると離したことが届かない。次のプレイに持ち越さない
         this.grabbed.clear();
         // 待ちが残ると、checkActive がその関節の入力を 0 に戻し、吊った脚が後ろに振れたままになる
@@ -1216,6 +1277,8 @@ export class ScreenSession {
     const { teamName } = this.view;
     if (
       this.connection !== undefined &&
+      // 打っている途中の名前は送らない。欄を閉じたときに送る
+      !this.view.teamNameEditing &&
       this.lastSentTeamName !== teamName &&
       this.send(
         teamName === undefined ? { type: "team-name" } : { type: "team-name", name: teamName },

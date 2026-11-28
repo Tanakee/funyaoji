@@ -207,6 +207,7 @@ describe("seatsOf", () => {
     teamNameInput: "",
     teamNameError: undefined,
     teamName: undefined,
+    teamNameEditing: false,
     mode: "normal",
     input: "tilt",
   };
@@ -1092,6 +1093,143 @@ describe("ScreenSession", () => {
     session.dispose();
   });
 
+  it("出場チームの欄を開いている間は、スマホからの名前で欄を上書きせず、閉じると打った名前で確定する", async () => {
+    const session = await open(undefined, "前の名前");
+    room(["rightHip", "leftHip"]);
+    const teamNames = () => sent.filter((message) => message.type === "team-name");
+    const before = teamNames().length;
+    session.beginTeamNameEdit();
+    expect(session.getSnapshot().teamNameEditing).toBe(true);
+    session.setTeamName("ふにゃ");
+    handlers.onMessage({ type: "set-team-name", name: "スマホの名前", joint: "rightHip" });
+    expect(session.getSnapshot().teamNameInput).toBe("ふにゃ");
+    expect(session.getSnapshot().teamName).toBe("ふにゃ");
+    // 打っている途中の名前はスマホに送らない
+    expect(teamNames()).toHaveLength(before);
+    session.endTeamNameEdit("commit");
+    expect(session.getSnapshot().teamNameEditing).toBe(false);
+    expect(session.getSnapshot().teamName).toBe("ふにゃ");
+    expect(teamNames().slice(before)).toEqual([{ type: "team-name", name: "ふにゃ" }]);
+    session.dispose();
+  });
+
+  it("出場チームの欄を取りやめると、開いている間にスマホから届いた名前にし、届いていなければ開く前に戻す", async () => {
+    const session = await open(undefined, "前の名前");
+    room(["rightHip", "leftHip"]);
+    session.beginTeamNameEdit();
+    session.setTeamName("途中");
+    session.endTeamNameEdit("cancel");
+    expect(session.getSnapshot()).toMatchObject({
+      teamNameInput: "前の名前",
+      teamName: "前の名前",
+      teamNameEditing: false,
+    });
+
+    session.beginTeamNameEdit();
+    session.setTeamName("あ".repeat(11));
+    handlers.onMessage({ type: "set-team-name", name: "スマホ1", joint: "rightHip" });
+    handlers.onMessage({ type: "set-team-name", name: "スマホ2", joint: "leftHip" });
+    expect(session.getSnapshot().teamNameInput).toBe("あ".repeat(11));
+    session.endTeamNameEdit("cancel");
+    expect(session.getSnapshot()).toMatchObject({
+      teamNameInput: "スマホ2",
+      teamNameError: undefined,
+      teamName: "スマホ2",
+    });
+    expect(sent.filter((message) => message.type === "team-name").at(-1)).toEqual({
+      type: "team-name",
+      name: "スマホ2",
+    });
+    session.dispose();
+  });
+
+  it("出場チームの欄を開いて何も変えずに閉じたときは、開いている間にスマホから届いた名前にする", async () => {
+    const session = await open(undefined, "前の名前");
+    room(["rightHip"]);
+    session.beginTeamNameEdit();
+    handlers.onMessage({ type: "set-team-name", name: "スマホの名前", joint: "rightHip" });
+    expect(session.getSnapshot().teamNameInput).toBe("前の名前");
+    session.endTeamNameEdit("commit");
+    expect(session.getSnapshot().teamName).toBe("スマホの名前");
+    session.dispose();
+  });
+
+  it("出場チームの欄を開いたままスマホから開始すると、欄を閉じ、打った名前で始める", async () => {
+    const session = await open(undefined, "");
+    room(FOUR);
+    session.beginTeamNameEdit();
+    session.setTeamName("ふにゃ組");
+    handlers.onMessage({ type: "set-team-name", name: "スマホの名前", joint: "rightHip" });
+    handlers.onMessage({ type: "start", joint: "leftHip" });
+    expect(session.getSnapshot().flow.kind).toBe("howto");
+    expect(session.getSnapshot().teamNameEditing).toBe(false);
+    expect(session.getSnapshot().teamName).toBe("ふにゃ組");
+    expect(sent).toContainEqual({ type: "team-name", name: "ふにゃ組" });
+    session.dispose();
+  });
+
+  it.each([
+    ["スクリーン", (session: ScreenSession) => session.setTeamName("ふにゃ組")],
+    [
+      "スマホ",
+      () => handlers.onMessage({ type: "set-team-name", name: "ふにゃ組", joint: "rightHip" }),
+    ],
+  ])(
+    "%sで入れた名前は、1人の交代では残し、ロビーで全員が抜けたら外して名前なしを送る",
+    async (_, name) => {
+      const session = await open(undefined, "");
+      room(FOUR);
+      name(session);
+      expect(session.getSnapshot().teamName).toBe("ふにゃ組");
+      handlers.onMessage({ type: "start", joint: "leftHip" });
+      handlers.onMessage({ type: "phase", phase: "playing", mode: "normal", input: "tilt" });
+      expect(session.getSnapshot().flow.kind).toBe("lobby");
+      handlers.onMessage({
+        type: "room",
+        roomCode: "ABCD",
+        joints: FOUR.slice(1),
+        vacated: "rightHip",
+      });
+      room(FOUR);
+      expect(session.getSnapshot().teamName).toBe("ふにゃ組");
+
+      for (const joint of FOUR) {
+        const rest = session.getSnapshot().joints.filter((j) => j !== joint);
+        handlers.onMessage({ type: "room", roomCode: "ABCD", joints: rest, vacated: joint });
+      }
+      expect(session.getSnapshot()).toMatchObject({
+        teamName: undefined,
+        teamNameInput: "",
+        teamNameError: undefined,
+      });
+      expect(sent.filter((message) => message.type === "team-name").at(-1)).toEqual({
+        type: "team-name",
+      });
+      room(FOUR);
+      handlers.onMessage({ type: "start", joint: "leftHip" });
+      expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
+      session.dispose();
+    },
+  );
+
+  it("出場チームの欄を開いたまま全員が抜けたら、欄を閉じて打っていた名前も外す", async () => {
+    const session = await open(undefined, "");
+    room(["rightHip"]);
+    session.beginTeamNameEdit();
+    session.setTeamName("ふにゃ組");
+    handlers.onMessage({ type: "set-team-name", name: "スマホの名前", joint: "rightHip" });
+    handlers.onMessage({ type: "room", roomCode: "ABCD", joints: [], vacated: "rightHip" });
+    expect(session.getSnapshot()).toMatchObject({
+      teamName: undefined,
+      teamNameInput: "",
+      teamNameEditing: false,
+    });
+    // 閉じたあとで取りやめても、前の名前やスマホの名前に戻さない
+    session.endTeamNameEdit("cancel");
+    expect(session.getSnapshot().teamName).toBeUndefined();
+    session.dispose();
+  });
+
   it("チーム名が変わったときに送り、再接続で現在の名前を送り直す", async () => {
     const session = await open(undefined, "");
     const teamNames = () => sent.filter((message) => message.type === "team-name");
@@ -1274,8 +1412,9 @@ describe("ScreenSession", () => {
     old.handlers.onMessage({ type: "room-closed" });
     await pending;
     expect(old.closed).toBe(true);
+    // 入れた名前も外し、新しいルームのスマホには名前なしを送る
     expect(next.sent.filter((message) => message.type === "team-name")).toEqual([
-      { type: "team-name", name: "テスト" },
+      { type: "team-name" },
     ]);
     expect(calls).toEqual(["practice", "reset", "stop", "practice"]);
     // ルームを閉じて止めるときは、結果の画面にしない
@@ -1286,6 +1425,8 @@ describe("ScreenSession", () => {
       joints: [],
       active: [],
       recreation: { status: "idle" },
+      teamName: undefined,
+      teamNameInput: "",
     });
     old.handlers.onMessage({ type: "room", roomCode: "ABCD", joints: ["leftHip"] });
     old.handlers.onStateChange?.({ status: "reconnecting", attempt: 1 });
