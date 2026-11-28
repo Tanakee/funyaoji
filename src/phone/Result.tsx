@@ -35,7 +35,13 @@ export function Result({
         <div className="result-figure">
           <UncleHead
             className="result-head"
-            face={result.outcome === "disconnected" ? "normal" : result.outcome}
+            face={
+              result.outcome === "disconnected"
+                ? "normal"
+                : result.outcome === "sat"
+                  ? "fell"
+                  : result.outcome
+            }
           />
           {line && <p className="result-speech">{line}</p>}
         </div>
