@@ -245,29 +245,30 @@ function drawChalkMark(g: Graphics, x: number, y: number, width: number, height:
   });
 }
 
-function drawGoal(g: Graphics, goalX: number, groundY: number, ui: number, pxPerM: number): void {
-  const { ink, beni, face } = BACKDROP_COLORS;
-  const farY = groundY + TRACK_FAR * ui;
-  const nearY = groundY + TRACK_NEAR * ui;
-  const farX = goalX + TRACK_FAR * ui * LINE_LEAN;
-  const nearX = goalX + TRACK_NEAR * ui * LINE_LEAN;
+/** ゴールの2本の竿の上の端（奥・手前の順）。テープは moments-view.ts が、おじさんより手前に張る */
+export function goalPostTops(goalX: number, groundY: number, ui: number, pxPerM: number) {
   const postHeight = GOAL_POST_M * pxPerM;
-  const farTop = farY - postHeight;
-  const nearTop = nearY - postHeight;
-  g.moveTo(farX, farY)
+  const top = (offset: number) => ({
+    x: goalX + offset * ui * LINE_LEAN,
+    y: groundY + offset * ui - postHeight,
+  });
+  return [top(TRACK_FAR), top(TRACK_NEAR)] as const;
+}
+
+function drawGoal(g: Graphics, goalX: number, groundY: number, ui: number, pxPerM: number): void {
+  const { ink, face } = BACKDROP_COLORS;
+  const postHeight = GOAL_POST_M * pxPerM;
+  const [{ x: farX, y: farTop }, { x: nearX, y: nearTop }] = goalPostTops(
+    goalX,
+    groundY,
+    ui,
+    pxPerM,
+  );
+  g.moveTo(farX, farTop + postHeight)
     .lineTo(farX, farTop)
-    .moveTo(nearX, nearY)
+    .moveTo(nearX, nearTop + postHeight)
     .lineTo(nearX, nearTop)
     .stroke({ color: ink, width: 6 * ui, cap: "round" });
-
-  const midX = (farX + nearX) / 2;
-  const midY = (farTop + nearTop) / 2 + 8 * ui;
-  g.moveTo(farX, farTop)
-    .quadraticCurveTo(midX, midY, nearX, nearTop)
-    .stroke({ color: ink, width: 13 * ui, cap: "round" });
-  g.moveTo(farX, farTop)
-    .quadraticCurveTo(midX, midY, nearX, nearTop)
-    .stroke({ color: beni, width: 8 * ui, cap: "round" });
 
   g.rect(farX, farTop, 43 * ui, 15 * ui)
     .fill(ink)

@@ -1,6 +1,7 @@
 // スクリーンのゲーム（物理演算と描画）と、その外（React の UI・通信）のあいだの形（docs/design.md の「ディレクトリ構成」）
 import type { Joint, Mode, PlayResult } from "../../shared/messages.ts";
 import type { UncleArt } from "./art.ts";
+import type { ImpactOutcome, SfxStyle, SlowmoStyle } from "./moments.ts";
 import type { BubbleStyle } from "./speech.ts";
 
 /**
@@ -43,6 +44,12 @@ export interface GameOptions {
   inputs: JointInputs;
   /** 1回の走りにつき1回だけ呼ぶ。speech は吹き出しの台詞 */
   onEnd: (result: GameResult, speech?: string) => void;
+  /** 転倒・座り込みで終わったフレームに呼ぶ。onEnd は、その瞬間の演出のあとに呼ぶ */
+  onImpact?: (outcome: ImpactOutcome) => void;
+  /** デバッグでゴール直前のスローを切り替える。省略時は MOMENTS.slowmo.defaultStyle */
+  slowmoStyle?: SlowmoStyle;
+  /** デバッグで擬音の文字の形を切り替える。省略時は MOMENTS.sfx.defaultStyle */
+  sfxStyle?: SfxStyle;
   /** おじさんの部位画像。省略時は UNCLE_ART を使う */
   art?: UncleArt;
   /** デバッグで吹き出しの形を切り替える。省略時は SPEECH.defaultStyle */
