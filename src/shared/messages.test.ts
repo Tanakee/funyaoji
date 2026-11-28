@@ -103,6 +103,21 @@ const accepted: { name: string; message: unknown; directions: Direction[] }[] = 
     directions: ["ServerToPhoneMessage", "ServerToScreenMessage", "ScreenToServerMessage"],
   },
   {
+    name: "set-team-name (スマホの送信)",
+    message: { type: "set-team-name", name: "ＡＢＣ" },
+    directions: ["PhoneToServerMessage"],
+  },
+  {
+    name: "set-team-name (スクリーンの受信)",
+    message: { type: "set-team-name", name: "ABC", joint: "rightHip" },
+    directions: ["ServerToScreenMessage", "PhoneToServerMessage"],
+  },
+  {
+    name: "team-name (名前なし)",
+    message: { type: "team-name" },
+    directions: ["ServerToPhoneMessage", "ScreenToServerMessage"],
+  },
+  {
     name: "ready (スマホの送信)",
     message: { type: "ready" },
     directions: ["PhoneToServerMessage"],
@@ -235,6 +250,18 @@ const rejected: { name: string; message: unknown }[] = [
 ];
 
 describe("メッセージのスキーマ", () => {
+  test("チーム名のメッセージは共通の TeamName で名前を検証する", () => {
+    const set = { type: "set-team-name", name: "　ＡＢＣ " };
+    const teamName = { type: "team-name", name: set.name };
+    expect(v.parse(PhoneToServerMessage, set)).toEqual({ ...set, name: "ABC" });
+    expect(v.parse(ScreenToServerMessage, teamName)).toEqual({ ...teamName, name: "ABC" });
+    expect(v.parse(ServerToPhoneMessage, teamName)).toEqual({ ...teamName, name: "ABC" });
+    for (const name of ["あ".repeat(11), "　", "名前\n改行"]) {
+      expect(acceptedBy({ ...set, name, joint: "rightHip" })).toEqual([]);
+      expect(acceptedBy({ ...teamName, name })).toEqual([]);
+    }
+  });
+
   test("抜けるで空いた関節を room に付けられる", () => {
     const room = { type: "room", roomCode: "K7Q2", joints: ["rightHip"], vacated: "leftHip" };
     expect(v.parse(ServerToPhoneMessage, room)).toEqual(room);

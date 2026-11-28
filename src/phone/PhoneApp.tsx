@@ -63,6 +63,9 @@ export function PhoneApp({ room }: { room: string | undefined }) {
   const start = useCallback(() => {
     session.current?.send({ type: "start" });
   }, []);
+  const setTeamName = useCallback((name: string) => {
+    session.current?.send({ type: "set-team-name", name });
+  }, []);
   const retry = useCallback(() => {
     session.current?.send({ type: "retry" });
   }, []);
@@ -110,6 +113,7 @@ export function PhoneApp({ room }: { room: string | undefined }) {
         room={room}
         onJoin={join}
         onStart={start}
+        onSetTeamName={setTeamName}
         onRetry={retry}
         onReady={ready}
         onCancelWait={cancelWait}
@@ -124,6 +128,7 @@ function Body({
   room,
   onJoin,
   onStart,
+  onSetTeamName,
   onRetry,
   onReady,
   onCancelWait,
@@ -133,6 +138,7 @@ function Body({
   room: string | undefined;
   onJoin: () => void;
   onStart: () => void;
+  onSetTeamName: (name: string) => void;
   onRetry: () => void;
   onReady: () => void;
   onCancelWait: () => void;
@@ -203,9 +209,11 @@ function Body({
                   joint={state.joint}
                   count={state.count}
                   input={state.input}
+                  teamName={state.teamName}
                   leaving={state.leaving}
                   onLeave={onLeave}
                   onStart={onStart}
+                  onSetTeamName={onSetTeamName}
                 />
               ) : (
                 <HowTo

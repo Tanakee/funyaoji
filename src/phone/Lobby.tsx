@@ -1,5 +1,7 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
+import * as v from "valibot";
 import { JOINTS, type InputMethod, type Joint } from "../shared/messages.ts";
+import { TeamName } from "../shared/team-name.ts";
 import { UncleFigure } from "../shared/uncle-figure/UncleFigure.tsx";
 import { CameraPreview } from "./camera/CameraPreview.tsx";
 import { Gauge } from "./Gauge.tsx";
@@ -30,19 +32,34 @@ export function Lobby({
   joint,
   count,
   input,
+  teamName,
   leaving,
   onLeave,
   onStart,
+  onSetTeamName,
 }: {
   room: string | undefined;
   joint: Joint;
   count: number;
   input: InputMethod;
+  teamName: string | undefined;
   leaving: boolean;
   onLeave: () => void;
   onStart: () => void;
+  onSetTeamName: (name: string) => void;
 }) {
   const label = JOINT_LABELS[joint];
+  const [draft, setDraft] = useState<string>();
+  const blank = draft !== undefined && draft.normalize("NFKC").trim() === "";
+  const validation = draft === undefined || blank ? undefined : v.safeParse(TeamName, draft);
+  const error = validation?.success === false ? validation.issues[0].message : undefined;
+
+  function submitTeamName() {
+    if (leaving || draft === undefined || error !== undefined) return;
+    if (!blank) onSetTeamName(draft);
+    setDraft(undefined);
+  }
+
   return (
     <section className="lobby phone-content" style={{ "--joint": label.color } as CSSProperties}>
       <div className="lobby-figure">
@@ -69,7 +86,65 @@ export function Lobby({
       <p className="room lobby-room">
         ルームコード <b>{room}</b>
       </p>
+      {teamName !== undefined && (
+        <p className="lobby-team-name">
+          チーム名 <b>{teamName}</b>
+        </p>
+      )}
       <div className="lobby-actions">
+        {draft === undefined ? (
+          <button
+            type="button"
+            className="phone-button team-name-button"
+            disabled={leaving}
+            onClick={() => setDraft(teamName ?? "")}
+          >
+            {teamName === undefined ? "チーム名をつける（なくてもよい）" : "チーム名を変える"}
+          </button>
+        ) : (
+          <form className="lobby-team-name-form" onSubmit={(event) => event.preventDefault()}>
+            <input
+              type="text"
+              aria-label="チーム名"
+              aria-invalid={error !== undefined}
+              aria-describedby={error === undefined ? undefined : "lobby-team-name-error"}
+              autoFocus
+              enterKeyHint="done"
+              disabled={leaving}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                // 日本語の変換を確定する Enter では送らない
+                if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229)
+                  return;
+                event.preventDefault();
+                submitTeamName();
+              }}
+            />
+            {error !== undefined && (
+              <p id="lobby-team-name-error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="lobby-team-name-buttons">
+              <button
+                type="button"
+                className="phone-button team-name-button"
+                disabled={leaving || error !== undefined}
+                onClick={submitTeamName}
+              >
+                決める
+              </button>
+              <button
+                type="button"
+                className="phone-button team-name-button"
+                onClick={() => setDraft(undefined)}
+              >
+                やめる
+              </button>
+            </div>
+          </form>
+        )}
         {count === JOINTS.length ? (
           <button
             type="button"

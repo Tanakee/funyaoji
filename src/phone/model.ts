@@ -51,6 +51,7 @@ export type PhoneState =
       /** 接続中のスマホの数 */
       count: number;
       phase: RoomPhase;
+      teamName: string | undefined;
       /** 操作方法。スクリーンがロビーで選び、phase で知らせる。結果の phase には無いので、前の値を残す */
       input: InputMethod;
       /** 「抜ける」を押して、サーバーの受け付け（left）を待っている。つなぎ直しても残す */
@@ -62,7 +63,7 @@ export type PhoneState =
       /**
        * 切れてから、つなぎ直して joined を受け取るまでは reconnecting。
        * トランスポートが開いただけでは、まだ参加できていない（断られることもある）ので open にしない。
-       * joined のあと、room を受け取るまでは rejoining。サーバーは joined → phase（あれば）→ howto（あれば）→ room の順に送るので、
+       * joined のあと、room を受け取るまでは rejoining。サーバーは joined → phase・howto・team-name（あれば）→ room の順に送るので、
        * room が届けばルームの状態はそろっている。
        * reconnecting と rejoining のあいだも、関節などの表示は残す
        */
@@ -206,6 +207,7 @@ function onMessage(state: PhoneState, message: PhoneReceived, at: number): Phone
           joint: message.joint,
           count: 1,
           phase: { kind: "lobby" },
+          teamName: undefined,
           input: "tilt",
           leaving: false,
           readyPressed: false,
@@ -256,6 +258,8 @@ function onMessage(state: PhoneState, message: PhoneReceived, at: number): Phone
               state.link === "rejoining" && message.phase === "lobby" ? state.readyPressed : false,
           }
         : state;
+    case "team-name":
+      return state.kind === "joined" ? { ...state, teamName: message.name } : state;
     case "howto":
       // カウントダウンや結果のあとに遅れて届いたものでは、遊び方の画面に戻さない
       return state.kind === "joined" && state.phase.kind === "lobby"
