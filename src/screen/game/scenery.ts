@@ -1,4 +1,4 @@
-// 校庭の遠景（校舎・木・本部テント・観客・表彰台）。層ごとに1枚の横に続く絵へ焼き、毎フレームは位置だけを動かす
+// 校庭の遠景（校舎・木・本部テント・観客・表彰台）の並びと、層ごとのテクスチャを作る処理
 import {
   Container,
   FillPattern,
@@ -94,6 +94,16 @@ export const SCENERY_LAYERS: readonly SceneryLayerSpec[] = [
     ],
   },
 ];
+
+export const CROWD_PIECES = ["crowdA", "crowdB"] as const;
+export type CrowdPiece = (typeof CROWD_PIECES)[number];
+
+export function crowdPlacements(spec: SceneryLayerSpec) {
+  return spec.pieces.filter(
+    (placement): placement is Placement & { piece: CrowdPiece } =>
+      placement.piece === "crowdA" || placement.piece === "crowdB",
+  );
+}
 
 export const TENT_LABEL = "町内会 本部";
 export const SCENERY_FONT_FAMILY = '"Zen Old Mincho", serif';
@@ -423,6 +433,7 @@ export function bakeSceneryLayer(
   spec: SceneryLayerSpec,
   art: SceneryArt,
   dots: FillPattern,
+  skip?: ReadonlySet<SceneryPiece>,
 ): Texture {
   const paint = paintFor(spec.tone, dots);
   const root = new Container();
@@ -443,6 +454,7 @@ export function bakeSceneryLayer(
       ]
     : spec.pieces;
   for (const { piece, x, height, flip } of pieces) {
+    if (skip?.has(piece)) continue;
     const image = art[piece];
     for (const offset of [0, -layerWidth, layerWidth]) {
       const { node, width } = image ? drawImage(image) : drawPlaceholder(piece, height, paint);

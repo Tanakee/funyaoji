@@ -1,5 +1,7 @@
 import { JOINTS, type Joint, type PlayResult } from "../shared/messages.ts";
+import { UncleHead } from "../shared/uncle-figure/UncleFigure.tsx";
 import { JointBand } from "./JointBand.tsx";
+import { resultSpeech } from "./result-speech.ts";
 
 const OUTCOME_LABELS: Record<PlayResult["outcome"], string> = {
   goal: "ゴール！",
@@ -24,11 +26,25 @@ export function Result({
   onRetry: () => void;
 }) {
   const goal = result.outcome === "goal";
+  const line = resultSpeech(result);
   const disabled = count !== JOINTS.length;
   return (
     <>
       <JointBand joint={joint} />
       <section className="result phone-content">
+        <div className="result-figure">
+          <UncleHead
+            className="result-head"
+            face={
+              result.outcome === "disconnected"
+                ? "normal"
+                : result.outcome === "sat"
+                  ? "fell"
+                  : result.outcome
+            }
+          />
+          {line && <p className="result-speech">{line}</p>}
+        </div>
         <h1 className="result-outcome">{OUTCOME_LABELS[result.outcome]}</h1>
         <p className="result-value">
           {goal ? (result.timeMs / 1000).toFixed(2) : result.distanceM.toFixed(1)}

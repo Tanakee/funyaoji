@@ -1,0 +1,129 @@
+:root {
+  --uncle-ink: #1f3a68;
+}
+
+.uncle-figure {
+  width: 100%;
+  height: 100%;
+}
+
+.uncle-figure > svg,
+.uncle-wave {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.uncle-figure > svg {
+  overflow: visible;
+}
+
+.uncle-wave {
+  object-fit: contain;
+  object-position: center bottom;
+  transform-origin: 50% 100%;
+  animation: uncle-wave 1.6s ease-in-out infinite alternate;
+}
+
+.uncle-figure[data-swing] {
+  transform-origin: 50% 0;
+  animation: uncle-swing 2.4s ease-in-out infinite alternate;
+}
+
+.uncle-limb-color {
+  transition: opacity 0.4s;
+}
+
+.uncle-shadow {
+  fill: var(--uncle-ink);
+  opacity: 0.12;
+}
+
+.uncle-thread {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.uncle-thread path:first-child {
+  stroke: var(--uncle-ink);
+  stroke-width: var(--uncle-string-outline, 3.5px);
+}
+
+.uncle-thread path:last-child {
+  stroke-width: var(--uncle-string, 2px);
+}
+
+.uncle-knot {
+  stroke: var(--uncle-ink);
+  stroke-width: 1.5px;
+}
+
+[data-enter] .uncle-hand-enter {
+  animation: uncle-hand-enter 0.5s ease-out var(--uncle-seat-delay) both;
+}
+
+.uncle-thread[data-draw] path {
+  /* 引き終えたら破線を外す。non-scaling-stroke と破線を一緒に残すと、Chrome で途中までしか描かれない */
+  animation: uncle-thread-draw 0.35s ease-out var(--uncle-tie-delay) backwards;
+}
+
+.uncle-knot[data-pop] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: uncle-knot-pop 0.25s ease-out calc(var(--uncle-tie-delay) + 0.3s) both;
+}
+
+@keyframes uncle-wave {
+  from {
+    transform: rotate(-2deg);
+  }
+  to {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes uncle-swing {
+  from {
+    transform: rotate(-2.5deg);
+  }
+  to {
+    transform: rotate(2.5deg);
+  }
+}
+
+@keyframes uncle-hand-enter {
+  from {
+    transform: translateY(-140px);
+  }
+}
+
+@keyframes uncle-thread-draw {
+  from {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes uncle-knot-pop {
+  from {
+    transform: scale(0);
+  }
+  60% {
+    transform: scale(1.25);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uncle-figure,
+  .uncle-figure * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

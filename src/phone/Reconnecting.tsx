@@ -22,7 +22,7 @@ export function Reconnecting({ joint, since }: { joint: Joint; since: number }) 
   return (
     <div className="overlay">
       <JointBand joint={joint} />
-      <Waiting title="つなぎ直しています" figure="handle">
+      <Waiting title="つなぎ直しています" joint={joint}>
         <p className="remaining">
           あと<span className="remaining-number">{remaining}</span>秒
         </p>

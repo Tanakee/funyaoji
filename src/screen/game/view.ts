@@ -495,6 +495,7 @@ export async function createView(
       paintPart(parts[part].body, part, occupied ? seatGraphics[i].color : undefined);
     });
     currentSeats = seats;
+    backdrop.setSeats(seats);
     puppeteer.setSeats(seats);
   }
 
@@ -547,7 +548,17 @@ export async function createView(
     const worldOriginX = baseOriginX + torso.x * (basePxPerM - pxPerM);
     const groundY = baseGroundY + torso.y * (pxPerM - basePxPerM);
     const screenX = (m: number) => worldOriginX + m * pxPerM;
-    const frame = { width: w, height: h, ui, groundY, pxPerM, worldOriginX };
+    const frame = {
+      width: w,
+      height: h,
+      ui,
+      groundY,
+      pxPerM,
+      worldOriginX,
+      nowMs: performance.now(),
+      poses: state.poses,
+      outcome: state.result?.outcome,
+    };
     backdrop.update(frame);
     const shake = (moment.impact?.shakePx ?? 0) * ui;
     scenery.x = shake;
