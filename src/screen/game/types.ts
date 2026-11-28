@@ -47,6 +47,8 @@ export interface GameOptions {
   art?: UncleArt;
   /** デバッグで吹き出しの形を切り替える。省略時は SPEECH.defaultStyle */
   bubbleStyle?: BubbleStyle;
+  /** 読み込みの段階が終わるたびに、終わった割合（0〜1）を渡す */
+  onProgress?: (progress: number) => void;
 }
 
 export interface Game {
