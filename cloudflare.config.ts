@@ -13,8 +13,9 @@ export default defineConfig({
       RoomGate: exports.durableObject({ storage: "sqlite" }),
     },
     env: {
-      // 公開のリポジトリに置けない音の素材の置き場。バケットが無いとデプロイが失敗する（docs/cloudflare.md の「音のファイル」）
-      AUDIO: bindings.r2({ name: "funyaoji-audio" }),
+      // 公開のリポジトリに置けない音の素材の置き場（docs/cloudflare.md の「音のファイル」）。
+      // KV の namespace の funyaoji-audio の ID。プレビューは KV を ID で結ぶので、自動で作らせずに書いておく
+      AUDIO: bindings.kv({ id: "FUNYAOJI_AUDIO_NAMESPACE_ID" }),
       // POST /api/rooms を IP ごとに1分に10回まで（設計の「ルームを作る API の乱用」）。
       // namespace はアカウントの中で重ならない整数。ロケーションごとに数えるので、厳密ではない
       ROOM_RATE_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),

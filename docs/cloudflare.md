@@ -125,21 +125,25 @@
 
 ## 音のファイル
 
-スクリーンの音のうち、かまタマゴと効果音ラボの素材は、規約で再配布が禁止されているので、公開のリポジトリに置かない（どの音がどれかは `src/screen/ui/sounds.ts`、遊ぶ人から見た音は [ゲームの進行](game.md) の「スクリーンの音」）。R2 のバケットに置き、Worker が `/audio/<キー>` で返す。
+スクリーンの音のうち、かまタマゴと効果音ラボの素材は、規約で再配布が禁止されているので、公開のリポジトリに置かない（どの音がどれかは `src/screen/ui/sounds.ts`、遊ぶ人から見た音は [ゲームの進行](game.md) の「スクリーンの音」）。Workers KV の namespace に置き、Worker が `/audio/<キー>` で返す。
 
 | 項目 | 内容 |
 |---|---|
-| バケット | `funyaoji-audio`（`cloudflare.config.ts` の `AUDIO`） |
+| namespace | `funyaoji-audio`。ID を `cloudflare.config.ts` の `AUDIO` に書いている |
 | キー | `src/screen/ui/sounds.ts` の URL から `/audio/` を除いたもの（例 `sfx/whistle-pip.mp3`） |
-| ローカル | リポジトリの直下の `r2-audio/<キー>`。`.gitignore` に入れている。開発サーバーがこのフォルダから返す |
+| メタデータ | `{"etag": "\"<中身の SHA-256>\""}`。Worker はこれを ETag として返し、`If-None-Match` に合えば 304、`If-Match` で外れれば 412 を返す（`src/server/audio.ts`） |
+| ローカル | リポジトリの直下の `audio-assets/<キー>`。`.gitignore` に入れている。開発サーバーがこのフォルダから返す |
 
-- バケットが無いとデプロイが失敗する。`AUDIO` を足した PR のプレビューより前に、バケットを作っておく
-- 本番とプレビューは同じバケットを読む。プレビューで音を差し替えて試すと、本番の音も変わる。試すときは別のキーで上げる
-- ファイルはリポジトリに無いので、GitHub Actions では上げられない。足す・差し替えるときは、手で上げる。上げるのは、R2 を書けるロールの人
-  - 上げ方：`npx cf r2 objects put <キー> --bucket-name funyaoji-audio --file r2-audio/<キー> --content-type audio/mpeg`
+- R2 ではなく KV にしたのは、R2 はアカウントで有効にする手続き（支払いの登録）が要り、KV は無料プランの範囲で足りるから。KV の無料プランは、保存が 1 GB、読み込みが1日 100,000 回、1つの値が 25 MiB まで。音は合わせて約 1.7 MB（BGM が 1.6 MB）
+- `AUDIO` には ID を書く。ID を省くと `cf deploy` が namespace を自動で作るが、プレビューは KV を ID で結ぶので、プレビューと本番で別々に作ろうとして失敗するおそれがある（[Previews: Resources and isolation](https://developers.cloudflare.com/workers/previews/resources/)）
+- 本番とプレビューは同じ namespace を読む。プレビューで音を差し替えて試すと、本番の音も変わる。試すときは別のキーで上げる
+- ファイルはリポジトリに無いので、GitHub Actions では上げられない。足す・差し替えるときは、`audio-assets/` に置いて、手で上げる。上げるのは、KV を書けるロールの人
+  - 上げ方：`node scripts/upload-audio.ts --namespace-id <ID>`。`audio-assets/` のファイルを全部、同じキーで上げ、ETag をメタデータに入れる。`--dry-run` で流すコマンドを表示し、`--local` でローカルのシミュレーション（`.cloudflare/state`）に上げる
+  - `npx cf kv keys put` で1つずつ上げるときも、`--metadata` に ETag を入れる。入れないと、Worker は ETag を付けずに返し、ブラウザは 304 を使えない
 - Worker は `Cache-Control: public, max-age=86400` で返す。同じキーで差し替えると、ブラウザによっては1日まで前の音が鳴る。差し替えるときは、キーの名前を変えて `src/screen/ui/sounds.ts` も直す
-- ローカルで `r2-audio/` が空でも、読めなかった音は合成音で鳴るので、開発は進められる。本物の音で試すときは、本番の `/audio/<キー>` から取って、同じキーの場所に置く
-- `src/screen/ui/sounds/` のピストルの音は lumina-sfx から書き出したもので、規約でリポジトリに置ける。R2 には上げない
+- ローカルで `audio-assets/` が空でも、読めなかった音は合成音で鳴るので、開発は進められる。本物の音で試すときは、本番の `/audio/<キー>` から取って、同じキーの場所に置く
+- ビルドしたもの（`npm run preview`）は `audio-assets/` を読まず、ローカルの KV から返す。試すときは、先に `--local` で上げる
+- `src/screen/ui/sounds/` のピストルの音は lumina-sfx から書き出したもので、規約でリポジトリに置ける。KV には上げない
 
 ## データや URL に影響する変更
 

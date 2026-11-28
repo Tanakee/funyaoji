@@ -10,6 +10,7 @@ import {
   type TooManyRequests,
 } from "../shared/api.ts";
 import { audioKey } from "../shared/audio.ts";
+import { serveAudio } from "./audio.ts";
 import { InputMethod, Mode, type RejectedMessage } from "../shared/messages.ts";
 import {
   isRoomCode,
@@ -56,23 +57,8 @@ const app = new Hono<{ Bindings: Env }>();
 
 app.get("/audio/*", async (c) => {
   const key = audioKey(new URL(c.req.url).pathname);
-  if (!key) return c.notFound();
-  // R2 は形の崩れた条件のヘッダー（引用符の無い ETag など）で例外を投げる。そのときは条件を付けずに返す
-  const object = await c.env.AUDIO.get(key, { onlyIf: c.req.raw.headers }).catch(() =>
-    c.env.AUDIO.get(key),
-  );
-  if (!object) return c.notFound();
-  const headers = new Headers();
-  object.writeHttpMetadata(headers);
-  headers.set("ETag", object.httpEtag);
-  if (!headers.has("Content-Type")) headers.set("Content-Type", "audio/mpeg");
-  headers.set("Cache-Control", "public, max-age=86400");
-  if (!("body" in object)) {
-    // 条件に合わなかった。If-Match・If-Unmodified-Since で外れたなら 412、それ以外（If-None-Match など）は 304
-    const failed = c.req.header("If-Match") ?? c.req.header("If-Unmodified-Since");
-    return new Response(null, { status: failed === undefined ? 304 : 412, headers });
-  }
-  return new Response(object.body, { headers });
+  const response = key && (await serveAudio(c.env.AUDIO, key, c.req.raw));
+  return response || c.notFound();
 });
 
 app.get("/api/ping", async (c) => {

@@ -2,7 +2,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { readFile } from "node:fs/promises";
 import { defineConfig, type Plugin } from "vite-plus";
-import { audioKey } from "./src/shared/audio.ts";
+import { AUDIO_CONTENT_TYPE, audioKey } from "./src/shared/audio.ts";
 
 function localAudio(): Plugin {
   return {
@@ -13,12 +13,12 @@ function localAudio(): Plugin {
         if (req.method !== "GET" && req.method !== "HEAD") return next();
         const key = audioKey(req.url?.split("?", 1)[0] ?? "");
         if (!key) return next();
-        // r2-audio/ は R2 と同じキーで素材を置く、git に入れないフォルダー（docs/cloudflare.md の「音のファイル」）
-        const file = await readFile(new URL(`./r2-audio/${key}`, import.meta.url)).catch(
+        // audio-assets/ は Workers KV と同じキーで素材を置く、git に入れないフォルダー（docs/cloudflare.md の「音のファイル」）
+        const file = await readFile(new URL(`./audio-assets/${key}`, import.meta.url)).catch(
           () => undefined,
         );
         if (!file) return next();
-        res.setHeader("Content-Type", "audio/mpeg");
+        res.setHeader("Content-Type", AUDIO_CONTENT_TYPE);
         res.setHeader("Content-Length", file.length);
         res.end(req.method === "HEAD" ? undefined : file);
       });

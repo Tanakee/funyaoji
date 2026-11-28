@@ -17,21 +17,21 @@ export interface SoundFile {
   gain: number;
 }
 
-// 外部素材はリポジトリに置かず、Worker が R2 から配信する（docs/cloudflare.md）。
-const r2Url = (key: string): string => `/audio/${key}`;
+// 外部素材はリポジトリに置かず、Worker が Workers KV から配信する（docs/cloudflare.md）。
+const audioUrl = (key: string): string => `/audio/${key}`;
 
 // gain はマスター音量に掛ける倍率。短い効果音はピーク -1 dBFS、BGM と歓声は -18 LUFS に調整済み。
 export const SOUND_FILES: Record<SoundSlot, SoundFile> = {
-  bgm: { url: r2Url("bgm/tengoku-to-jigoku.mp3"), gain: 0.3 },
-  join: { url: r2Url("sfx/taiko-kaka.mp3"), gain: 0.5 },
-  countdown: { url: r2Url("sfx/whistle-pip.mp3"), gain: 0.4 },
-  countdownLast: { url: r2Url("sfx/whistle-long.mp3"), gain: 0.4 },
+  bgm: { url: audioUrl("bgm/tengoku-to-jigoku.mp3"), gain: 0.3 },
+  join: { url: audioUrl("sfx/taiko-kaka.mp3"), gain: 0.5 },
+  countdown: { url: audioUrl("sfx/whistle-pip.mp3"), gain: 0.4 },
+  countdownLast: { url: audioUrl("sfx/whistle-long.mp3"), gain: 0.4 },
   start: { url: pistolUrl, gain: 0.7 },
-  goal: { url: r2Url("sfx/fanfare.mp3"), gain: 0.55 },
-  cheer: { url: r2Url("sfx/cheer-outdoor.mp3"), gain: 0.6 },
-  fell: { url: r2Url("sfx/fall-dotein.mp3"), gain: 0.7 },
-  sat: { url: r2Url("sfx/fall-dosa.mp3"), gain: 0.7 },
-  groan: { url: r2Url("sfx/crowd-aa.mp3"), gain: 0.6 },
+  goal: { url: audioUrl("sfx/fanfare.mp3"), gain: 0.55 },
+  cheer: { url: audioUrl("sfx/cheer-outdoor.mp3"), gain: 0.6 },
+  fell: { url: audioUrl("sfx/fall-dotein.mp3"), gain: 0.7 },
+  sat: { url: audioUrl("sfx/fall-dosa.mp3"), gain: 0.7 },
+  groan: { url: audioUrl("sfx/crowd-aa.mp3"), gain: 0.6 },
 };
 
 export type SoundEffect =

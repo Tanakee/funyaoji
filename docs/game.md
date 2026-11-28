@@ -269,7 +269,7 @@
 - 音量は効果音を BGM より大きくしている。会場での全体の音量は PC 側で調整する
 - 音のファイルと、出来事ごとの重ね方・音量は `src/screen/ui/sounds.ts` の1か所にまとめている。ファイルは、音を有効にしたときに1回だけ読み込む
 - 読み込めなかった音は、`src/screen/ui/audio.ts` の Web Audio の合成音で鳴らす。観客の歓声と「あ〜」には合成音が無く、読み込めなければ鳴らさない
-- ピストルの音は [lumina-sfx](https://github.com/LuminaBench/lumina-sfx) から書き出したもので、リポジトリに置いている。ほかの音は、かまタマゴ（BGM）と効果音ラボ（効果音）の素材で、規約で再配布が禁止されているので、リポジトリに置かず Cloudflare R2 から配る（[Cloudflare の注意点](cloudflare.md) の「音のファイル」）
+- ピストルの音は [lumina-sfx](https://github.com/LuminaBench/lumina-sfx) から書き出したもので、リポジトリに置いている。ほかの音は、かまタマゴ（BGM）と効果音ラボ（効果音）の素材で、規約で再配布が禁止されているので、リポジトリに置かず Workers KV から配る（[Cloudflare の注意点](cloudflare.md) の「音のファイル」）
 - どの素材も、クレジットの表記は要らない（かまタマゴは任意、効果音ラボと lumina-sfx は不要）
 
 ## 運営のメニューとルームの作り直し
