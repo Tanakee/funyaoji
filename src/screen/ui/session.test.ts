@@ -1359,7 +1359,7 @@ describe("ScreenSession", () => {
     press("KeyR");
     await vi.advanceTimersByTimeAsync(1500);
     game.onImpact?.("sat");
-    expect(audio.play).toHaveBeenLastCalledWith("fell");
+    expect(audio.play).toHaveBeenLastCalledWith("sat");
     expect(audio.setPlaying).toHaveBeenLastCalledWith(true);
     const sounds = audio.play.mock.calls.length;
     game.onEnd({ outcome: "sat", distanceM: 1 });
@@ -1371,21 +1371,27 @@ describe("ScreenSession", () => {
   it.each([
     { outcome: "sat", effect: "sat" },
     { outcome: "fell", effect: "fell" },
-  ] as const)("結果が $outcome のときは $effect を鳴らす", async ({ outcome, effect }) => {
-    const audio = {
-      unlock: vi.fn(),
-      play: vi.fn(),
-      setPlaying: vi.fn(),
-      setMuted: vi.fn(),
-      dispose: vi.fn(),
-    };
-    const session = await open(audio);
-    press("Enter");
-    await vi.advanceTimersByTimeAsync(3000);
-    game.onEnd({ outcome, distanceM: 1 });
-    expect(audio.play).toHaveBeenLastCalledWith(effect);
-    session.dispose();
-  });
+  ] as const)(
+    "$outcome で終わった瞬間に $effect を鳴らし、結果に移っても重ねない",
+    async ({ outcome, effect }) => {
+      const audio = {
+        unlock: vi.fn(),
+        play: vi.fn(),
+        setPlaying: vi.fn(),
+        setMuted: vi.fn(),
+        dispose: vi.fn(),
+      };
+      const session = await open(audio);
+      press("Enter");
+      await vi.advanceTimersByTimeAsync(3000);
+      game.onImpact?.(outcome);
+      expect(audio.play).toHaveBeenLastCalledWith(effect);
+      const sounds = audio.play.mock.calls.length;
+      game.onEnd({ outcome, distanceM: 1 });
+      expect(audio.play).toHaveBeenCalledTimes(sounds);
+      session.dispose();
+    },
+  );
 
   it("ロビーのクリックでも音を有効にでき、切断の結果で BGM を止める", async () => {
     const audio = {
