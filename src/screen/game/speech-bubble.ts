@@ -1,9 +1,8 @@
 import { Container, Graphics, GraphicsPath, Text } from "pixi.js";
+import { canvasFonts } from "../../shared/fonts/fonts.ts";
 import { BACKDROP_COLORS } from "./backdrop.ts";
 import { SCREEN_LAYOUT } from "./layout.ts";
 import { placeBubble, SPEECH, type BubbleStyle } from "./speech.ts";
-
-export const DISPLAY_FONT_FAMILY = "'Zen Old Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', serif";
 
 type Point = { x: number; y: number };
 type BubbleFrame = {
@@ -103,14 +102,15 @@ export function createSpeechBubble(style: BubbleStyle) {
     if (text === undefined) return;
 
     startedAt = nowMs;
+    const { display } = canvasFonts();
     label = new Text({
       text,
       anchor: 0.5,
       resolution: SCREEN_LAYOUT.scaleRange[1] * (window.devicePixelRatio || 1),
       style: {
-        fontFamily: DISPLAY_FONT_FAMILY,
+        fontFamily: display.family,
         fontSize: SPEECH.fontSize,
-        fontWeight: "900",
+        fontWeight: display.weight,
         fill: BACKDROP_COLORS.ink,
         align: "center",
         lineHeight: SPEECH.fontSize * SPEECH.lineHeightRatio,
