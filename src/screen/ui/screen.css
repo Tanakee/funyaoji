@@ -325,8 +325,11 @@ kbd {
 .event-board-rows li + li {
   border-top: calc(2 * var(--u)) dotted rgb(31 58 104 / 0.45);
 }
+/*
+ * 行に position（relative など）を付けない。判子の入った行に付けると、GPU を使わない Chrome で、
+ * 画面の別の所（1280×720 で右下）に、行と同じ大きさの透明な四角が出た
+ */
 .event-row {
-  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) calc(44 * var(--u));
   align-items: center;
