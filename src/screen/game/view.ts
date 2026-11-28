@@ -684,7 +684,7 @@ export async function createView(
     const worldOriginX = baseOriginX + torso.x * (basePxPerM - pxPerM);
     const groundY = baseGroundY + torso.y * (pxPerM - basePxPerM);
     const screenX = (m: number) => worldOriginX + m * pxPerM;
-    backdrop.update({
+    const frame = {
       width: w,
       height: h,
       ui,
@@ -694,7 +694,8 @@ export async function createView(
       nowMs: performance.now(),
       poses: state.poses,
       outcome: state.result?.outcome,
-    });
+    };
+    backdrop.update(frame);
     const shake = (moment.impact?.shakePx ?? 0) * ui;
     scenery.x = shake;
 
