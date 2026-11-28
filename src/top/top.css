@@ -1,0 +1,307 @@
+@import "../shared/fonts/fonts.css";
+
+/* トップのページ（/）。色の値の決まりは docs/screens.md の「色・フォント・刷り」 */
+:root {
+  /* フォントはここの2つで選ぶ */
+  --font-display: "Zen Old Mincho", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  --font-body:
+    "Zen Kaku Gothic New", system-ui, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+  --paper: #f3ead7;
+  --surface: #fbf8f0;
+  --ink: #1f3a68;
+  --ink-soft: #3f5275;
+  --shift: #a8282e;
+  --ground: #c99f6a;
+  /* 4人の色。値は src/shared/joints.ts と同じ */
+  --seat-left-knee: #56b4e9;
+  --seat-left-hip: #6a4cc0;
+  --seat-right-knee: #fad21e;
+  --seat-right-hip: #c2510e;
+  --dots: radial-gradient(var(--ink) 0.9px, transparent 1.3px) 0 0 / 6px 6px;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+body {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-weight: 700;
+  font-synthesis: none;
+  line-height: 1.5;
+}
+
+/* PC：上に題とボタン、下に3コマ */
+.top {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "lead start"
+    "strip strip";
+  align-items: end;
+  gap: 28px 40px;
+  width: 100%;
+  max-width: 1280px;
+  padding: 40px 54px;
+}
+/* 1080p のスクリーンにつないだ PC では、1280×720 で作った形をそのまま大きくする */
+@media (min-width: 1800px) and (min-height: 1000px) {
+  .top {
+    zoom: 1.5;
+  }
+}
+/* 幅が狭い PC とタブレット：ボタンを題の下に移す */
+@media (max-width: 1000px) {
+  .top {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "lead"
+      "start"
+      "strip";
+  }
+  .start {
+    justify-items: start;
+  }
+}
+.lead {
+  grid-area: lead;
+}
+.title {
+  margin: 0;
+  font: 900 clamp(64px, 9vw, 120px) / 1.1 var(--font-display);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  /* 版ズレ：紅の版を右に 3px・下に 2px ずらして重ねる */
+  text-shadow: 3px 2px 0 var(--shift);
+}
+.tagline,
+.join-lead {
+  /* 文節の切れ目（<wbr />）でだけ折り返す */
+  word-break: keep-all;
+}
+.tagline {
+  margin: 12px 0 0;
+  font-size: clamp(18px, 1.8vw, 24px);
+}
+.start {
+  grid-area: start;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+  padding: 0 40px;
+  border: 3px solid var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 26px;
+  font-weight: 900;
+  text-decoration: none;
+  box-shadow: 6px 6px 0 var(--ink-soft);
+}
+.button:hover {
+  background: var(--ink-soft);
+}
+.button:active {
+  transform: translate(4px, 4px);
+  box-shadow: 2px 2px 0 var(--ink-soft);
+}
+.button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 6px;
+}
+.note {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+/* 3コマ。枠は漫画のコマのように角を立てる */
+.strip {
+  grid-area: strip;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: koma;
+}
+.koma {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border: 4px solid var(--ink);
+  background: var(--paper);
+  counter-increment: koma;
+  overflow: hidden;
+}
+/* 刷りの網点を、コマの右下に薄く置く */
+.koma::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--dots);
+  opacity: 0.18;
+  mask-image: linear-gradient(135deg, transparent 55%, #000);
+  pointer-events: none;
+}
+.koma::after {
+  content: counter(koma);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--ink);
+  color: var(--surface);
+  font: 900 28px / 1 var(--font-display);
+}
+.koma svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.caption {
+  position: relative;
+  margin: 0;
+  padding: 2px 16px 12px;
+  font-size: 22px;
+  font-weight: 900;
+}
+
+/* コマの中の絵 */
+.ink-line {
+  stroke: var(--ink);
+  stroke-width: 5;
+}
+.ink-fill {
+  fill: var(--ink);
+}
+.scan {
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+}
+.finder,
+.arrow,
+.arrow-head {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ghost {
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 4;
+  stroke-dasharray: 8 7;
+  stroke-linejoin: round;
+}
+.gauge,
+.gauge-fill {
+  stroke-width: 14;
+}
+.gauge {
+  stroke: #e6dcc4;
+}
+.gauge-fill {
+  stroke: var(--ink);
+}
+.string-outline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.string {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.knot,
+.seats rect {
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+.ground {
+  fill: var(--ground);
+}
+.speed {
+  stroke: var(--ink-soft);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.for-phone {
+  display: none;
+}
+
+/* スマホ：遊ぶ人に、QR を読むことと、ルームコードの入力を出す */
+@media (max-width: 640px), (pointer: coarse) and (max-height: 520px) {
+  body {
+    display: block;
+  }
+  .top {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "lead"
+      "strip"
+      "join";
+    align-content: center;
+    gap: 32px;
+    min-height: 100dvh;
+    padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  }
+  .title {
+    font-size: 56px;
+  }
+  .tagline {
+    font-size: 18px;
+  }
+  .for-pc {
+    display: none;
+  }
+  .for-phone {
+    display: grid;
+  }
+  .strip {
+    /* 横向きでも、絵が画面の高さの6割に収まるようにする */
+    grid-template-columns: min(100%, 420px, 76dvh);
+    justify-content: center;
+  }
+  .koma::after {
+    content: none;
+  }
+  .join {
+    grid-area: join;
+    gap: 14px;
+  }
+  .join-lead {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 900;
+    text-align: center;
+  }
+  .join .button {
+    min-height: 60px;
+    font-size: 22px;
+  }
+}
