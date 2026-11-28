@@ -1,9 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { applyFontSet } from "../shared/fonts/fonts.ts";
 import { screenLayoutCssVars } from "./game/index.ts";
 import { ScreenApp } from "./ui/ScreenApp.tsx";
 import { parseResultMock } from "./ui/resultMock.ts";
 import { ScreenSession } from "./ui/session.ts";
+
+void applyFontSet();
 
 for (const [key, value] of Object.entries(screenLayoutCssVars())) {
   document.documentElement.style.setProperty(key, value);

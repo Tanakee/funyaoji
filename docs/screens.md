@@ -63,8 +63,9 @@
 | 肌 | `#f2cfae`（陰 `#d9a07a`） | おじさんの顔と腕 |
 | らくだ色 | `#c2a682` | おじさんの腹巻き（胴） |
 
-- **フォント**：見出し・結果の数字・掛け声・人数は Zen Old Mincho の 900、本文・ボタン・ルームコード・部位の名前は Zen Kaku Gothic New の 700 と 900。CSS では `--font-display` と本文の変数で選ぶ
-- **フォントの置き方**：Fontsource の npm パッケージ（`@fontsource/zen-kaku-gothic-new`・`@fontsource/zen-old-mincho`）を `src/shared/fonts/fonts.css` で読む。字の範囲で分かれたファイルのうち、画面に出る字を含むものだけをブラウザが読むので、文言を足しても作り直しは要らない。フォントが届くまでは端末のフォントで出し、Canvas の文字は最大3秒待ってから作る。Canvas に新しい字を足したら、`src/screen/game/view.ts` の `loadViewFonts` に渡す字にも足す
+- **フォント**：見出し・結果の数字・掛け声・人数は Dela Gothic One の 400、本文・ボタン・ルームコード・部位の名前は Zen Maru Gothic の 700 と 900。画面の CSS では `--font-display` と `--font-body` で選び、フォントの名前を直に書かない。値は、組ごとの太さの変数（`--font-display-weight`・`--font-body-weight`・`--font-body-strong-weight`）と一緒に `src/shared/fonts/fonts.css` にまとめてある
+- **フォントの案**：見比べるために、クエリ `?font=b`（Zen Antique と BIZ UDPGothic）と `?font=c`（Yusei Magic と Kiwi Maru）で別の組に切り替えられる。無いときと、ほかの値のときは上の組（`a`）になる。スクリーンとスマホのそれぞれの URL に付ける。CSS の太さは 700・900 のまま書いてよい。組に無い太さ（Dela Gothic One の 900 など）は、`font-synthesis: none` で擬似の太字にせず、読み込んだ中で近い太さ（太さの変数の値）で出す
+- **フォントの置き方**：Fontsource の npm パッケージを、組ごとの `src/shared/fonts/set-a.css`〜`set-c.css` で読む。`src/shared/fonts/fonts.ts` の `applyFontSet` が、選んだ組の CSS だけを読む。字の範囲で分かれたファイルのうち、画面に出る字を含むものだけをブラウザが読むので、文言を足しても作り直しは要らない。フォントが届くまでは端末のフォントで出し、Canvas の文字は最大3秒待ってから作る。Canvas の文字は、`fonts.ts` の `canvasFonts` で CSS の変数を読んで描く。Canvas に新しい字を足したら、`src/screen/game/view.ts` の `loadViewFonts` に渡す字にも足す
 - **版ズレ**：見出しと主役の数字だけに、紅の版を右に 3px・下に 2px ずらして重ねる
 - **網点**：飾りと、おじさんの影の側に、藍の薄い網点を重ねる。文字・QR・ルームコードには重ねない
 - **縁取り**：糸とおじさんの外形に、藍の縁を付ける。黄は紙との差が小さいので、縁を外さない
