@@ -659,33 +659,81 @@ describe("ScreenSession", () => {
     session.dispose();
   });
 
-  it("ロビーの ← → で、隣の種目に移り、端からは反対の端に回る。ロビーのほかでは変わらない", async () => {
+  it("ロビーの ↑ ↓ で種目、← → で難しさを変え、端では止まる。ロビーのほかでは変わらない", async () => {
     const session = await open();
     press("ArrowRight");
     expect(session.getSnapshot().mode).toBe("hard");
     press("ArrowRight");
+    expect(session.getSnapshot().mode).toBe("hard");
+    press("ArrowUp");
+    expect(session.getSnapshot().mode).toBe("hard");
+    // 障害物競走はノーマルだけ。もっとふにゃふにゃには移らない
+    press("ArrowDown");
     expect(session.getSnapshot().mode).toBe("obstacle");
     press("ArrowRight");
-    expect(session.getSnapshot().mode).toBe("normal");
-    press("ArrowLeft");
     expect(session.getSnapshot().mode).toBe("obstacle");
+    press("ArrowDown");
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    // 10m走に戻ると、札に出ていたノーマルのまま
+    press("ArrowUp");
+    expect(session.getSnapshot().mode).toBe("normal");
+    press("ArrowRight");
+    press("ArrowLeft");
+    expect(session.getSnapshot().mode).toBe("normal");
+    press("ArrowDown");
     press("Enter");
     expect(session.getSnapshot().flow.kind).toBe("countdown");
-    press("ArrowLeft");
+    for (const code of ["ArrowUp", "ArrowLeft", "ArrowRight"]) press(code);
     expect(session.getSnapshot().mode).toBe("obstacle");
     session.dispose();
   });
 
-  it("「はじめる」を押す前は、← → で種目を変えない", async () => {
+  it("札のクリックの種目と難しさ。同じ種目を選び直しても難しさは変えず、障害物競走ではもっとふにゃふにゃを選べない", async () => {
+    const session = await open();
+    session.setDifficulty("floppy");
+    expect(session.getSnapshot().mode).toBe("hard");
+    session.setCourse("dash");
+    expect(session.getSnapshot().mode).toBe("hard");
+    session.setCourse("obstacle");
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    session.setDifficulty("floppy");
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    session.setCourse("dash");
+    expect(session.getSnapshot().mode).toBe("normal");
+    session.dispose();
+  });
+
+  it("「はじめる」を押す前は、↑ ↓ ← → で種目と難しさを変えない", async () => {
     const session = new ScreenSession({} as HTMLElement, true);
     session.open();
     await vi.advanceTimersByTimeAsync(10);
     handlers.onStateChange?.({ status: "open" });
     press("ArrowRight");
+    press("ArrowDown");
     expect(session.getSnapshot().mode).toBe("normal");
     session.begin();
     press("ArrowRight");
     expect(session.getSnapshot().mode).toBe("hard");
+    press("ArrowDown");
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    session.dispose();
+  });
+
+  it("「出場チーム」の欄で ↑ ↓ ← → を押しても、種目と難しさを変えず、カーソルの移動を止めない", async () => {
+    const session = await open();
+    room(["rightHip"]);
+    session.beginTeamNameEdit();
+    const target = Object.assign(new HTMLElement(), {
+      id: "team-name",
+      tagName: "INPUT",
+      closest: (selector: string) => (selector.includes("input") ? target : null),
+    });
+    const preventDefault = vi.fn();
+    for (const code of ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"]) {
+      fire("keydown", code, { target, preventDefault });
+      expect(session.getSnapshot().mode).toBe("normal");
+    }
+    expect(preventDefault).not.toHaveBeenCalled();
     session.dispose();
   });
 

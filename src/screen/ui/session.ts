@@ -16,7 +16,6 @@ import {
 import { COUNTDOWNS, countdownLeadMs, GO_DISPLAY_MS } from "../../shared/countdown.ts";
 import {
   JOINTS,
-  MODES,
   ROOM_CLOSED_CODE,
   type InputMethod,
   type Joint,
@@ -48,6 +47,28 @@ import { screenGate } from "./gate.ts";
 import { prepareScreen } from "./roomConnection.ts";
 import type { ResultMock } from "./resultMock.ts";
 import { ScreenAudioPlayer, type AudioState, type ScreenAudio } from "./audio.ts";
+import {
+  COURSES,
+  courseOf,
+  DIFFICULTIES,
+  difficultyOf,
+  step,
+  withCourse,
+  withDifficulty,
+  type Course,
+  type Difficulty,
+} from "./program.ts";
+
+/**
+ * ロビーの「本日の種目」の札を変えるキー（docs/game.md の「操作」）。↑ ↓ は種目、← → は「おじさん」の難しさ。
+ * 種目は上下に、難しさは左右に並べているので、向きのとおりに動く
+ */
+const PROGRAM_KEYS: Record<string, readonly ["course" | "difficulty", 1 | -1]> = {
+  ArrowUp: ["course", -1],
+  ArrowDown: ["course", 1],
+  ArrowLeft: ["difficulty", -1],
+  ArrowRight: ["difficulty", 1],
+};
 
 /** この時間のうちに tilt が届いた関節を、入力が効いている（active）とする（docs/api.md の status） */
 export const ACTIVE_WINDOW_MS = 500;
@@ -408,10 +429,14 @@ export class ScreenSession {
     this.game?.practice(mode);
   }
 
-  /** ロビーの「本日の種目」の札で、← → のキーで隣の種目に移る。端からは反対の端に回る */
-  stepMode(delta: 1 | -1): void {
-    const index = MODES.indexOf(this.view.mode);
-    this.setMode(MODES[(index + delta + MODES.length) % MODES.length]);
+  /** ロビーの「本日の種目」の札で、種目を変える。難しさは、その種目で選べれば残す（program.ts の withCourse） */
+  setCourse(course: Course): void {
+    this.setMode(withCourse(this.view.mode, course));
+  }
+
+  /** ロビーの「本日の種目」の札の「おじさん」の段で、難しさを変える。障害物競走では、もっとふにゃふにゃを選べない */
+  setDifficulty(difficulty: Difficulty): void {
+    this.setMode(withDifficulty(this.view.mode, difficulty));
   }
 
   /**
@@ -827,10 +852,12 @@ export class ScreenSession {
       flow.kind === "lobby" &&
       // 「はじめる」や待つ画面でロビーが隠れている間は、見えない札を変えない
       screenGate(this.view) === undefined &&
-      (event.code === "ArrowLeft" || event.code === "ArrowRight")
+      Object.hasOwn(PROGRAM_KEYS, event.code)
     ) {
       event.preventDefault();
-      this.stepMode(event.code === "ArrowLeft" ? -1 : 1);
+      const [row, delta] = PROGRAM_KEYS[event.code];
+      if (row === "course") this.setCourse(step(COURSES, courseOf(this.view.mode), delta));
+      else this.setDifficulty(step(DIFFICULTIES, difficultyOf(this.view.mode), delta));
     } else if (debug.enabled && event.code === "Enter" && flow.kind === "lobby") {
       this.startDebug();
     } else if (debug.enabled && event.code === "KeyR") {

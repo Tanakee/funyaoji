@@ -1,27 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchRankings } from "../../net/api.ts";
 import type { RankingEntry } from "../../shared/api.ts";
-import { JOINTS, MODES, type InputMethod, type Mode } from "../../shared/messages.ts";
+import { JOINTS, type InputMethod, type Mode } from "../../shared/messages.ts";
 import { isFull } from "./flow.ts";
+import {
+  canChoose,
+  COURSE_LABELS,
+  COURSES,
+  courseOf,
+  DIFFICULTIES,
+  DIFFICULTY_LABELS,
+  difficultyOf,
+} from "./program.ts";
 import { QrCode } from "./QrCode.tsx";
 import { canOperate, type ScreenSession, type ScreenView } from "./session.ts";
 
-/** モードの呼び名（docs/game.md の「モード」） */
-export const MODE_LABELS: Record<Mode, string> = {
-  normal: "ノーマル",
-  hard: "ハード",
-  obstacle: "障害物",
-};
-
 /** 操作方法の呼び名（docs/game.md の「操作方法」） */
 export const INPUT_LABELS: Record<InputMethod, string> = { tilt: "傾き", camera: "カメラ" };
-
-/** ロビーの「本日の種目」の札に出す、モードの種目名（docs/screens.md の S2・S3） */
-const EVENTS: Record<Mode, { order: string; name: string; note?: string }> = {
-  normal: { order: "第一種目", name: "10m走", note: "ノーマル" },
-  hard: { order: "第二種目", name: "よろよろ走", note: "ハード" },
-  obstacle: { order: "第三種目", name: "障害物競走" },
-};
 
 /**
  * ロビーの組み立て（docs/screens.md の S2・S3）。本人が見比べて選ぶまで、?lobby=b で B に切り替える。
@@ -90,44 +85,82 @@ function Join({ roomCode, empty }: { roomCode: string; empty: boolean }) {
   );
 }
 
-/** 右上の「本日の種目」の札。運動会のプログラムのように種目を並べ、選んでいる種目に「出」の判子を押す */
+/**
+ * 右上の「本日の種目」の札。運動会のプログラムのように種目を並べ、選んでいる種目に「出」の判子を押す。
+ * 種目の下に「おじさん」の段を置き、難しさを選ぶ。障害物競走では、もっとふにゃふにゃを薄くして選べなくする。
+ * 札の下に、変えるキーを小さく出す（session.ts の PROGRAM_KEYS）
+ */
 function EventBoard({ session, view }: { session: ScreenSession; view: ScreenView }) {
+  const course = courseOf(view.mode);
+  const difficulty = difficultyOf(view.mode);
   return (
     <section className="event-board" aria-labelledby="event-board-title">
-      <h2 id="event-board-title" className="event-board-title">
-        本日の種目
-        {view.input === "camera" && <small>{INPUT_LABELS.camera}</small>}
-      </h2>
-      <ol className="event-board-rows" role="radiogroup" aria-labelledby="event-board-title">
-        {MODES.map((mode) => {
-          const event = EVENTS[mode];
-          const selected = view.mode === mode;
-          return (
-            <li key={mode}>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                className={`event-row${selected ? " event-row--selected" : ""}`}
-                title="← → のキーでも選べる"
-                onMouseDown={keepFocus}
-                onClick={() => session.setMode(mode)}
-              >
-                <span className="event-order">{event.order}</span>
-                <span className="event-name">
-                  {event.name}
-                  {event.note && <small>{event.note}</small>}
-                </span>
-                {selected && (
-                  <span className="event-stamp" aria-hidden="true">
-                    出
-                  </span>
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+      <div className="event-board-card">
+        <h2 id="event-board-title" className="event-board-title">
+          本日の種目
+          {view.input === "camera" && <small>{INPUT_LABELS.camera}</small>}
+        </h2>
+        <ol className="event-board-rows" role="radiogroup" aria-labelledby="event-board-title">
+          {COURSES.map((item) => {
+            const label = COURSE_LABELS[item];
+            const selected = course === item;
+            return (
+              <li key={item}>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={`event-row${selected ? " event-row--selected" : ""}`}
+                  onMouseDown={keepFocus}
+                  onClick={() => session.setCourse(item)}
+                >
+                  <span className="event-order">{label.order}</span>
+                  <span className="event-name">{label.name}</span>
+                  {selected && (
+                    <span className="event-stamp" aria-hidden="true">
+                      出
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+        <div className="difficulty">
+          <h3 id="difficulty-title" className="difficulty-title">
+            おじさん
+          </h3>
+          <div className="difficulty-options" role="radiogroup" aria-labelledby="difficulty-title">
+            {DIFFICULTIES.map((item) => {
+              const label = DIFFICULTY_LABELS[item];
+              const selected = difficulty === item;
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={`difficulty-option${selected ? " difficulty-option--selected" : ""}`}
+                  disabled={!canChoose(course, item)}
+                  onMouseDown={keepFocus}
+                  onClick={() => session.setDifficulty(item)}
+                >
+                  <span className="difficulty-name">{label.name}</span>
+                  <small>{canChoose(course, item) ? label.note : "障害物競走には無い"}</small>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      <p className="event-board-keys" aria-hidden="true">
+        <kbd>↑</kbd>
+        <kbd>↓</kbd>
+        種目
+        <kbd>←</kbd>
+        <kbd>→</kbd>
+        おじさん
+      </p>
     </section>
   );
 }
