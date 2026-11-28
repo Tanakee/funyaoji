@@ -1,7 +1,7 @@
 const AUDIO_PREFIX = "/audio/";
 const AUDIO_KEY_PATTERN = /^[a-z0-9-]+(\/[a-z0-9-]+)*\.mp3$/;
 
-/** Worker と開発サーバーで同じ形式のキーだけを受け付ける。 */
+/** /audio/ の下の URL のパスから R2 のキーを取り出す。決まった形でなければ undefined。Worker と開発サーバーで同じキーだけを受け付けるため */
 export function audioKey(path: string): string | undefined {
   if (!path.startsWith(AUDIO_PREFIX)) return undefined;
   const key = path.slice(AUDIO_PREFIX.length);

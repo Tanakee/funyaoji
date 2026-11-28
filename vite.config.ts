@@ -13,7 +13,7 @@ function localAudio(): Plugin {
         if (req.method !== "GET" && req.method !== "HEAD") return next();
         const key = audioKey(req.url?.split("?", 1)[0] ?? "");
         if (!key) return next();
-        // r2-audio/ は R2 と同じキーで素材を置く、git の追跡対象外のフォルダー（docs/cloudflare.md）。
+        // r2-audio/ は R2 と同じキーで素材を置く、git に入れないフォルダー（docs/cloudflare.md の「音のファイル」）
         const file = await readFile(new URL(`./r2-audio/${key}`, import.meta.url)).catch(
           () => undefined,
         );

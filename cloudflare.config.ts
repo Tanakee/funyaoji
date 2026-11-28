@@ -13,7 +13,7 @@ export default defineConfig({
       RoomGate: exports.durableObject({ storage: "sqlite" }),
     },
     env: {
-      // 公開リポジトリに置けない外部の音声素材。デプロイ前にバケットを作る（アップロード手順は docs/cloudflare.md）。
+      // 公開のリポジトリに置けない音の素材の置き場。バケットが無いとデプロイが失敗する（docs/cloudflare.md の「音のファイル」）
       AUDIO: bindings.r2({ name: "funyaoji-audio" }),
       // POST /api/rooms を IP ごとに1分に10回まで（設計の「ルームを作る API の乱用」）。
       // namespace はアカウントの中で重ならない整数。ロケーションごとに数えるので、厳密ではない
