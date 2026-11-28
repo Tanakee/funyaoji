@@ -1,8 +1,8 @@
 // スクリーンのページの React の外側。通信・入力・ゲームをつなぎ、進行（flow.ts）の遷移に合わせて副作用を起こす。
 // React には、画面を変える値（view）だけを渡す。tilt のたびに state は変えない（docs/design.md の「フロントエンド」）
 import * as v from "valibot";
-import { CreateRoomError, createRoom, submitRanking } from "../../net/api.ts";
-import type { CreateRoomRejected, SubmitRankingResponse } from "../../shared/api.ts";
+import { CreateRoomError, createRoom, fetchRankings, submitRanking } from "../../net/api.ts";
+import type { CreateRoomRejected, RankingEntry } from "../../shared/api.ts";
 import { TeamName } from "../../shared/api.ts";
 import {
   connectScreen,
@@ -42,6 +42,7 @@ import {
 } from "../game/types.ts";
 import { INITIAL_FLOW, isFull, reduce, type Flow, type FlowEvent } from "./flow.ts";
 import { prepareScreen } from "./roomConnection.ts";
+import type { ResultMock } from "./resultMock.ts";
 import { SynthAudio, type AudioState, type ScreenAudio } from "./audio.ts";
 
 /** この時間のうちに tilt が届いた関節を、入力が効いている（active）とする（docs/api.md の status） */
@@ -116,10 +117,12 @@ export interface ScreenView {
   input: InputMethod;
   debug: DebugState;
   audio: AudioState;
-  /** 入力中のチーム名。正規化前の文字列を保ち、日本語の変換を妨げない */
+  /** 転倒・座り込みで、おじさんが吹き出しで言ったセリフ。次の走りかロビーで消す */
+  speech: string | undefined;
   ranking:
     | { status: "idle" | "loading" | "failed" }
-    | { status: "ready"; data: SubmitRankingResponse };
+    | { status: "ready"; rankings: readonly RankingEntry[]; entry?: RankingEntry };
+  /** 入力中のチーム名。正規化前の文字列を保ち、日本語の変換を妨げない */
   teamNameInput: string;
   teamNameError: string | undefined;
   /** ランキング保存側が読める正規化済みの名前。入力が不正なら undefined */
@@ -234,6 +237,7 @@ export class ScreenSession {
     audio: { ready: false, muted: false, unavailable: false },
     recreation: { status: "idle" },
     debug: { enabled: false, autoplay: false },
+    speech: undefined,
     ranking: { status: "idle" },
     teamNameInput: "",
     teamNameError: undefined,
@@ -281,13 +285,16 @@ export class ScreenSession {
 
   private readonly stage: HTMLElement;
   private readonly audio: ScreenAudio;
+  private readonly mock: ResultMock | undefined;
 
   constructor(
     stage: HTMLElement,
     debugEnabled = new URLSearchParams(location.search).has("debug"),
     audio?: ScreenAudio,
+    mock?: ResultMock,
   ) {
     this.stage = stage;
+    this.mock = mock;
     this.audio = audio ?? new SynthAudio((state) => this.update({ audio: state }));
     this.view = { ...this.view, debug: { enabled: debugEnabled, autoplay: false } };
   }
@@ -341,12 +348,28 @@ export class ScreenSession {
     this.keyboard = attachKeyboard(this.inputs, this.isKeyboardControlled);
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("click", this.unlockAudio, true);
-    this.statusTimer = setInterval(this.checkActive, ACTIVE_CHECK_MS);
     if (this.view.debug.enabled) {
       // CSS が、ゲームの下にデバッグの操作の場所を空ける
       document.documentElement.dataset.debug = "";
       this.frame = requestAnimationFrame(this.onFrame);
     }
+    const mock = this.mock;
+    if (mock) {
+      this.update({
+        started: true,
+        room: { status: "ready", roomCode: "K7Q2", connection: { status: "open" } },
+        joints: mock.joints,
+        mode: mock.mode,
+        teamName: mock.teamName,
+        teamNameInput: mock.teamName,
+        speech: mock.speech,
+        flow: { kind: "result", result: mock.result, players: JOINTS },
+        ranking: { status: "ready", ...mock.ranking },
+      });
+      void this.openGame();
+      return;
+    }
+    this.statusTimer = setInterval(this.checkActive, ACTIVE_CHECK_MS);
     void this.openGame();
     void this.openRoom();
   }
@@ -381,14 +404,21 @@ export class ScreenSession {
       const game = await createGame({
         container: this.stage,
         inputs: this.inputs,
-        onEnd: (result) => this.dispatch({ type: "ended", result }),
+        onEnd: (result, speech) => {
+          if (this.view.flow.kind !== "playing") return;
+          this.update({ speech });
+          this.dispatch({ type: "ended", result });
+        },
         ...(usePlaceholder ? { art: PLACEHOLDER_ART } : {}),
         ...(bubbleStyle === undefined ? {} : { bubbleStyle }),
         onProgress: (loadProgress) => this.update({ loadProgress }),
       });
       if (this.disposed) return game.destroy();
       this.game = game;
-      if (this.view.flow.kind === "lobby") game.practice(this.view.mode);
+      if (this.mock) {
+        game.reset(this.view.mode);
+        game.stop({ showResult: true });
+      } else if (this.view.flow.kind === "lobby") game.practice(this.view.mode);
       this.update({ game: "ready" });
     } catch (error) {
       console.error("ゲームを作れませんでした", error);
@@ -451,6 +481,7 @@ export class ScreenSession {
   /** 作成・接続に失敗したら旧ルームを続ける。終了の受け付けを確かめてから切り替える。 */
   async recreateRoom(): Promise<void> {
     if (
+      this.mock ||
       this.disposed ||
       this.view.room.status !== "ready" ||
       this.view.room.connection.status !== "open" ||
@@ -498,6 +529,7 @@ export class ScreenSession {
         room: { status: "ready", roomCode, connection: prepared.connection.state },
         flow: INITIAL_FLOW,
         howtoRemainingSec: undefined,
+        speech: undefined,
         joints: [],
         active: [],
         absent: {},
@@ -818,7 +850,8 @@ export class ScreenSession {
 
   private operate(event: FlowEvent): void {
     // ルームは「はじめる」の前に作るので、キーだけでなく、スマホからの開始もここで止める
-    if (this.game === undefined || !this.view.started || !canOperate(this.view)) return;
+    if (this.mock || this.game === undefined || !this.view.started || !canOperate(this.view))
+      return;
     if (event.type === "start" && this.view.flow.kind === "lobby") {
       // キーとボタン、デバッグ開始のどの経路でも、未入力・不正な名前では始めない。
       this.setTeamName(this.view.teamNameInput);
@@ -842,7 +875,9 @@ export class ScreenSession {
           ? HOWTO_AUTO_ADVANCE_MS / 1000
           : this.view.howtoRemainingSec
         : undefined;
-    this.update({ flow: next, startLabel, howtoRemainingSec });
+    const speech =
+      next.kind === "countdown" || next.kind === "lobby" ? undefined : this.view.speech;
+    this.update({ flow: next, startLabel, howtoRemainingSec, speech });
     this.runEffects(next, event);
     this.syncAbsent();
     this.checkSeatTimers(performance.now());
@@ -976,26 +1011,10 @@ export class ScreenSession {
         }, FINISH_MS);
         break;
       case "result":
-        if (next.result.outcome === "goal" && this.view.teamName) {
-          this.update({ ranking: { status: "loading" } });
-          void submitRanking({
-            mode: this.view.mode,
-            input: this.view.input,
-            teamName: this.view.teamName,
-            timeMs: next.result.timeMs,
-          })
-            .then((data) => {
-              if (this.view.flow === next) this.update({ ranking: { status: "ready", data } });
-            })
-            .catch(() => {
-              if (this.view.flow === next) this.update({ ranking: { status: "failed" } });
-            });
-        } else {
-          this.update({ ranking: { status: "idle" } });
-        }
+        void this.loadRanking(next);
         clearTimeout(this.countdownTimer);
-        if (next.result.outcome === "fell") {
-          this.audio.play(next.result.outcome);
+        if (next.result.outcome === "fell" || next.result.outcome === "sat") {
+          this.audio.play("fell");
         }
         this.send({ type: "phase", phase: "result", result: next.result });
         break;
@@ -1012,6 +1031,20 @@ export class ScreenSession {
         this.game?.practice(this.view.mode);
         this.inputUnsent = !this.sendLobby();
         break;
+    }
+  }
+
+  private async loadRanking(next: Extract<Flow, { kind: "result" }>): Promise<void> {
+    const { mode, input, teamName } = this.view;
+    this.update({ ranking: { status: "loading" } });
+    try {
+      const data =
+        next.result.outcome === "goal" && teamName
+          ? await submitRanking({ mode, input, teamName, timeMs: next.result.timeMs })
+          : { rankings: await fetchRankings(mode, input) };
+      if (this.view.flow === next) this.update({ ranking: { status: "ready", ...data } });
+    } catch {
+      if (this.view.flow === next) this.update({ ranking: { status: "failed" } });
     }
   }
 

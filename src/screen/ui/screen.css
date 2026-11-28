@@ -30,6 +30,8 @@
   --color-brand-ink: #fbf8f0;
   --color-accent: #1f3a68;
   --color-accent-soft: #ebe0c6;
+  /* 紅。見出しの版ズレ、順位の印、ゴールテープだけに使う */
+  --color-mark: #a8282e;
   --color-fell: #3f5275;
   --color-fell-soft: #eae1d1;
   --color-disconnected: #58647a;
@@ -648,17 +650,13 @@ html[data-debug] .result-screen {
     padding: 16px;
     background: var(--color-bg);
   }
-  html[data-debug] .lobby-layout,
-  html[data-debug] .result-layout {
+  html[data-debug] .lobby-layout {
     grid-template-columns: 1fr;
     grid-template-rows: auto;
     gap: 14px;
     margin: 0;
     padding: 12px 0 0;
     align-content: start;
-  }
-  html[data-debug] .result-layout {
-    flex: none;
   }
   html[data-debug] .lobby-join {
     flex-direction: row;
@@ -683,8 +681,6 @@ html[data-debug] .result-screen {
   }
   html[data-debug] .lobby-lead,
   html[data-debug] .lobby-start .start-row,
-  html[data-debug] .eyebrow,
-  html[data-debug] .panel-footer,
   html[data-debug] .result-hint {
     display: none;
   }
@@ -709,48 +705,375 @@ html[data-debug] .result-screen {
     width: 100%;
     margin-top: 0;
   }
-  html[data-debug] .result-panel {
+  /* 結果の札は、重ねずに縦に並べる */
+  html[data-debug] .result-screen {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow: auto;
+  }
+  html[data-debug] .result-screen > * {
+    position: static;
+    width: auto;
     max-height: none;
-  }
-  html[data-debug] .result-heading h1 {
-    font-size: 56px;
-  }
-  html[data-debug] .metric {
-    margin-top: 10px;
-    padding-bottom: 10px;
-  }
-  html[data-debug] .metric-value {
-    font-size: 52px;
   }
 }
 
-/* 結果。おじさんが止まった場所が見えるように、記録を右に置く */
+/*
+ * 結果（docs/screens.md の S7）。おじさんは左から 40% のあたりで止まって見えるので、そこを空ける。
+ * 記録は左（A）か上（B）、ランキングは右、交代の QR は右下、もう一度は帯の左
+ */
+.result-screen {
+  /* デバッグでは Canvas の下につまみの欄があるので、その上の帯にそろえる */
+  --result-bottom: 0px;
+  font-family: var(--font-body);
+  color: var(--color-ink);
+  font-synthesis: none;
+  overflow: hidden;
+  background: transparent;
+}
+html[data-debug] .result-screen {
+  --result-bottom: var(--debug-h);
+}
 .result-screen,
 .result-screen * {
   box-sizing: border-box;
 }
-.result-screen button {
-  font: inherit;
+.result-screen p,
+.result-screen h1,
+.result-screen h2,
+.result-screen ol {
+  margin: 0;
+}
+/* 紙の札。吹き出しと同じく、藍の縁と右下にずらした影 */
+.certificate,
+.result-record,
+.result-board,
+.result-swap,
+.result-hint {
+  position: absolute;
+  border: calc(3 * var(--u)) solid var(--color-ink);
+  background: var(--color-surface);
+  box-shadow: calc(5 * var(--u)) calc(5 * var(--u)) 0 rgb(31 58 104 / 0.25);
+}
+/* 版ズレ：見出しと主役の数字だけに、紅の版を右下にずらして重ねる */
+.certificate-title,
+.certificate-time,
+.result-title,
+.result-distance {
+  font-family: var(--font-display);
+  font-weight: 900;
+  text-shadow: calc(3 * var(--u)) calc(2 * var(--u)) 0 var(--color-mark);
+}
+.certificate-time small,
+.result-distance small {
+  text-shadow: none;
 }
 
-.result-screen {
-  --accent: var(--color-accent);
+/* 賞状。外の縁の内側に細い枠を重ねる */
+.certificate {
+  outline: calc(1.5 * var(--u)) solid var(--color-ink);
+  outline-offset: calc(-10 * var(--u));
+}
+.certificate-team {
+  font-size: calc(28 * var(--u));
+  font-weight: 900;
+}
+.certificate-team span {
+  margin-inline-start: 0.5em;
+}
+.certificate-line {
+  font-size: calc(26 * var(--u));
+  font-weight: 700;
+}
+.certificate-time small {
   font-family: var(--font-body);
-  color: var(--color-ink);
-  font-synthesis: none;
-  padding: var(--safe-y) var(--safe-x) 0;
+  font-size: 0.45em;
+}
+
+/* A：左の列に、縦書きの賞状 */
+.certificate--vertical {
+  left: var(--safe-x);
+  top: var(--safe-y);
+  bottom: calc(var(--result-bottom) + var(--band-h) + 12 * var(--u));
+  padding: calc(30 * var(--u)) calc(18 * var(--u));
+  writing-mode: vertical-rl;
+  line-height: 1.4;
+}
+.certificate--vertical .certificate-title {
+  margin-block-end: calc(10 * var(--u));
+  font-size: calc(48 * var(--u));
+  line-height: 1.25;
+  letter-spacing: 0.6em;
+  text-align: center;
+}
+.certificate--vertical .certificate-team,
+.certificate--vertical .certificate-line {
+  padding-block-start: 0;
+  padding-inline-start: 1em;
+}
+.certificate--vertical .certificate-time {
+  margin-block: calc(10 * var(--u)) calc(6 * var(--u));
+  padding-inline-start: calc(24 * var(--u));
+  font-size: calc(92 * var(--u));
+  line-height: 1.1;
+}
+.tcy {
+  text-combine-upright: all;
+}
+
+/* B：上に、横長の賞状 */
+.certificate--banner {
+  left: var(--safe-x);
+  top: var(--safe-y);
+  width: calc(700 * var(--u));
+  padding: calc(18 * var(--u)) calc(30 * var(--u)) calc(16 * var(--u));
+}
+.certificate-head {
+  display: flex;
+  align-items: baseline;
+  gap: calc(28 * var(--u));
+}
+.certificate--banner .certificate-title {
+  font-size: calc(44 * var(--u));
+  letter-spacing: 0.4em;
+}
+.certificate-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: calc(16 * var(--u));
+}
+.certificate--banner .certificate-time {
+  font-size: calc(112 * var(--u));
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.certificate--banner .certificate-line:last-child {
+  margin-left: auto;
+}
+
+/* 順位の判子。紅は順位の印に使う */
+.result-stamp {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  grid-auto-flow: column;
+  align-content: center;
+  width: calc(96 * var(--u));
+  height: calc(96 * var(--u));
+  border: calc(4 * var(--u)) solid var(--color-mark);
+  border-radius: 50%;
+  color: var(--color-mark);
+  font-family: var(--font-display);
+  font-size: calc(40 * var(--u));
+  font-weight: 900;
+  line-height: 1;
+  writing-mode: horizontal-tb;
+  transform: rotate(-12deg);
+  mix-blend-mode: multiply;
+}
+.result-stamp small {
+  font-size: 0.5em;
+}
+.certificate--vertical .result-stamp {
+  left: calc(20 * var(--u));
+  bottom: calc(22 * var(--u));
+}
+.certificate--banner .result-stamp {
+  right: calc(22 * var(--u));
+  top: calc(18 * var(--u));
+}
+
+/* 転倒・座り込み・切断。見出し、おじさんのセリフ、進んだ距離 */
+.result-record {
+  left: var(--safe-x);
+  top: var(--safe-y);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  background: transparent;
+  gap: calc(10 * var(--u));
+  padding: calc(20 * var(--u)) calc(26 * var(--u));
 }
-.result-screen--fell {
-  --accent: var(--color-fell);
+/* 転んだおじさんは帯の近くに横たわるので、A でも賞状より広く取れる */
+.result-screen--a .result-record {
+  width: calc(420 * var(--u));
 }
-.result-screen--disconnected {
-  --accent: var(--color-disconnected);
+.result-screen--b .result-record {
+  width: calc(700 * var(--u));
+}
+.result-title {
+  font-size: calc(64 * var(--u));
+  line-height: 1.15;
+  word-break: keep-all;
+}
+.result-speech {
+  font-family: var(--font-display);
+  font-size: calc(34 * var(--u));
+  font-weight: 900;
+  line-height: 1.3;
+  /* 「」の始まりを、見出しの字の頭にそろえる */
+  text-indent: -0.5em;
+}
+.result-distance {
+  font-size: calc(72 * var(--u));
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.result-distance small {
+  margin-left: 0.15em;
+  font-family: var(--font-body);
+  font-size: 0.45em;
 }
 
+/* ランキング。遠くから読めるよう、上位5件と今回の行と AI の記録だけを大きく出す */
+.result-board {
+  right: var(--safe-x);
+  top: var(--safe-y);
+  width: calc(440 * var(--u));
+  max-height: calc(100% - var(--safe-y) - var(--result-bottom) - var(--band-h) - 150 * var(--u));
+  padding: calc(14 * var(--u)) calc(18 * var(--u));
+  overflow: hidden;
+}
+.result-board-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: calc(6 * var(--u));
+  font-family: var(--font-display);
+  font-size: calc(32 * var(--u));
+  font-weight: 900;
+}
+.result-board-title small {
+  color: var(--color-ink-soft);
+  font-family: var(--font-body);
+  font-size: calc(20 * var(--u));
+}
+.result-board-note {
+  font-size: calc(22 * var(--u));
+  font-weight: 700;
+}
+.result-board-rows {
+  padding: 0;
+  list-style: none;
+}
+.board-row {
+  display: grid;
+  grid-template-columns: calc(52 * var(--u)) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: calc(12 * var(--u));
+  min-height: calc(44 * var(--u));
+  padding: 0 calc(6 * var(--u));
+  border-top: calc(1.5 * var(--u)) solid rgb(31 58 104 / 0.2);
+}
+.board-row:first-child {
+  border-top: 0;
+}
+.board-rank,
+.board-time {
+  font-family: var(--font-display);
+  font-size: calc(30 * var(--u));
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.board-rank {
+  display: grid;
+  place-items: center;
+  height: calc(40 * var(--u));
+}
+.board-name {
+  overflow: hidden;
+  font-size: calc(26 * var(--u));
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 今回の行。順位を紅の丸で囲む */
+.board-row--current {
+  background: var(--color-accent-soft);
+}
+.board-row--current .board-rank {
+  width: calc(40 * var(--u));
+  border: calc(3 * var(--u)) solid var(--color-mark);
+  border-radius: 50%;
+  color: var(--color-mark);
+  font-size: calc(24 * var(--u));
+}
+/* AI の記録。人の行と分かるよう、網点を敷き、字を控えめにする */
+.board-row--ai {
+  color: var(--color-ink-soft);
+  background-image: radial-gradient(rgb(31 58 104 / 0.18) 1px, transparent 1.3px);
+  background-size: calc(6 * var(--u)) calc(6 * var(--u));
+}
+.board-row--ai .board-rank {
+  border: calc(2 * var(--u)) dashed var(--color-ink-soft);
+  border-radius: calc(6 * var(--u));
+  font-family: var(--font-body);
+  font-size: calc(20 * var(--u));
+}
+.board-row--gap {
+  display: block;
+  min-height: 0;
+  color: var(--color-ink-soft);
+  font-size: calc(20 * var(--u));
+  line-height: 1;
+  text-align: center;
+}
+
+/* 交代の QR。右下に小さく。空いた席があるときは少し大きくする */
+.result-swap {
+  right: var(--safe-x);
+  bottom: calc(var(--result-bottom) + var(--band-h) + 12 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  width: calc(440 * var(--u));
+  padding: calc(10 * var(--u)) calc(14 * var(--u));
+}
+.result-swap .qr {
+  flex: none;
+  width: calc(96 * var(--u));
+  border: 0;
+  border-radius: 0;
+}
+.result-swap--open .qr {
+  width: calc(120 * var(--u));
+}
+.result-swap-text p {
+  font-size: calc(22 * var(--u));
+  font-weight: 900;
+  line-height: 1.3;
+}
+.result-swap-code {
+  display: block;
+  margin-top: calc(4 * var(--u));
+  font-size: calc(36 * var(--u));
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  line-height: 1;
+}
+
+/* もう一度。帯の左。地面の目盛りの数字と重なるので、下地を敷く */
+.result-hint {
+  left: var(--safe-x);
+  bottom: calc(var(--result-bottom) + var(--safe-y) + 12 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  height: calc(var(--band-h) - var(--safe-y) - 24 * var(--u));
+  padding: 0 calc(20 * var(--u));
+  font-size: calc(24 * var(--u));
+  font-weight: 900;
+}
+.result-screen .debug-button--start {
+  position: absolute;
+  left: calc(var(--safe-x) + 300 * var(--u));
+  bottom: calc(var(--result-bottom) + var(--safe-y) + 12 * var(--u));
+  margin: 0;
+}
+
+/* ロビーの上の帯 */
 .screen-header {
   display: flex;
   align-items: center;
@@ -785,135 +1108,6 @@ html[data-debug] .result-screen {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
-}
-
-.result-layout {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(calc(380 * var(--u)), calc(460 * var(--u)));
-  grid-template-rows: minmax(0, 1fr);
-  gap: calc(24 * var(--u));
-  align-items: start;
-  padding: calc(16 * var(--u)) 0;
-}
-.result-main {
-  position: relative;
-  min-width: 0;
-}
-.eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.25em;
-  color: var(--color-ink-soft);
-}
-.eyebrow-line {
-  width: 25px;
-  height: 2px;
-  background: var(--accent);
-}
-.result-heading {
-  margin-top: calc(12 * var(--u));
-}
-.result-label {
-  color: var(--accent);
-  font-weight: 900;
-  font-size: 14px;
-  letter-spacing: 0.19em;
-}
-.result-heading h1 {
-  font-family: var(--font-display);
-  margin: 2px 0 5px;
-  font-size: var(--font-size-hero);
-  line-height: 1.2;
-  font-weight: 900;
-  letter-spacing: -0.065em;
-}
-.result-heading p {
-  margin: 0;
-  color: var(--color-ink-soft);
-  font-size: var(--font-size-body);
-  font-weight: 700;
-}
-
-.result-panel {
-  position: relative;
-  padding: calc(20 * var(--u));
-  min-height: 0;
-  max-height: 100%;
-  overflow: auto;
-  border: 1px solid var(--color-line);
-  border-radius: 12px;
-  background: var(--color-surface);
-}
-.panel-topline {
-  font-size: 14px;
-  font-weight: 900;
-}
-.metric {
-  margin-top: calc(16 * var(--u));
-  padding-bottom: calc(12 * var(--u));
-  border-bottom: 1px solid var(--color-line);
-}
-.metric-label {
-  display: flex;
-  align-items: baseline;
-  gap: 11px;
-  color: var(--color-ink-soft);
-  font-size: 14px;
-  font-weight: 700;
-}
-.metric-label span {
-  color: var(--color-ink-faint);
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.15em;
-}
-.metric-value {
-  font-family: var(--font-display);
-  margin-top: 4px;
-  font-size: var(--font-size-hero);
-  line-height: 1.1;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.07em;
-  white-space: nowrap;
-}
-.metric-value small {
-  font-family: var(--font-body);
-  margin-left: 12px;
-  color: var(--accent);
-  font-size: 24px;
-  font-weight: 900;
-  letter-spacing: 0;
-}
-.panel-footer {
-  padding-top: calc(12 * var(--u));
-  color: var(--color-ink-faint);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-/* 帯の中に置く。地面の目盛りの数字と重なるので、下地を敷く */
-.result-hint {
-  flex: none;
-  align-self: center;
-  box-sizing: border-box;
-  height: calc(var(--band-h) - var(--safe-y) - 24 * var(--u));
-  margin: calc(12 * var(--u)) var(--operator-space) calc(var(--safe-y) + 12 * var(--u));
-  padding: 0 calc(16 * var(--u));
-  border-radius: 12px;
-  background: var(--color-surface);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 12px;
-  color: var(--color-ink-soft);
-  font-size: var(--font-size-body);
-  font-weight: 700;
 }
 
 /* 運営・全画面・音。1280×720 の安全領域（左右54px・上下40px）内。 */
@@ -1022,23 +1216,6 @@ html[data-debug] .operator-controls--playing {
 /* #root がつまみの欄の分だけ縮むので、その中で 12px にして、運営のボタンと高さをそろえる */
 html[data-debug] .restart-hint {
   bottom: 12px;
-}
-
-.result-ranking {
-  font-size: 16px;
-  line-height: 1.25;
-}
-
-.result-ranking p {
-  margin: 4px 0;
-}
-
-.result-ranking ol {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  max-height: 180px;
-  overflow-y: auto;
 }
 
 /* 「はじめる」の画面・待つ型・お知らせ型。Canvas を紙の色で隠す */
