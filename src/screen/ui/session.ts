@@ -34,6 +34,7 @@ import {
 } from "../game/index.ts";
 import { parseSfxStyle, parseSlowmoStyle } from "../game/moments.ts";
 import { parseBubbleStyle } from "../game/speech.ts";
+import { parseStringStyle } from "../game/strings.ts";
 import {
   tiltToInput,
   type Game,
@@ -420,6 +421,8 @@ export class ScreenSession {
       const query = this.view.debug.enabled ? new URLSearchParams(location.search) : undefined;
       const usePlaceholder = query?.get("art") === "placeholder";
       const bubbleStyle = parseBubbleStyle(query?.get("bubble") ?? null);
+      // 糸の見た目は本番の画面で見比べるため、?debug が無くても ?string= で切り替えられる
+      const stringStyle = parseStringStyle(new URLSearchParams(location.search).get("string"));
       const slowmoStyle = parseSlowmoStyle(query?.get("slowmo") ?? null);
       const sfxStyle = parseSfxStyle(query?.get("sfx") ?? null);
       const game = await createGame({
@@ -434,6 +437,7 @@ export class ScreenSession {
         },
         ...(usePlaceholder ? { art: PLACEHOLDER_ART } : {}),
         ...(bubbleStyle === undefined ? {} : { bubbleStyle }),
+        ...(stringStyle === undefined ? {} : { stringStyle }),
         ...(slowmoStyle === undefined ? {} : { slowmoStyle }),
         ...(sfxStyle === undefined ? {} : { sfxStyle }),
         onProgress: (loadProgress) => this.update({ loadProgress }),

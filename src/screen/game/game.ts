@@ -56,6 +56,7 @@ export async function createGame({
   onImpact,
   art,
   bubbleStyle,
+  stringStyle,
   slowmoStyle,
   sfxStyle,
   onProgress,
@@ -66,6 +67,7 @@ export async function createGame({
   step();
   const view = await createView(container, art ?? UNCLE_ART, {
     bubbleStyle,
+    stringStyle,
     sfxStyle,
     onStep: step,
   });

@@ -1,42 +1,41 @@
 import { expect, test } from "vite-plus/test";
 import {
+  DEFAULT_STRING_STYLE,
+  handPull,
   mixRgb,
+  parseStringStyle,
   quadraticBezierPoint,
-  stringLook,
   TiltGlow,
   TILT_GLOW_FADE_SEC,
   TILT_GLOW_HOLD_SEC,
   TILT_GLOW_THRESHOLD,
 } from "./strings.ts";
 
-test("傾きが 0 の糸はたるみ、1 の糸は張る", () => {
-  expect(stringLook(0)).toEqual({
-    slack: 1,
-    coreWidth: 1.5,
-    outlineWidth: 4,
-    alpha: 0.45,
-    skyBlend: 0.5,
-    knotPosition: 0.75,
-    knotRadius: 5,
-  });
-  const taut = stringLook(1);
-  expect(taut).toEqual({
-    slack: 0,
-    coreWidth: 4.5,
-    outlineWidth: 7,
-    alpha: 1,
-    skyBlend: 0,
-    knotPosition: expect.closeTo(0.2),
-    knotRadius: 7,
-  });
+test("糸の案は a・b・c から選び、省略時は b を使う", () => {
+  for (const style of ["a", "b", "c"]) expect(parseStringStyle(style)).toBe(style);
+  expect(parseStringStyle("unknown")).toBeUndefined();
+  expect(parseStringStyle(null) ?? DEFAULT_STRING_STYLE).toBe("b");
 });
 
-test("糸の見た目に使う入力は 0〜1 に収める", () => {
-  expect(stringLook(-1)).toEqual(stringLook(0));
-  expect(stringLook(2)).toEqual(stringLook(1));
+test("手の持ち上げは経過時間に応じて入力に近づく", () => {
+  const idle = { amount: 0, pulled: false };
+  const halfFrame = handPull(idle, 1, 0.05);
+  const frame = handPull(halfFrame, 1, 0.05);
+  expect(frame.amount).toBeCloseTo(1 - Math.exp(-1.2));
+  expect(frame.amount).toBeCloseTo(handPull(idle, 1, 0.1).amount);
+  expect(handPull(frame, 0, 0.1).amount).toBeLessThan(frame.amount);
 });
 
-test("結び玉の位置は糸の始点と終点を結ぶ曲線上にある", () => {
+test("手の絵を切り替える境界は引くときと戻すときで異なる", () => {
+  const idle = { amount: 0, pulled: false };
+  expect(handPull(idle, 0.54, 0.1).pulled).toBe(false);
+  const pulled = handPull(idle, 0.55, 0.1);
+  expect(pulled.pulled).toBe(true);
+  expect(handPull(pulled, 0.46, 0.1).pulled).toBe(true);
+  expect(handPull(pulled, 0.45, 0.1).pulled).toBe(false);
+});
+
+test("流れる点の位置は糸の始点と終点を結ぶ曲線上にある", () => {
   const start = { x: 0, y: 0 };
   const control = { x: 4, y: 8 };
   const end = { x: 8, y: 4 };
