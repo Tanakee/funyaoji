@@ -32,6 +32,7 @@ import {
   PLACEHOLDER_ART,
   type KeyboardHandle,
 } from "../game/index.ts";
+import { parseSfxStyle, parseSlowmoStyle } from "../game/moments.ts";
 import { parseBubbleStyle } from "../game/speech.ts";
 import { parseStringStyle } from "../game/strings.ts";
 import {
@@ -422,9 +423,13 @@ export class ScreenSession {
       const bubbleStyle = parseBubbleStyle(query?.get("bubble") ?? null);
       // 糸の見た目は本番の画面で見比べるため、?debug が無くても ?string= で切り替えられる
       const stringStyle = parseStringStyle(new URLSearchParams(location.search).get("string"));
+      const slowmoStyle = parseSlowmoStyle(query?.get("slowmo") ?? null);
+      const sfxStyle = parseSfxStyle(query?.get("sfx") ?? null);
       const game = await createGame({
         container: this.stage,
         inputs: this.inputs,
+        // 転倒・座り込みの音は、結果に移る前の、終わった瞬間に鳴らす。座り込みは「ドサッ」の音にする
+        onImpact: (outcome) => this.audio.play(outcome),
         onEnd: (result, speech) => {
           if (this.view.flow.kind !== "playing") return;
           this.update({ speech });
@@ -433,6 +438,8 @@ export class ScreenSession {
         ...(usePlaceholder ? { art: PLACEHOLDER_ART } : {}),
         ...(bubbleStyle === undefined ? {} : { bubbleStyle }),
         ...(stringStyle === undefined ? {} : { stringStyle }),
+        ...(slowmoStyle === undefined ? {} : { slowmoStyle }),
+        ...(sfxStyle === undefined ? {} : { sfxStyle }),
         onProgress: (loadProgress) => this.update({ loadProgress }),
       });
       if (this.disposed) return game.destroy();
@@ -1089,9 +1096,6 @@ export class ScreenSession {
       case "result":
         void this.loadRanking(next);
         clearTimeout(this.countdownTimer);
-        if (next.result.outcome === "fell" || next.result.outcome === "sat") {
-          this.audio.play(next.result.outcome);
-        }
         this.send({ type: "phase", phase: "result", result: next.result });
         break;
       case "lobby":
