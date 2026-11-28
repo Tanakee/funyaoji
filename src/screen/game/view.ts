@@ -12,7 +12,13 @@ import {
 } from "pixi.js";
 import { JOINT_DISPLAY, SEATS } from "../../shared/joints.ts";
 import { loadUncleArt, type LoadedImage } from "./art-load.ts";
-import { imageTransform, type ArtSlot, type Expression, type UncleArt } from "./art.ts";
+import {
+  imagePointInPart,
+  imageTransform,
+  type ArtSlot,
+  type Expression,
+  type UncleArt,
+} from "./art.ts";
 import { BACKDROP_COLORS, createBackdrop } from "./backdrop.ts";
 import {
   INITIAL_POSES,
@@ -24,10 +30,13 @@ import {
   type ShapeSpec,
 } from "./body.ts";
 import { formatDistance, formatTime } from "./format.ts";
+import { createHowtoLabels } from "./howto-labels.ts";
 import { CAMERA, Camera, type Scene } from "./camera.ts";
 import { landmarks, type Block, type Landmark } from "./course.ts";
 import { bottomRightControlsLeft, SCREEN_LAYOUT, screenScale } from "./layout.ts";
 import { GOAL_M, type SimState } from "./sim.ts";
+import { SPEECH, SPEECH_CHARS, type BubbleStyle } from "./speech.ts";
+import { createSpeechBubble, DISPLAY_FONT_FAMILY } from "./speech-bubble.ts";
 import { mixRgb, quadraticBezierPoint, stringLook, TiltGlow, type StringLook } from "./strings.ts";
 import type { JointInputs, Seats, SeatState } from "./types.ts";
 
@@ -82,7 +91,6 @@ const LAYOUT = {
     "'Zen Kaku Gothic New', system-ui, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic', sans-serif",
 };
 
-const DISPLAY_FONT_FAMILY = "'Zen Old Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', serif";
 type FontState = "loaded" | "fallback";
 const HUD_FONT_NAME: Record<FontState, string> = {
   loaded: "funyaoji-hud",
@@ -105,12 +113,16 @@ function hudFontName(state: FontState): string {
   return name;
 }
 
+// Canvas に Zen Kaku Gothic New で描く字をすべて入れる。フォントは字の範囲ごとのファイルに分かれていて、
+// document.fonts.load は渡した字を含むファイルしか読まない。ここに無い字は、代替フォントで描かれることがある
+const GOTHIC_CHARS = "0123456789 mQWOPスタートゴール左右ひざももあと秒OK!";
+
 async function loadViewFonts(): Promise<boolean> {
   try {
     const faces = await Promise.all([
-      document.fonts.load('900 64px "Zen Old Mincho"', "0123456789.m秒"),
-      document.fonts.load('700 24px "Zen Kaku Gothic New"', "スタートゴール左右ひざもも"),
-      document.fonts.load('900 24px "Zen Kaku Gothic New"', "スタートゴール左右ひざもも"),
+      document.fonts.load('900 64px "Zen Old Mincho"', `0123456789.m秒${SPEECH_CHARS}`),
+      document.fonts.load('700 24px "Zen Kaku Gothic New"', GOTHIC_CHARS),
+      document.fonts.load('900 24px "Zen Kaku Gothic New"', GOTHIC_CHARS),
     ]);
     return faces.every((face) => face.length > 0);
   } catch {
@@ -125,6 +137,9 @@ export interface View {
   onFrame(callback: (dtSec: number) => void): void;
   setSeats(seats: Seats): void;
   setExpression(expression: Expression): void;
+  /** おじさんの台詞を出す。undefined なら消す */
+  say(text: string | undefined): void;
+  readonly speech: string | undefined;
   /** コースの障害物（course.ts）を描き直す。障害物の無いモードは空を渡す */
   setCourse(course: readonly Block[]): void;
   render(state: SimState, inputs: JointInputs, dtSec: number): void;
@@ -133,6 +148,7 @@ export interface View {
 
 /** 部位の形を描く。m のまま描くと曲線が粗くなるので、cm で描いて 0.01 倍にする */
 const CM = 100;
+const IMAGE_GLOW_MARGIN_M = 0.05;
 
 function drawShape(g: Graphics, shape: ShapeSpec): Graphics {
   if (shape.kind === "box") {
@@ -193,6 +209,31 @@ function createPartNode(image: LoadedImage | undefined, slot: ArtSlot): Graphics
 function paintPart(node: Graphics | Sprite, name: PartName, color = COLORS.emptyLimb): void {
   if (node instanceof Graphics) drawPart(node, name, color);
   else if (name !== "torso") node.tint = color;
+}
+
+function createPartGlow(
+  part: PartName,
+  image: LoadedImage | undefined,
+  glowColor: number,
+): Graphics | Sprite {
+  if (image) {
+    const slot = PART_ART_SLOTS[part];
+    const sprite = new Sprite(image.texture);
+    placeImage(sprite, image, slot);
+    // 基準点が画像の中心からずれていても、両側へ同じだけ広げる
+    const center = imagePointInPart(image.image, image.texture, slot, 0.5, 0.5);
+    sprite.position.set(center.x, center.y);
+    sprite.anchor.set(0.5);
+    sprite.setSize(sprite.width + 2 * IMAGE_GLOW_MARGIN_M, sprite.height + 2 * IMAGE_GLOW_MARGIN_M);
+    sprite.tint = glowColor;
+    return sprite;
+  }
+  const graphics = new Graphics();
+  graphics.scale.set(1 / CM);
+  for (const shape of PART_SHAPES[part]) {
+    if (shape.tag === "limb") drawShape(graphics, shape).stroke({ width: 12, color: glowColor });
+  }
+  return graphics;
 }
 
 /** 障害物を描く。部位と同じく cm で描いて 0.01 倍にする。座標は世界の m（上が +y） */
@@ -301,7 +342,11 @@ function drawString(
     .stroke({ width: 2, color: COLORS.seatOutline, alpha: look.alpha });
 }
 
-export async function createView(container: HTMLElement, art: UncleArt = {}): Promise<View> {
+export async function createView(
+  container: HTMLElement,
+  art: UncleArt = {},
+  options: { bubbleStyle?: BubbleStyle } = {},
+): Promise<View> {
   const loaded = await loadUncleArt(art);
   const app = new Application();
   await app.init({
@@ -327,7 +372,7 @@ export async function createView(container: HTMLElement, art: UncleArt = {}): Pr
   observer.observe(container);
 
   const backdrop = createBackdrop(app.renderer);
-  // 重なりの順：ルーラー（地面と目盛り）→ おじさん → 糸と札 → HUD
+  // 重なりの順：ルーラー（地面と目盛り）→ おじさん → 糸と札 → 吹き出し → HUD
   const ruler = new Graphics();
   const labelLayer = new Container();
   const rulerLabels = new Map<string, Text>();
@@ -352,16 +397,33 @@ export async function createView(container: HTMLElement, art: UncleArt = {}): Pr
   for (const name of DRAW_ORDER) {
     const node = new Container();
     const slot = PART_ART_SLOTS[name];
-    const body = createPartNode(loaded[slot], slot);
+    const image = loaded[slot];
+    const body = createPartNode(image, slot);
     paintPart(body, name);
     node.position.set(INITIAL_POSES[name].x, INITIAL_POSES[name].y);
     node.addChild(body);
+    if (image?.lines) {
+      const lines = new Sprite(image.lines);
+      placeImage(lines, image, slot);
+      node.addChild(lines);
+    }
     parts[name] = { node, body };
     world.addChild(node);
   }
   const head = createPartNode(loaded.head?.normal, "head");
-  if (head instanceof Graphics) drawHead(head);
-  parts.torso.node.addChild(head);
+  if (head instanceof Graphics) {
+    drawHead(head);
+    parts.torso.node.addChild(head);
+  } else {
+    // 首の下を、胴の画像のシャツの襟で隠す
+    parts.torso.node.addChildAt(head, 0);
+  }
+  function setExpression(expression: Expression): void {
+    if (!(head instanceof Sprite) || !loaded.head) return;
+    const image = loaded.head[expression];
+    head.texture = image.texture;
+    placeImage(head, image, "head");
+  }
 
   const hud = new Container();
   const hudText = (text: string, size: number, color: number) =>
@@ -419,6 +481,9 @@ export async function createView(container: HTMLElement, art: UncleArt = {}): Pr
   const markers = new Container();
   const tags = new Container();
   seatLayer.addChild(strings, markers, tags);
+  const howtoLabels = createHowtoLabels(seatLayer, COLORS, (text, color) =>
+    label(text, 20, color, true),
+  );
   const tiltGlow = new TiltGlow();
   const seatCaption = (text: string) => {
     const caption = label(text, 20, COLORS.seatText, true);
@@ -430,14 +495,13 @@ export async function createView(container: HTMLElement, art: UncleArt = {}): Pr
     const { color: hexColor, name } = JOINT_DISPLAY[joint];
     const color = Number.parseInt(hexColor.slice(1), 16);
     const glowColor = mixRgb(color, 0xffffff, 0.5);
-    const { part } = STRING_ANCHORS[joint];
-    const partGlow = new Graphics();
-    partGlow.scale.set(1 / CM);
+    const physicsAnchor = STRING_ANCHORS[joint];
+    const { part } = physicsAnchor;
+    const image = loaded[PART_ART_SLOTS[part]];
+    const stringAt = image?.image.stringAt ?? physicsAnchor;
+    const partGlow = createPartGlow(part, image, glowColor);
     partGlow.visible = false;
-    for (const shape of PART_SHAPES[part]) {
-      if (shape.tag === "limb") drawShape(partGlow, shape).stroke({ width: 12, color: glowColor });
-    }
-    world.addChildAt(partGlow, world.getChildIndex(parts[part].node));
+    parts[part].node.addChildAt(partGlow, 0);
     const line = new Graphics();
     const marker = new Graphics()
       .circle(0, 0, 14)
@@ -473,9 +537,11 @@ export async function createView(container: HTMLElement, art: UncleArt = {}): Pr
       color,
       glowColor,
       partGlow,
+      stringAt,
     };
   });
 
+  const bubble = createSpeechBubble(options.bubbleStyle ?? SPEECH.defaultStyle);
   app.stage.addChild(
     backdrop.back,
     backdrop.ground,
@@ -483,6 +549,7 @@ export async function createView(container: HTMLElement, art: UncleArt = {}): Pr
     labelLayer,
     world,
     seatLayer,
+    bubble.container,
     hud,
     route,
   );
@@ -537,6 +604,7 @@ export async function createView(container: HTMLElement, art: UncleArt = {}): Pr
       graphics.captions.addChild(graphics.detail);
     });
     if (currentSeats) setSeats(currentSeats);
+    howtoLabels.rebuildTexts();
   }
   if (fontState === "timeout") {
     void fontsLoaded.then((loaded) => {
@@ -576,6 +644,17 @@ export async function createView(container: HTMLElement, art: UncleArt = {}): Pr
       parts[name].node.position.set(pose.x, pose.y);
       parts[name].node.rotation = pose.rot;
     }
+    const torso = state.poses.torso;
+    const headOffset = TORSO_SIZE.hh + TORSO_SIZE.headR;
+    bubble.update({
+      headX: screenX(torso.x - headOffset * Math.sin(torso.rot)),
+      headY: groundY - (torso.y + headOffset * Math.cos(torso.rot)) * pxPerM,
+      headRadius: TORSO_SIZE.headR * pxPerM,
+      width: w,
+      height: h,
+      ui,
+      nowMs: performance.now(),
+    });
 
     seatLayer.scale.set(ui);
     seatLayer.x = w / 2;
@@ -589,31 +668,40 @@ export async function createView(container: HTMLElement, art: UncleArt = {}): Pr
         color,
         glowColor,
         partGlow,
+        stringAt,
       } = seatGraphics[i];
       const cx = SEAT_OFFSETS[i];
       tag.x = cx;
       captions.position.set(cx, TAG_BOTTOM + 6 + (i % 2) * LABEL_LINE);
       line.clear();
 
-      const anchor = STRING_ANCHORS[joint];
-      const pose = state.poses[anchor.part];
+      const pose = state.poses[STRING_ANCHORS[joint].part];
       const input = seat.kind === "joined" ? inputs[joint] : undefined;
       const glow = tiltGlow.update(joint, input, dtSec);
-      partGlow.position.set(pose.x, pose.y);
-      partGlow.rotation = pose.rot;
+      howtoLabels.update(
+        joint,
+        currentSeats?.[joint],
+        {
+          x: (screenX(pose.x) - seatLayer.x) / ui,
+          y: (groundY - pose.y * pxPerM) / ui,
+        },
+        glow,
+        dtSec,
+      );
       partGlow.visible = glow > 0;
       partGlow.alpha = glow * line.alpha;
 
       if (seat.kind === "empty") return;
       const cos = Math.cos(pose.rot);
       const sin = Math.sin(pose.rot);
-      const wx = pose.x + anchor.x * cos - anchor.y * sin;
-      const wy = pose.y + anchor.x * sin + anchor.y * cos;
+      const wx = pose.x + stringAt.x * cos - stringAt.y * sin;
+      const wy = pose.y + stringAt.x * sin + stringAt.y * cos;
       const x = (screenX(wx) - seatLayer.x) / ui;
       const y = (groundY - wy * pxPerM) / ui;
       drawString(line, cx, x, y, color, glowColor, stringLook(input ?? 0), glow);
       marker.position.set(x, y);
     });
+    howtoLabels.finishFrame();
 
     // 1m ごとの杭は backdrop が描く。数字はプレイ中だけ、紙色の下地を敷いて出す
     ruler.clear();
@@ -701,16 +789,18 @@ export async function createView(container: HTMLElement, art: UncleArt = {}): Pr
       courseMarks = landmarks(course);
       drawCourse(courseGraphics, course);
     },
-    setExpression(expression) {
-      if (head instanceof Sprite && loaded.head) {
-        const image = loaded.head[expression];
-        head.texture = image.texture;
-        placeImage(head, image, "head");
-      }
+    setExpression,
+    say(text) {
+      bubble.say(text, performance.now());
+    },
+    get speech() {
+      return bubble.text;
     },
     destroy() {
       observer.disconnect();
+      bubble.destroy();
       backdrop.destroy();
+      howtoLabels.destroy();
       app.destroy({ removeView: true }, { children: true });
     },
   };

@@ -3,14 +3,25 @@ import type { Joint, Mode } from "../../shared/messages.ts";
 import type { Expression } from "./art.ts";
 import type { Pose } from "./body.ts";
 import type { Scene } from "./camera.ts";
-import { courseFor } from "./course.ts";
+import { OBSTACLE_COURSE, courseFor } from "./course.ts";
+import { UncleExpression } from "./expression.ts";
+import { modeSimOptions, type ModeSimOptions } from "./modes.ts";
 import { Sim, initPhysics } from "./sim.ts";
+import { SPEECH, SpeechPicker, speechTrigger } from "./speech.ts";
 import type { Game, GameOptions } from "./types.ts";
 import { UNCLE_ART } from "./uncle-art/uncle-art.ts";
 import { createView } from "./view.ts";
 
 /** タブが裏に回ったあとなど、大きな間隔は物理に渡さない（1 フレームで進めすぎない） */
 const MAX_FRAME_S = 0.1;
+
+/**
+ * モードの Sim の設定。障害物モードは、理論値の記録（docs/ml.md の「モードの一覧」）がまだ無いので、
+ * モードの一覧（modes.ts）に載せず、ノーマルの物理にコースだけを足す
+ */
+function gameSimOptions(mode: Mode): ModeSimOptions {
+  return mode === "obstacle" ? { course: OBSTACLE_COURSE } : modeSimOptions(mode);
+}
 
 declare global {
   interface Window {
@@ -19,10 +30,11 @@ declare global {
       distanceM: number;
       elapsedMs: number;
       ended: boolean;
+      speech?: string;
       scene: Scene;
       /** ロビーの練習で吊っているか */
       practice: boolean;
-      /** いまの走りのモード。練習のあいだは、最後に走ったモード */
+      /** いまの走りか練習のモード */
       mode: Mode;
       torso: Pose;
       /** 関節の角度（rad） */
@@ -31,17 +43,26 @@ declare global {
   }
 }
 
-export async function createGame({ container, inputs, onEnd, art }: GameOptions): Promise<Game> {
+export async function createGame({
+  container,
+  inputs,
+  onEnd,
+  art,
+  bubbleStyle,
+}: GameOptions): Promise<Game> {
   await initPhysics();
-  const view = await createView(container, art ?? UNCLE_ART);
+  const view = await createView(container, art ?? UNCLE_ART, { bubbleStyle });
+  const picker = new SpeechPicker();
+  let spoken = false;
   let sim = new Sim();
   let practicing = false;
-  // いまの走りのモード。障害物モードは、reset でコースの障害物を Sim に渡す。ハードの物理はまだ渡していない
+  // いまの走りか練習のモード。reset と practice で物理演算（Sim）に渡す
   let mode: Mode = "normal";
   let reported = false;
   let stopped = false;
   let destroyed = false;
   let expression: Expression = "normal";
+  let uncleExpression = new UncleExpression();
   let scene: Scene = "lobby";
 
   function setScene(next: Scene): void {
@@ -51,13 +72,27 @@ export async function createGame({ container, inputs, onEnd, art }: GameOptions)
     if (import.meta.env.DEV && window.__funyaojiGame) window.__funyaojiGame.scene = scene;
   }
 
+  function setExpression(next: Expression): void {
+    if (expression === next) return;
+    expression = next;
+    view.setExpression(expression);
+  }
+
+  function resetExpression(): void {
+    uncleExpression = new UncleExpression();
+    setExpression("normal");
+  }
+
   view.onFrame((dtSec) => {
     if (!stopped) sim.advance(inputs, Math.min(dtSec, MAX_FRAME_S));
     const state = sim.state();
-    const nextExpression = state.result?.outcome === "fell" ? "fell" : "normal";
-    if (expression !== nextExpression) {
-      expression = nextExpression;
-      view.setExpression(expression);
+    if (!stopped) {
+      setExpression(uncleExpression.update(inputs, performance.now(), state.result?.outcome));
+    }
+    if (state.result && !spoken) {
+      spoken = true;
+      const trigger = speechTrigger(state.result, sim.readout().sittingMs);
+      if (SPEECH.showOn[trigger]) view.say(picker.next(trigger));
     }
     view.render(state, inputs, dtSec);
     if (import.meta.env.DEV) {
@@ -65,6 +100,9 @@ export async function createGame({ container, inputs, onEnd, art }: GameOptions)
         distanceM: state.distanceM,
         elapsedMs: state.elapsedMs,
         ended: state.status === "ended",
+        get speech() {
+          return view.speech;
+        },
         scene,
         practice: practicing,
         mode,
@@ -90,25 +128,32 @@ export async function createGame({ container, inputs, onEnd, art }: GameOptions)
       mode = nextMode;
       sim.free();
       const course = courseFor(mode);
-      sim = new Sim({ course });
+      sim = new Sim(gameSimOptions(mode));
       view.setCourse(course);
       practicing = false;
       reported = false;
       stopped = false;
+      resetExpression();
+      spoken = false;
+      view.say(undefined);
       setScene("countdown");
     },
     start() {
       sim.start();
       setScene("playing");
     },
-    practice() {
+    practice(nextMode) {
+      mode = nextMode;
       sim.free();
-      sim = new Sim({ practice: true });
-      // 練習は吊った脚を動かすだけなので、障害物を出さない
+      // 練習は吊った脚を動かすだけなので、障害物モードもノーマルの物理で吊り、障害物を置かず、出さない
+      sim = new Sim({ ...gameSimOptions(mode === "obstacle" ? "normal" : mode), practice: true });
       view.setCourse([]);
       practicing = true;
       reported = false;
       stopped = false;
+      resetExpression();
+      spoken = false;
+      view.say(undefined);
       setScene("lobby");
     },
     stop(options) {
