@@ -44,6 +44,7 @@ export const BACKDROP_COLORS = {
   paperGrainB: 0xe2d4b4,
   face: 0xfbf8f0,
   ink: 0x1f3a68,
+  inkSoft: 0x3f5275,
   beni: 0xa8282e,
   soil: 0xc99f6a,
   soilGrain: 0x8f6a3e,
