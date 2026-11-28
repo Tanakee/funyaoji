@@ -6,12 +6,13 @@ describe("障害物の絵", () => {
   const steps = OBSTACLE_COURSE.filter((b) => b.kind === "step");
   const mats = matStacks(OBSTACLE_COURSE);
 
-  test("階段は、1枚が1段の高さのマットを、下から3枚・2枚・1枚に重ねる", () => {
+  test("階段は、1枚が1段の高さのマットを、下から段の数＋1の層に重ねる", () => {
     for (const mat of mats) expect((mat.y1 - mat.y0) / 100).toBeCloseTo(STAIR.rise);
-    const perLayer = [1, 2, 3].map(
+    const layers = Array.from({ length: STAIR.count + 1 }, (_, i) => i + 1);
+    const perLayer = layers.map(
       (k) => mats.filter((m) => Math.round(m.y1 / 100 / STAIR.rise) === k).length,
     );
-    expect(perLayer).toEqual([3, 2, 1]);
+    expect(perLayer).toEqual([4, 3, 2, 1]);
   });
 
   test("マットのいちばん上の面は、どこでも当たり判定の段の高さと同じ", () => {

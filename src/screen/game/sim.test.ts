@@ -143,6 +143,20 @@ describe("障害物のある Sim", () => {
     sim.free();
   });
 
+  test("脚を上げずにハードルの手前で止まっても、脚を上げる歩き方に変えれば、越えるか転ぶかで先に進む", () => {
+    const sim = new Sim({ course: OBSTACLE_COURSE });
+    const hurdle = OBSTACLE_COURSE[0] as Block;
+    // ひざを曲げない歩き方では、1つ目のハードルを越えられず、立ったまま手前で止まる
+    const stopped = run(sim, (t) => ({ ...gait(t), rightKnee: 0, leftKnee: 0 }), 20);
+    expect(stopped.status).toBe("running");
+    expect(stopped.distanceM).toBeLessThan(hurdle.x);
+    // 止まったままにはならず、ゴールか転倒（やり直し）で終わる
+    const s = run(sim, (t) => gait(t + 20), 90);
+    expect(s.status).toBe("ended");
+    expect(s.result?.distanceM).toBeGreaterThan(hurdle.x);
+    sim.free();
+  });
+
   test("階段の上で座り込むと、上の面の高さから測って、転倒と同じに終わる", () => {
     // 2段上った先に、広い上の面（高さ 0.15m）がある
     const top = 0.15;
