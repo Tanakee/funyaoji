@@ -1,5 +1,28 @@
-/** 外部素材を使わず、Web Audio の波形と自作の音列でスクリーンの音を作る。 */
-export type SoundEffect = "join" | "countdown" | "start" | "goal" | "fell";
+/** Web Audio で音声ファイルを再生し、ファイルを使えないときは合成音を鳴らす。 */
+import {
+  EFFECT_LAYERS,
+  SOUND_FILES,
+  type SoundEffect,
+  type SoundFile,
+  type SoundSlot,
+} from "./sounds.ts";
+
+export type { SoundEffect } from "./sounds.ts";
+
+type SoundSource = "file" | "synth";
+type SlotState = "loading" | "ready" | "failed";
+interface AudioDebug {
+  slots: Record<SoundSlot, SlotState>;
+  log: { effect: SoundEffect | "bgm"; slot: SoundSlot; source: SoundSource; atMs: number }[];
+}
+
+declare global {
+  interface Window {
+    /** 自動の確認用。開発のときだけ読み込みの状態と再生予約を記録する */
+    __funyaojiAudio?: AudioDebug;
+  }
+}
+
 export interface AudioState {
   ready: boolean;
   muted: boolean;
@@ -15,12 +38,17 @@ export interface ScreenAudio {
 
 // [開始秒, 周波数 Hz, 長さ秒, 終わりの周波数 Hz（滑降音だけ）]
 type Note = readonly [number, number, number, number?];
+const FALL_NOTES: readonly Note[] = [
+  [0, 330, 0.4, 82.41],
+  [0.1, 196, 0.35, 65.41],
+];
 const EFFECTS: Record<SoundEffect, readonly Note[]> = {
   join: [
     [0, 659.25, 0.1],
     [0.1, 880, 0.18],
   ],
   countdown: [[0, 523.25, 0.12]],
+  countdownLast: [[0, 783.99, 0.45]],
   start: [
     [0, 1046.5, 0.3],
     [0, 783.99, 0.3],
@@ -31,10 +59,8 @@ const EFFECTS: Record<SoundEffect, readonly Note[]> = {
     [0.24, 783.99, 0.12],
     [0.36, 1046.5, 0.45],
   ],
-  fell: [
-    [0, 330, 0.4, 82.41],
-    [0.1, 196, 0.35, 65.41],
-  ],
+  fell: FALL_NOTES,
+  sat: FALL_NOTES,
 };
 // 120 BPM、8小節。跳ねる短いメロディーとベースを低い音量で繰り返す。
 const MELODY = [
@@ -46,10 +72,19 @@ const BASS = [48, 45, 41, 43];
 const STEP_S = 0.25;
 const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
-export class SynthAudio implements ScreenAudio {
+async function loadSound(url: string): Promise<ArrayBuffer> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.arrayBuffer();
+}
+
+export class ScreenAudioPlayer implements ScreenAudio {
   private context: AudioContext | undefined;
   private master: GainNode | undefined;
-  private readonly voices = new Map<OscillatorNode, { gain: GainNode; bgm: boolean }>();
+  private readonly voices = new Map<AudioScheduledSourceNode, { gain: GainNode; bgm: boolean }>();
+  // 読み込みに失敗したスロットは null で覚え、読み直さない。
+  private readonly buffers = new Map<SoundSlot, { buffer: AudioBuffer; gain: number } | null>();
+  private musicSource: SoundSource | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
   private playing = false;
   private muted = false;
@@ -58,9 +93,20 @@ export class SynthAudio implements ScreenAudio {
   private step = 0;
   private nextAt = 0;
   private readonly onChange: (state: AudioState) => void;
+  private readonly files: Partial<Record<SoundSlot, SoundFile>>;
+  private readonly load: (url: string) => Promise<ArrayBuffer>;
+  private debug: AudioDebug | undefined;
 
-  constructor(onChange: (state: AudioState) => void = () => {}) {
+  constructor(
+    onChange: (state: AudioState) => void = () => {},
+    options: {
+      files?: Partial<Record<SoundSlot, SoundFile>>;
+      load?: (url: string) => Promise<ArrayBuffer>;
+    } = {},
+  ) {
     this.onChange = onChange;
+    this.files = options.files ?? SOUND_FILES;
+    this.load = options.load ?? loadSound;
   }
 
   // 必ずキー／クリックのハンドラー内で呼ぶ。操作前の出来事は再生予約しない。
@@ -77,6 +123,7 @@ export class SynthAudio implements ScreenAudio {
           this.notify();
           this.syncMusic();
         };
+        this.loadFiles(this.context);
       }
       if (this.context.state === "running") return;
       this.resuming = true;
@@ -101,9 +148,18 @@ export class SynthAudio implements ScreenAudio {
     const ctx = this.context;
     // resume が完了する前でも、最初の操作で始まるカウントダウンは予約する。
     if (!ctx || this.disposed || this.muted || (ctx.state !== "running" && !this.resuming)) return;
-    for (const [offset, frequency, duration, end] of EFFECTS[effect]) {
-      this.note(ctx.currentTime + offset, frequency, duration, 0.13, false, end);
-    }
+    const now = ctx.currentTime;
+    EFFECT_LAYERS[effect].forEach(({ slot, delayS }, index) => {
+      const at = now + delayS;
+      if (this.playFile(ctx, slot, at)) {
+        this.logPlayback(effect, slot, "file", at);
+      } else if (index === 0) {
+        for (const [offset, frequency, duration, end] of EFFECTS[effect]) {
+          this.note(at + offset, frequency, duration, 0.13, false, end);
+        }
+        this.logPlayback(effect, slot, "synth", at);
+      }
+    });
   }
 
   setPlaying(playing: boolean): void {
@@ -129,6 +185,7 @@ export class SynthAudio implements ScreenAudio {
     this.disposed = true;
     clearInterval(this.timer);
     this.stopVoices(false);
+    this.buffers.clear();
     if (this.context) {
       this.context.onstatechange = null;
       void this.context.close().catch(() => {});
@@ -143,15 +200,96 @@ export class SynthAudio implements ScreenAudio {
     });
   }
 
+  private loadFiles(ctx: AudioContext): void {
+    const slots = Object.keys(SOUND_FILES) as SoundSlot[];
+    if (import.meta.env.DEV && typeof window !== "undefined") {
+      this.debug = {
+        slots: Object.fromEntries(
+          slots.map((slot) => [slot, this.files[slot] ? "loading" : "failed"]),
+        ) as AudioDebug["slots"],
+        log: [],
+      };
+      window.__funyaojiAudio = this.debug;
+    }
+    for (const slot of slots) {
+      const file = this.files[slot];
+      if (file) void this.loadFile(ctx, slot, file);
+    }
+  }
+
+  private async loadFile(
+    ctx: AudioContext,
+    slot: SoundSlot,
+    { url, gain }: SoundFile,
+  ): Promise<void> {
+    let buffer: AudioBuffer;
+    try {
+      const data = await this.load(url);
+      if (this.disposed) return;
+      buffer = await ctx.decodeAudioData(data);
+    } catch (error) {
+      if (this.disposed) return;
+      this.buffers.set(slot, null);
+      if (import.meta.env.DEV && this.debug) this.debug.slots[slot] = "failed";
+      const fallback =
+        slot === "cheer" || slot === "groan" ? "この音は鳴らしません" : "合成音で再生します";
+      console.warn(`[audio] ${slot}（${url}）を読み込めませんでした。${fallback}。`, error);
+      return;
+    }
+    if (this.disposed) return;
+    this.buffers.set(slot, { buffer, gain });
+    if (import.meta.env.DEV && this.debug) this.debug.slots[slot] = "ready";
+    if (slot === "bgm" && this.musicSource === "synth") this.syncMusic();
+  }
+
+  private logPlayback(
+    effect: SoundEffect | "bgm",
+    slot: SoundSlot,
+    source: SoundSource,
+    at: number,
+  ): void {
+    if (import.meta.env.DEV && this.debug) {
+      this.debug.log.push({ effect, slot, source, atMs: at * 1000 });
+      console.debug(`[audio] ${effect} → ${slot} (${source})`);
+    }
+  }
+
   private syncMusic(): void {
+    const ctx = this.context;
+    const availableSource = this.buffers.get("bgm") ? "file" : "synth";
+    const source =
+      this.playing && !this.muted && !this.disposed && ctx?.state === "running"
+        ? availableSource
+        : undefined;
+    if (this.musicSource === source) return;
+    this.musicSource = source;
     clearInterval(this.timer);
     this.timer = undefined;
     this.stopVoices(true);
-    if (this.disposed || !this.playing || this.muted || this.context?.state !== "running") return;
+    if (!source || !ctx) return;
+    if (source === "file") {
+      const at = ctx.currentTime;
+      this.playFile(ctx, "bgm", at);
+      this.logPlayback("bgm", "bgm", source, at);
+      return;
+    }
     this.step = 0;
-    this.nextAt = this.context.currentTime + 0.02;
+    this.nextAt = ctx.currentTime + 0.02;
+    this.logPlayback("bgm", "bgm", source, this.nextAt);
     this.scheduleMusic();
     this.timer = setInterval(() => this.scheduleMusic(), 50);
+  }
+
+  private playFile(ctx: AudioContext, slot: SoundSlot, at: number): boolean {
+    const file = this.buffers.get(slot);
+    if (!file) return false;
+    const voice = ctx.createBufferSource();
+    voice.buffer = file.buffer;
+    voice.loop = slot === "bgm";
+    const gain = ctx.createGain();
+    gain.gain.value = file.gain;
+    this.startVoice(voice, gain, voice.loop, at);
+    return true;
   }
 
   private scheduleMusic(): void {
@@ -193,21 +331,31 @@ export class SynthAudio implements ScreenAudio {
     gain.gain.setValueAtTime(0, at);
     gain.gain.linearRampToValueAtTime(volume, at + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
-    oscillator.connect(gain);
-    gain.connect(this.master!);
-    this.voices.set(oscillator, { gain, bgm });
-    oscillator.onended = () => {
-      oscillator.disconnect();
-      gain.disconnect();
-      this.voices.delete(oscillator);
-    };
-    oscillator.start(at);
+    this.startVoice(oscillator, gain, bgm, at);
     oscillator.stop(at + duration + 0.01);
+  }
+
+  private startVoice(
+    voice: AudioScheduledSourceNode,
+    gain: GainNode,
+    bgm: boolean,
+    at: number,
+  ): void {
+    voice.connect(gain);
+    gain.connect(this.master!);
+    this.voices.set(voice, { gain, bgm });
+    voice.onended = () => {
+      voice.disconnect();
+      gain.disconnect();
+      this.voices.delete(voice);
+    };
+    voice.start(at);
   }
 
   private stopVoices(onlyMusic: boolean): void {
     for (const [voice, { gain, bgm }] of this.voices) {
       if (onlyMusic && !bgm) continue;
+      voice.onended = null;
       voice.stop();
       voice.disconnect();
       gain.disconnect();

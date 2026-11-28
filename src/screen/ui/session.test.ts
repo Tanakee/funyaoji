@@ -1341,12 +1341,17 @@ describe("ScreenSession", () => {
     expect(audio.unlock).toHaveBeenCalledOnce();
     expect(audio.play.mock.calls).toEqual([["countdown"]]);
     await vi.advanceTimersByTimeAsync(3000);
-    expect(audio.play.mock.calls).toEqual([["countdown"], ["countdown"], ["countdown"], ["start"]]);
+    expect(audio.play.mock.calls).toEqual([
+      ["countdown"],
+      ["countdown"],
+      ["countdownLast"],
+      ["start"],
+    ]);
     expect(audio.setPlaying).toHaveBeenLastCalledWith(true);
     press("KeyR");
     expect(audio.setPlaying).toHaveBeenLastCalledWith(false);
     await vi.advanceTimersByTimeAsync(1500);
-    expect(audio.play.mock.calls.slice(-2)).toEqual([["countdown"], ["start"]]);
+    expect(audio.play.mock.calls.slice(-2)).toEqual([["countdownLast"], ["start"]]);
     game.onEnd({ outcome: "goal", distanceM: 10, timeMs: 4000 });
     expect(audio.play).toHaveBeenLastCalledWith("goal");
     expect(audio.setPlaying).toHaveBeenLastCalledWith(false);
@@ -1360,6 +1365,25 @@ describe("ScreenSession", () => {
     game.onEnd({ outcome: "sat", distanceM: 1 });
     expect(audio.play).toHaveBeenCalledTimes(sounds);
     expect(audio.setPlaying).toHaveBeenLastCalledWith(false);
+    session.dispose();
+  });
+
+  it.each([
+    { outcome: "sat", effect: "sat" },
+    { outcome: "fell", effect: "fell" },
+  ] as const)("結果が $outcome のときは $effect を鳴らす", async ({ outcome, effect }) => {
+    const audio = {
+      unlock: vi.fn(),
+      play: vi.fn(),
+      setPlaying: vi.fn(),
+      setMuted: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const session = await open(audio);
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    game.onEnd({ outcome, distanceM: 1 });
+    expect(audio.play).toHaveBeenLastCalledWith(effect);
     session.dispose();
   });
 
