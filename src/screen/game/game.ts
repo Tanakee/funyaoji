@@ -34,15 +34,22 @@ declare global {
   }
 }
 
+/** 読み込みの段階の数：物理（Rapier）、おじさんの画像、PixiJS の用意、フォント */
+const LOAD_STEPS = 4;
+
 export async function createGame({
   container,
   inputs,
   onEnd,
   art,
   bubbleStyle,
+  onProgress,
 }: GameOptions): Promise<Game> {
+  let loaded = 0;
+  const step = () => onProgress?.(++loaded / LOAD_STEPS);
   await initPhysics();
-  const view = await createView(container, art ?? UNCLE_ART, { bubbleStyle });
+  step();
+  const view = await createView(container, art ?? UNCLE_ART, { bubbleStyle, onStep: step });
   const picker = new SpeechPicker();
   let spoken = false;
   let sim = new Sim();

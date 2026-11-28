@@ -309,12 +309,15 @@ function drawString(
     .stroke({ width: 2, color: COLORS.seatOutline, alpha: look.alpha });
 }
 
+/** options.onStep は、画像の読み込み、PixiJS の用意、フォントの読み込み（待つのは最大3秒）が終わるたびに呼ぶ */
 export async function createView(
   container: HTMLElement,
   art: UncleArt = {},
-  options: { bubbleStyle?: BubbleStyle } = {},
+  options: { bubbleStyle?: BubbleStyle; onStep?: () => void } = {},
 ): Promise<View> {
+  const { onStep } = options;
   const loaded = await loadUncleArt(art);
+  onStep?.();
   const app = new Application();
   await app.init({
     resizeTo: container,
@@ -323,6 +326,7 @@ export async function createView(
     autoDensity: true,
     resolution: window.devicePixelRatio || 1,
   });
+  onStep?.();
   // PixiJS の Text と BitmapFont は作った時点のフォントで字形を描き、あとでフォントが届いても描き直さない
   const fontsLoaded = loadViewFonts();
   let timeout = 0;
@@ -331,6 +335,7 @@ export async function createView(
   });
   const fontState = await Promise.race([fontsLoaded, loadTimeout]);
   window.clearTimeout(timeout);
+  onStep?.();
   const hudFont = hudFontName(fontState === true ? "loaded" : "fallback");
   app.canvas.style.display = "block";
   container.appendChild(app.canvas);
