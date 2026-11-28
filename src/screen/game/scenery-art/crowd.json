@@ -1,0 +1,145 @@
+{
+  "frames": {
+    "crowdAIdle": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 750,
+        "h": 172
+      },
+      "sourceSize": {
+        "w": 750,
+        "h": 172
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 750,
+        "h": 172
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9942
+      }
+    },
+    "crowdACheer": {
+      "frame": {
+        "x": 752,
+        "y": 0,
+        "w": 750,
+        "h": 172
+      },
+      "sourceSize": {
+        "w": 750,
+        "h": 172
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 750,
+        "h": 172
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9942
+      }
+    },
+    "crowdADismay": {
+      "frame": {
+        "x": 0,
+        "y": 174,
+        "w": 750,
+        "h": 172
+      },
+      "sourceSize": {
+        "w": 750,
+        "h": 172
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 750,
+        "h": 172
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9942
+      }
+    },
+    "crowdBIdle": {
+      "frame": {
+        "x": 752,
+        "y": 174,
+        "w": 746,
+        "h": 234
+      },
+      "sourceSize": {
+        "w": 746,
+        "h": 234
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 746,
+        "h": 234
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9979
+      }
+    },
+    "crowdBCheer": {
+      "frame": {
+        "x": 0,
+        "y": 410,
+        "w": 746,
+        "h": 234
+      },
+      "sourceSize": {
+        "w": 746,
+        "h": 234
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 746,
+        "h": 234
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9979
+      }
+    },
+    "crowdBDismay": {
+      "frame": {
+        "x": 748,
+        "y": 410,
+        "w": 746,
+        "h": 234
+      },
+      "sourceSize": {
+        "w": 746,
+        "h": 234
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 746,
+        "h": 234
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9979
+      }
+    }
+  },
+  "meta": {
+    "image": "crowd.webp",
+    "format": "RGBA8888",
+    "size": {
+      "w": 2048,
+      "h": 644
+    },
+    "scale": 2
+  }
+}
