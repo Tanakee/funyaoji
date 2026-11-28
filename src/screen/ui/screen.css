@@ -19,6 +19,7 @@
   --color-ground: #c99f6a;
   --color-surface: #fbf8f0;
   --color-ink: #1f3a68;
+  --color-beni: #a8282e;
   --color-ink-soft: #3f5275;
   --color-ink-faint: #3f5275;
   --color-line: #b3b5b6;
@@ -333,31 +334,43 @@ kbd {
   pointer-events: none;
 }
 .countdown-number,
-.countdown-start {
+.finish-label {
+  color: var(--color-ink);
   font-family: var(--font-display);
-  font-weight: 900;
+  font-weight: var(--font-display-weight);
+  line-height: 1;
+  text-shadow: calc(3 * var(--u)) calc(2 * var(--u)) 0 var(--color-beni);
 }
 .countdown-number {
-  color: var(--color-surface);
   font-size: max(64px, 34vh);
-  line-height: 1;
-  text-shadow:
-    0 0.04em 0 var(--color-ink),
-    0 0 0.3em var(--color-ink);
   animation: countdown-pop 1s ease-out;
 }
 .countdown-start {
   animation: none;
 }
 .finish-label {
-  color: var(--color-surface);
-  font-family: var(--font-display);
-  font-size: max(64px, 22vh);
-  font-weight: 900;
-  line-height: 1;
-  text-shadow:
-    0 0.04em 0 var(--color-ink),
-    0 0 0.3em var(--color-ink);
+  position: absolute;
+  top: calc(var(--safe-y) + 12 * var(--u));
+  inset-inline: 0;
+  text-align: center;
+  /* 左上の距離と右上の道のりのあいだに収める（1280×720 で 100px） */
+  font-size: max(64px, calc(100 * var(--u)));
+  animation: finish-pop 0.9s forwards;
+}
+@keyframes finish-pop {
+  from {
+    transform: scale(1.4);
+    animation-timing-function: ease-out;
+  }
+  13.3333%,
+  61.1111% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.2);
+  }
 }
 .countdown-guidance {
   margin: 0.5em 0 0;

@@ -35,6 +35,8 @@ import { createHowtoLabels } from "./howto-labels.ts";
 import { CAMERA, Camera, type Scene } from "./camera.ts";
 import { landmarks, type Block, type Landmark } from "./course.ts";
 import { bottomRightControlsLeft, SCREEN_LAYOUT, screenScale } from "./layout.ts";
+import { MOMENT_CHARS, createMomentsView } from "./moments-view.ts";
+import type { MomentFrame, SfxStyle } from "./moments.ts";
 import { GOAL_M, type SimState } from "./sim.ts";
 import { SPEECH, SPEECH_CHARS, type BubbleStyle } from "./speech.ts";
 import { createSpeechBubble } from "./speech-bubble.ts";
@@ -124,7 +126,7 @@ async function loadViewFonts(): Promise<boolean> {
     const faces = await Promise.all([
       document.fonts.load(
         `${display.weight} 64px ${display.family}`,
-        `0123456789.m秒${SPEECH_CHARS}`,
+        `0123456789.m秒${SPEECH_CHARS}${MOMENT_CHARS}`,
       ),
       document.fonts.load(`${body.weight} 24px ${body.family}`, BODY_CHARS),
       document.fonts.load(`${body.strongWeight} 24px ${body.family}`, BODY_CHARS),
@@ -137,17 +139,22 @@ async function loadViewFonts(): Promise<boolean> {
 
 export interface View {
   /** 画面に合わせて、カメラと、距離・タイム・道のり・目盛りを出すかを変える */
-  setScene(scene: Scene): void;
+  setScene(scene: Scene, nowMs?: number): void;
   /** 描画のたびに呼ばれる。dtSec は前のフレームからの実時間 */
   onFrame(callback: (dtSec: number) => void): void;
   setSeats(seats: Seats): void;
   setExpression(expression: Expression): void;
   /** おじさんの台詞を出す。undefined なら消す */
-  say(text: string | undefined): void;
+  say(text: string | undefined, nowMs?: number): void;
   readonly speech: string | undefined;
+  /** ゴールテープを張り直し、紙吹雪・擬音・座り込みの予告を消す */
+  resetMoments(): void;
+  /** 出ている擬音の文字 */
+  readonly sfx: string | undefined;
   /** コースの障害物（course.ts）を描き直す。障害物の無いモードは空を渡す */
   setCourse(course: readonly Block[]): void;
-  render(state: SimState, inputs: JointInputs, dtSec: number): void;
+  /** moment は瞬間の演出の、このフレームの値（moments.ts） */
+  render(state: SimState, inputs: JointInputs, dtSec: number, moment: MomentFrame): void;
   destroy(): void;
 }
 
@@ -352,7 +359,7 @@ function drawString(
 export async function createView(
   container: HTMLElement,
   art: UncleArt = {},
-  options: { bubbleStyle?: BubbleStyle; onStep?: () => void } = {},
+  options: { bubbleStyle?: BubbleStyle; sfxStyle?: SfxStyle; onStep?: () => void } = {},
 ): Promise<View> {
   const { onStep } = options;
   const loaded = await loadUncleArt(art);
@@ -397,6 +404,18 @@ export async function createView(
     }
     return t;
   };
+
+  // 「スタート」は、地面の上、スタートラインのすぐ左に置く。宙に置くと糸や結果の見出しに重なる
+  const startLabel = new Container();
+  function addStartLabel(): void {
+    const text = label("スタート", 20, COLORS.text, true);
+    text.anchor.set(1, 1);
+    const paper = new Graphics()
+      .roundRect(-text.width - 5, -text.height - 1, text.width + 10, text.height + 2, 4)
+      .fill(BACKDROP_COLORS.face);
+    startLabel.addChild(paper, text);
+  }
+  addStartLabel();
 
   // 世界の座標（m、上が +y）で動かす。原点の位置と拡大は、描くたびに決める
   const world = new Container();
@@ -553,14 +572,24 @@ export async function createView(
   });
 
   const bubble = createSpeechBubble(options.bubbleStyle ?? SPEECH.defaultStyle);
-  app.stage.addChild(
+  const moments = createMomentsView(app.renderer, options.sfxStyle);
+  // 転倒・座り込みの横揺れで、背景からおじさんとテープまでをまとめて揺らす。札・HUD は揺らさない
+  const scenery = new Container();
+  scenery.addChild(
     backdrop.back,
     backdrop.ground,
     ruler,
     labelLayer,
+    startLabel,
     world,
+    moments.tape,
+  );
+  app.stage.addChild(
+    scenery,
     seatLayer,
+    moments.overlay,
     bubble.container,
+    moments.confetti,
     hud,
     route,
   );
@@ -605,6 +634,8 @@ export async function createView(
     addRouteLabels();
     for (const label of rulerLabels.values()) label.destroy();
     rulerLabels.clear();
+    for (const child of startLabel.removeChildren()) child.destroy();
+    addStartLabel();
     SEATS.forEach((joint, i) => {
       const graphics = seatGraphics[i];
       graphics.nameText.destroy();
@@ -616,6 +647,7 @@ export async function createView(
     });
     if (currentSeats) setSeats(currentSeats);
     howtoLabels.rebuildTexts();
+    moments.rebuildTexts();
   }
   if (fontState === "timeout") {
     void fontsLoaded.then((loaded) => {
@@ -626,27 +658,35 @@ export async function createView(
   let courseMarks: Landmark[] = [];
   const camera = new Camera();
   let playing = false;
-  function setScene(scene: Scene): void {
+  function setScene(scene: Scene, nowMs = performance.now()): void {
     playing = scene === "playing";
+    startLabel.visible = scene !== "result";
     hud.visible = playing;
     route.visible = playing;
     backdrop.setBuntingVisible(scene === "countdown" || scene === "playing");
-    camera.setScene(scene, performance.now());
+    camera.setScene(scene, nowMs);
   }
   setScene("lobby");
 
-  function render(state: SimState, inputs: JointInputs, dtSec: number): void {
+  function render(state: SimState, inputs: JointInputs, dtSec: number, moment: MomentFrame): void {
     const { width: w, height: h } = app.screen;
     const ui = screenScale(w, h);
-    const groundY = h - SCREEN_LAYOUT.bandHeight * ui;
-    const pxPerM = Math.min(w / LAYOUT.visibleWidthM, groundY / LAYOUT.visibleHeightM);
+    const baseGroundY = h - SCREEN_LAYOUT.bandHeight * ui;
+    const basePxPerM = Math.min(w / LAYOUT.visibleWidthM, baseGroundY / LAYOUT.visibleHeightM);
     // 一時的に描画領域が潰れたときは、目盛りの範囲を計算できない
-    if (pxPerM <= 0) return;
-    const originX = w * CAMERA.followX;
-    const camX = camera.centerM(state.poses.torso.x, w, pxPerM, performance.now());
-    const worldOriginX = originX - camX * pxPerM;
+    if (basePxPerM <= 0) return;
+    const torso = state.poses.torso;
+    const camX = camera.centerM(torso.x, w, basePxPerM, moment.nowMs);
+    const baseOriginX = w * CAMERA.followX - camX * basePxPerM;
+    // ゴールで寄るときは、胴の画面上の位置を動かさずに、地面ごと拡大する
+    const pxPerM = basePxPerM * moment.zoom;
+    const worldOriginX = baseOriginX + torso.x * (basePxPerM - pxPerM);
+    const groundY = baseGroundY + torso.y * (pxPerM - basePxPerM);
     const screenX = (m: number) => worldOriginX + m * pxPerM;
-    backdrop.update({ width: w, height: h, ui, groundY, pxPerM, worldOriginX });
+    const frame = { width: w, height: h, ui, groundY, pxPerM, worldOriginX };
+    backdrop.update(frame);
+    const shake = (moment.impact?.shakePx ?? 0) * ui;
+    scenery.x = shake;
 
     world.position.set(worldOriginX, groundY);
     world.scale.set(pxPerM, -pxPerM);
@@ -655,17 +695,28 @@ export async function createView(
       parts[name].node.position.set(pose.x, pose.y);
       parts[name].node.rotation = pose.rot;
     }
-    const torso = state.poses.torso;
     const headOffset = TORSO_SIZE.hh + TORSO_SIZE.headR;
-    bubble.update({
-      headX: screenX(torso.x - headOffset * Math.sin(torso.rot)),
-      headY: groundY - (torso.y + headOffset * Math.cos(torso.rot)) * pxPerM,
-      headRadius: TORSO_SIZE.headR * pxPerM,
-      width: w,
-      height: h,
-      ui,
-      nowMs: performance.now(),
-    });
+    const headX = screenX(torso.x - headOffset * Math.sin(torso.rot)) + shake;
+    const headY = groundY - (torso.y + headOffset * Math.cos(torso.rot)) * pxPerM;
+    const headRadius = TORSO_SIZE.headR * pxPerM;
+    moments.update(
+      moment,
+      frame,
+      torso,
+      // 擬音は胴の左上（吹き出しの反対側）に置く
+      {
+        x: screenX(torso.x - TORSO_SIZE.hw) + shake,
+        y: groundY - (torso.y + TORSO_SIZE.hh) * pxPerM,
+      },
+      screenX(torso.x + TORSO_SIZE.hw),
+      { x: headX, y: headY - headRadius },
+      dtSec,
+    );
+    bubble.update({ headX, headY, headRadius, width: w, height: h, ui, nowMs: moment.nowMs });
+    const tapeBehind = scenery.getChildIndex(moments.tape) < scenery.getChildIndex(world);
+    if (tapeBehind !== moments.tapeCut) {
+      scenery.setChildIndex(moments.tape, scenery.getChildIndex(world));
+    }
 
     seatLayer.scale.set(ui);
     seatLayer.x = w / 2;
@@ -693,7 +744,7 @@ export async function createView(
         joint,
         currentSeats?.[joint],
         {
-          x: (screenX(pose.x) - seatLayer.x) / ui,
+          x: (screenX(pose.x) + shake - seatLayer.x) / ui,
           y: (groundY - pose.y * pxPerM) / ui,
         },
         glow,
@@ -707,7 +758,7 @@ export async function createView(
       const sin = Math.sin(pose.rot);
       const wx = pose.x + stringAt.x * cos - stringAt.y * sin;
       const wy = pose.y + stringAt.x * sin + stringAt.y * cos;
-      const x = (screenX(wx) - seatLayer.x) / ui;
+      const x = (screenX(wx) + shake - seatLayer.x) / ui;
       const y = (groundY - wy * pxPerM) / ui;
       drawString(line, cx, x, y, color, glowColor, stringLook(input ?? 0), glow);
       marker.position.set(x, y);
@@ -739,11 +790,8 @@ export async function createView(
         .fill(BACKDROP_COLORS.face);
     }
 
-    const startX = screenX(0);
-    const startLabel = rulerLabel("start", "スタート", 30, COLORS.text, true);
-    startLabel.visible = true;
     startLabel.scale.set(ui);
-    startLabel.position.set(startX, groundY - pxPerM * 2.6);
+    startLabel.position.set(screenX(0) - 10 * ui, groundY - 6 * ui);
 
     // 障害物の名前を、障害物のすぐ上に出す（低くて見落としやすいので）
     for (const [i, mark] of courseMarks.entries()) {
@@ -753,22 +801,25 @@ export async function createView(
       t.position.set(screenX(mark.x), groundY - (mark.height + 0.45) * pxPerM);
     }
 
-    const goalX = screenX(GOAL_M);
-    const goalLabel = rulerLabel("goal", `ゴール ${GOAL_M}m`, 36, COLORS.text, true);
-    goalLabel.visible = true;
-    goalLabel.scale.set(ui);
-    goalLabel.position.set(goalX, groundY - pxPerM * 2.6);
-    const pad = 8 * ui;
-    ruler
-      .roundRect(
-        goalX - goalLabel.width / 2 - pad,
-        goalLabel.y - pad / 2,
-        goalLabel.width + pad * 2,
-        goalLabel.height + pad,
-        8 * ui,
-      )
-      .fill(COLORS.goalLabelBackground)
-      .stroke({ width: 3 * ui, color: COLORS.goal });
+    // ゴールしたら看板は消す。上に出る FINISH に重なり、ゴールの場所はテープと竿で分かるため
+    if (!moment.goal) {
+      const goalX = screenX(GOAL_M);
+      const goalLabel = rulerLabel("goal", `ゴール ${GOAL_M}m`, 36, COLORS.text, true);
+      goalLabel.visible = true;
+      goalLabel.scale.set(ui);
+      goalLabel.position.set(goalX, groundY - pxPerM * 2.6);
+      const pad = 8 * ui;
+      ruler
+        .roundRect(
+          goalX - goalLabel.width / 2 - pad,
+          goalLabel.y - pad / 2,
+          goalLabel.width + pad * 2,
+          goalLabel.height + pad,
+          8 * ui,
+        )
+        .fill(COLORS.goalLabelBackground)
+        .stroke({ width: 3 * ui, color: COLORS.goal });
+    }
 
     hud.scale.set(ui);
     hud.position.set(SCREEN_LAYOUT.safeX * ui, SCREEN_LAYOUT.safeY * ui);
@@ -801,14 +852,21 @@ export async function createView(
       drawCourse(courseGraphics, course);
     },
     setExpression,
-    say(text) {
-      bubble.say(text, performance.now());
+    say(text, nowMs = performance.now()) {
+      bubble.say(text, nowMs);
+    },
+    resetMoments() {
+      moments.reset();
+    },
+    get sfx() {
+      return moments.sfx;
     },
     get speech() {
       return bubble.text;
     },
     destroy() {
       observer.disconnect();
+      moments.destroy();
       bubble.destroy();
       backdrop.destroy();
       howtoLabels.destroy();
