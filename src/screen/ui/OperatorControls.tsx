@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { screenGate } from "./gate.ts";
+import { FullscreenIcon, GearIcon, SoundIcon } from "./icons.tsx";
+import { LobbySettings } from "./LobbySettings.tsx";
 import type { ScreenSession, ScreenView } from "./session.ts";
 
 /** S2〜S7 と待つ画面に共通の操作。ルームの寿命はセッションが持つ。 */
@@ -9,7 +11,7 @@ export function OperatorControls({ session, view }: { session: ScreenSession; vi
   const [fullscreenError, setFullscreenError] = useState("");
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const action = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const busy = view.recreation.status === "creating" || view.recreation.status === "closing";
   const canRecreate =
@@ -24,20 +26,32 @@ export function OperatorControls({ session, view }: { session: ScreenSession; vi
   }, []);
   useEffect(() => {
     if (!menuOpen) return;
-    action.current?.focus();
+    const first = panel.current?.querySelector<HTMLElement>(
+      "input:not(:disabled), button:not(:disabled)",
+    );
+    (first ?? panel.current)?.focus();
     const outside = (event: PointerEvent) => {
       if (event.target instanceof Node && !container.current?.contains(event.target))
         setMenuOpen(false);
     };
+    const escape = (event: KeyboardEvent) => {
+      // 日本語入力の変換を取り消す Esc では閉じない
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      setMenuOpen(false);
+      trigger.current?.focus();
+    };
     document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
   }, [menuOpen]);
   useEffect(() => {
-    if (hidden) {
-      setMenuOpen(false);
-      dialog.current?.close();
-    }
-  }, [hidden]);
+    setMenuOpen(false);
+    if (hidden) dialog.current?.close();
+  }, [hidden, view.flow.kind]);
 
   const toggleFullscreen = async () => {
     try {
@@ -70,18 +84,12 @@ export function OperatorControls({ session, view }: { session: ScreenSession; vi
           type="button"
           aria-label="運営のメニュー"
           title="運営のメニュー"
-          aria-haspopup="menu"
+          aria-haspopup="dialog"
           aria-expanded={menuOpen}
           disabled={view.room.status !== "ready" || busy}
           onClick={() => setMenuOpen(!menuOpen)}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowDown") {
-              event.preventDefault();
-              setMenuOpen(true);
-            }
-          }}
         >
-          <span aria-hidden="true">⚙</span>
+          <GearIcon />
         </button>
         <button
           type="button"
@@ -89,7 +97,7 @@ export function OperatorControls({ session, view }: { session: ScreenSession; vi
           title={fullscreen ? "全画面を戻す" : "全画面にする"}
           onClick={() => void toggleFullscreen()}
         >
-          <span aria-hidden="true">⛶</span>
+          <FullscreenIcon fullscreen={fullscreen} />
         </button>
         <button
           type="button"
@@ -98,50 +106,37 @@ export function OperatorControls({ session, view }: { session: ScreenSession; vi
           aria-pressed={view.audio.muted}
           onClick={() => session.toggleMute()}
         >
-          <span aria-hidden="true">{view.audio.muted ? "🔇" : "🔊"}</span>
+          <SoundIcon muted={view.audio.muted} />
         </button>
       </div>
       {menuOpen && (
         <div
+          ref={panel}
           className="operator-menu"
-          role="menu"
+          role="dialog"
           aria-label="運営のメニュー"
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              setMenuOpen(false);
-              trigger.current?.focus();
-            }
-            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-              event.preventDefault();
-              action.current?.focus();
-            }
-            if (event.key === "Tab") setMenuOpen(false);
-          }}
+          tabIndex={-1}
         >
-          <button
-            ref={action}
-            type="button"
-            role="menuitem"
-            disabled={!canRecreate}
-            onClick={() => {
-              setMenuOpen(false);
-              dialog.current?.showModal();
-            }}
-          >
-            ルームを作り直す
-          </button>
-          {!canRecreate && <p>接続を待ってから操作してください</p>}
+          {view.flow.kind === "lobby" && <LobbySettings session={session} view={view} />}
+          <div>
+            <button
+              type="button"
+              disabled={!canRecreate}
+              onClick={() => {
+                setMenuOpen(false);
+                dialog.current?.showModal();
+              }}
+            >
+              ルームを作り直す
+            </button>
+            {!canRecreate && (
+              <p className="operator-recreate-note">接続を待ってから操作してください</p>
+            )}
+          </div>
         </div>
       )}
       <p className="operator-audio-status" role="status">
-        {busy
-          ? "ルームを作り直しています"
-          : view.audio.unavailable
-            ? "音を利用できません"
-            : !view.audio.ready && !view.audio.muted
-              ? "キーかクリックで音を有効にする"
-              : ""}
+        {busy ? "ルームを作り直しています" : view.audio.unavailable ? "音を利用できません" : ""}
       </p>
       <dialog
         ref={dialog}

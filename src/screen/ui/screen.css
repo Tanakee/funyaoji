@@ -246,25 +246,10 @@ kbd {
   color: var(--color-active);
   font-weight: 900;
 }
-.lobby-settings {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: calc(24 * var(--u));
-  height: var(--band-h);
-  padding: 0 var(--operator-space) var(--safe-y) 0;
-}
 .team-name-field {
   display: grid;
-  grid-template-columns: auto minmax(0, calc(320 * var(--u)));
-  align-items: center;
-  gap: calc(4 * var(--u)) calc(16 * var(--u));
-  padding: calc(4 * var(--u)) calc(8 * var(--u));
-  border-radius: 8px;
-  background: var(--color-surface);
-  font-size: var(--font-size-body);
+  gap: 6px;
   line-height: 1.2;
-  font-weight: 700;
 }
 .team-name-field input {
   min-width: 0;
@@ -284,44 +269,32 @@ kbd {
   border-color: var(--color-disconnected);
 }
 .team-name-field p {
-  grid-column: 1 / -1;
   margin: 0;
+  font-size: 16px;
   color: var(--color-ink-soft);
 }
 .team-name-field:has([aria-invalid="true"]) p {
   color: var(--color-ink);
 }
-/* モードと操作方法。2つのボタンが並んだ形で選ぶ。チーム名の欄と同じ板に載せる */
 .input-field {
-  display: grid;
-  grid-template-columns: auto auto auto;
-  align-items: center;
-  gap: calc(4 * var(--u)) calc(12 * var(--u));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
   margin: 0;
-  padding: calc(4 * var(--u)) calc(8 * var(--u));
+  padding: 0;
   border: 0;
-  border-radius: 8px;
-  background: var(--color-surface);
-  font-size: var(--font-size-body);
   line-height: 1.2;
-  font-weight: 700;
 }
 .input-field legend {
-  float: left;
-  margin-right: 4px;
+  margin-bottom: 6px;
   padding: 0;
-  white-space: nowrap;
 }
 .input-option {
   position: relative;
 }
-/* モードは3つ並ぶので、1列ふやし、ボタンを少し詰める */
-.mode-field {
-  grid-template-columns: auto auto auto auto;
-  column-gap: calc(8 * var(--u));
-}
 .mode-field .input-option span {
-  padding-inline: calc(12 * var(--u));
+  padding-inline: 12px;
 }
 .input-option input {
   position: absolute;
@@ -346,8 +319,9 @@ kbd {
   outline-offset: 2px;
 }
 .input-field p {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
   margin: 0;
+  font-size: 16px;
   color: var(--color-ink-soft);
 }
 
@@ -673,10 +647,6 @@ html[data-debug] .result-screen {
     padding: 0;
     background: transparent;
   }
-  html[data-debug] .lobby-settings {
-    height: auto;
-    padding: 16px 0 0;
-  }
   /* 傾きの数字の表は、スマホ1台では使わない。結果の見出しに重なるので隠す */
   html[data-debug] .debug {
     display: none;
@@ -918,9 +888,11 @@ html[data-debug] .result-screen {
 
 /* 運営・全画面・音。1280×720 の安全領域（左右54px・上下40px）内。 */
 .operator-controls {
+  --operator-bottom: max(env(safe-area-inset-bottom), min(5.55556vh, 60px));
+  --operator-button: clamp(40px, 4.375vw, 84px);
   position: fixed;
   right: max(env(safe-area-inset-right), min(4.21875vw, 81px));
-  bottom: max(env(safe-area-inset-bottom), min(5.55556vh, 60px));
+  bottom: var(--operator-bottom);
   z-index: 20;
   color: var(--color-ink);
   pointer-events: auto;
@@ -930,14 +902,20 @@ html[data-debug] .result-screen {
   gap: 8px;
 }
 .operator-buttons button {
-  width: clamp(40px, 4.375vw, 84px);
-  height: clamp(40px, 4.375vw, 84px);
+  display: grid;
+  place-items: center;
+  width: var(--operator-button);
+  height: var(--operator-button);
+  padding: 0;
   border: 0;
   border-radius: 50%;
   background: var(--color-surface);
   color: inherit;
-  font-size: clamp(22px, 2vw, 38px);
   cursor: pointer;
+}
+.operator-buttons svg {
+  width: 55%;
+  height: 55%;
 }
 .operator-buttons button:disabled {
   opacity: 0.4;
@@ -969,9 +947,17 @@ html[data-debug] .result-screen {
   font-size: clamp(16px, 1.5625vw, 30px);
 }
 .operator-menu {
+  display: grid;
+  gap: 14px;
+  max-height: calc(100dvh - var(--operator-bottom) - var(--operator-button) - 24px);
+  overflow: auto;
   z-index: 1;
 }
-.operator-menu p {
+.operator-menu:has(.team-name-field) {
+  width: min(480px, 85vw);
+  max-width: none;
+}
+.operator-recreate-note {
   margin: 8px 0 0;
   font-size: 16px;
 }
@@ -1017,7 +1003,7 @@ html[data-debug] .result-screen {
   color: var(--color-ink);
 }
 html[data-debug] .operator-controls--playing {
-  bottom: calc(var(--debug-h) + 12px);
+  --operator-bottom: calc(var(--debug-h) + 12px);
 }
 /* #root がつまみの欄の分だけ縮むので、その中で 12px にして、運営のボタンと高さをそろえる */
 html[data-debug] .restart-hint {

@@ -61,6 +61,13 @@ export const RECONNECT_WAIT_MS = 60_000;
 export const HOWTO_AUTO_ADVANCE_MS = 30_000;
 /** つなぎ直しを待つあいだ、その関節に書く入力。傾き 0 と同じ */
 const ABSENT_INPUT = tiltToInput(0);
+const AUTO_TEAM_NUMBER_KEY = "funyaoji:auto-team-number";
+const AUTO_TEAM_NUMBER_MAX = 999;
+
+export function formatAutoTeamName(number: number): string {
+  // 3桁の番号は空白を省き、チーム名の10文字に収める
+  return `町内会チーム${number < 100 ? " " : ""}${number}号`;
+}
 
 export type RoomState =
   | { status: "creating" }
@@ -122,7 +129,7 @@ export interface ScreenView {
     | { status: "ready"; data: SubmitRankingResponse };
   teamNameInput: string;
   teamNameError: string | undefined;
-  /** ランキング保存側が読める正規化済みの名前。入力が不正なら undefined */
+  /** ランキングに使う名前。入力を正規化するか、空欄なら開始時に付ける */
   teamName: string | undefined;
   recreation: { status: "idle" | "creating" | "closing" } | { status: "failed"; message: string };
 }
@@ -146,6 +153,7 @@ export function canOperate(view: ScreenView): boolean {
 export function keyboardDrives(view: ScreenView, joint: Joint): boolean {
   const { flow, joints, debug } = view;
   return (
+    debug.enabled &&
     (flow.kind === "countdown" || flow.kind === "playing") &&
     !flow.players.includes(joint) &&
     !joints.includes(joint) &&
@@ -268,6 +276,8 @@ export class ScreenSession {
   private statusTimer: ReturnType<typeof setInterval> | undefined;
   private lastStatus = { key: "", at: -Infinity };
   private keyboard: KeyboardHandle | undefined;
+  private autoTeamNumber = 0;
+  private autoTeamStorageAvailable = true;
   private disposed = false;
   /** お手本の今の値。デバッグのときだけ、毎フレーム更新する */
   private demo: JointInputs = { ...NEUTRAL_INPUTS };
@@ -302,6 +312,10 @@ export class ScreenSession {
   /** 名前を編集できるのはロビーだけ。プレイ中と結果の名前は書き換えない */
   setTeamName(teamNameInput: string): void {
     if (this.view.flow.kind !== "lobby") return;
+    if (teamNameInput.normalize("NFKC").trim() === "") {
+      this.update({ teamNameInput, teamNameError: undefined, teamName: undefined });
+      return;
+    }
     const result = v.safeParse(TeamName, teamNameInput);
     this.update({
       teamNameInput,
@@ -338,11 +352,11 @@ export class ScreenSession {
 
   /** ルームを作ってつなぎ、ゲームを作る。ページに1回だけ呼ぶ */
   open(): void {
-    this.keyboard = attachKeyboard(this.inputs, this.isKeyboardControlled);
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("click", this.unlockAudio, true);
     this.statusTimer = setInterval(this.checkActive, ACTIVE_CHECK_MS);
     if (this.view.debug.enabled) {
+      this.keyboard = attachKeyboard(this.inputs, this.isKeyboardControlled);
       // CSS が、ゲームの下にデバッグの操作の場所を空ける
       document.documentElement.dataset.debug = "";
       this.frame = requestAnimationFrame(this.onFrame);
@@ -502,6 +516,7 @@ export class ScreenSession {
         active: [],
         absent: {},
         reserved: {},
+        teamName: this.view.teamNameInput === "" ? undefined : this.view.teamName,
         debug: { ...this.view.debug, autoplay: false },
         recreation: { status: "idle" },
       });
@@ -658,20 +673,25 @@ export class ScreenSession {
     this.unlockAudio();
     if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey)
       return;
-    if (
-      event.target instanceof HTMLElement &&
-      event.target.closest("input, textarea, select, dialog, [role=menu]")
-    ) {
+    const { flow, debug } = this.view;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (target?.closest("input, textarea, select, dialog, [role=dialog]")) {
+      // チーム名の入力欄では、日本語の変換を確定する Enter を開始に使わない
+      if (
+        event.code === "Enter" &&
+        target.id === "team-name" &&
+        debug.enabled &&
+        flow.kind === "lobby" &&
+        !event.isComposing &&
+        event.keyCode !== 229
+      ) {
+        event.preventDefault();
+        this.startDebug();
+      }
       return;
     }
     // ボタンの Space / Enter はブラウザのクリックに任せ、開始・やり直しを二重に起こさない。
-    if (
-      event.target instanceof HTMLElement &&
-      event.target.closest("button") &&
-      (event.code === "Space" || event.code === "Enter")
-    )
-      return;
-    const { flow } = this.view;
+    if (target?.closest("button") && (event.code === "Space" || event.code === "Enter")) return;
     if (event.code === "KeyM") {
       this.toggleMute();
     } else if (event.code === "Space") {
@@ -679,9 +699,9 @@ export class ScreenSession {
       if (flow.kind === "lobby") this.start();
       else if (flow.kind === "howto") this.skipHowto();
       else this.restart();
-    } else if (event.code === "Enter" && flow.kind === "lobby") {
+    } else if (debug.enabled && event.code === "Enter" && flow.kind === "lobby") {
       this.startDebug();
-    } else if (event.code === "KeyR") {
+    } else if (debug.enabled && event.code === "KeyR") {
       this.restart();
     }
   };
@@ -820,11 +840,33 @@ export class ScreenSession {
     // ルームは「はじめる」の前に作るので、キーだけでなく、スマホからの開始もここで止める
     if (this.game === undefined || !this.view.started || !canOperate(this.view)) return;
     if (event.type === "start" && this.view.flow.kind === "lobby") {
-      // キーとボタン、デバッグ開始のどの経路でも、未入力・不正な名前では始めない。
+      // 開始の操作がどこから届いても、不正な名前では始めない
       this.setTeamName(this.view.teamNameInput);
-      if (this.view.teamName === undefined) return;
+      if (this.view.teamNameError !== undefined) return;
     }
     this.dispatch(event);
+  }
+
+  private takeAutoTeamNumber(): number {
+    if (this.autoTeamStorageAvailable) {
+      try {
+        const stored = Number(localStorage.getItem(AUTO_TEAM_NUMBER_KEY));
+        if (Number.isInteger(stored) && stored >= 0 && stored <= AUTO_TEAM_NUMBER_MAX) {
+          this.autoTeamNumber = stored;
+        }
+      } catch {
+        this.autoTeamStorageAvailable = false;
+      }
+    }
+    this.autoTeamNumber = (this.autoTeamNumber % AUTO_TEAM_NUMBER_MAX) + 1;
+    if (this.autoTeamStorageAvailable) {
+      try {
+        localStorage.setItem(AUTO_TEAM_NUMBER_KEY, String(this.autoTeamNumber));
+      } catch {
+        this.autoTeamStorageAvailable = false;
+      }
+    }
+    return this.autoTeamNumber;
   }
 
   private dispatch(event: FlowEvent): void {
@@ -842,7 +884,12 @@ export class ScreenSession {
           ? HOWTO_AUTO_ADVANCE_MS / 1000
           : this.view.howtoRemainingSec
         : undefined;
-    this.update({ flow: next, startLabel, howtoRemainingSec });
+    // 人数不足などでロビーを出なかったときは、チーム番号を使わない
+    const autoTeam =
+      event.type === "start" && prev.kind === "lobby" && this.view.teamName === undefined
+        ? { teamName: formatAutoTeamName(this.takeAutoTeamNumber()), teamNameInput: "" }
+        : {};
+    this.update({ flow: next, startLabel, howtoRemainingSec, ...autoTeam });
     this.runEffects(next, event);
     this.syncAbsent();
     this.checkSeatTimers(performance.now());
@@ -1001,6 +1048,10 @@ export class ScreenSession {
         break;
       case "lobby":
         clearTimeout(this.countdownTimer);
+        // 自動で付けた名前は入力欄が空のままなので、次のチームには持ち越さない
+        if (this.view.teamNameInput === "" && this.view.teamName !== undefined) {
+          this.update({ teamName: undefined });
+        }
         // ロビーではつまみが消え、つかんだまま消えると離したことが届かない。次のプレイに持ち越さない
         this.grabbed.clear();
         // 待ちが残ると、checkActive がその関節の入力を 0 に戻し、吊った脚が後ろに振れたままになる
