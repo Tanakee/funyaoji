@@ -62,6 +62,7 @@ sequenceDiagram
 
 | エンドポイント | クライアント | 説明 |
 |---|---|---|
+| `GET /` | スクリーン、スマホ | トップのページ（[画面](screens.md)の「トップ」） |
 | `GET /screen` | スクリーン | スクリーンのページ |
 | `GET /play` | スマホ | ルームコードの手入力画面 |
 | `GET /play?room=<ルームコード>` | スマホ | スマホの参加前画面。QR コードの URL |
@@ -70,6 +71,7 @@ sequenceDiagram
 | `GET /api/rooms/<ルームコード>/ws` | スクリーン、スマホ | WebSocket で接続する |
 | `POST /api/rankings` | スクリーン | ゴールしたタイムをランキングに保存する |
 | `GET /api/rankings?mode=<モード>&input=<操作方法>` | スクリーン | ランキングの上位を取得する |
+| `GET /audio/<キー>` | スクリーン | 音のファイルを返す（[Cloudflare の注意点](cloudflare.md) の「音のファイル」） |
 
 ### GET /api/rooms/<ルームコード>
 
