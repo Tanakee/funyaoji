@@ -1,0 +1,170 @@
+import { JOINT_DISPLAY, SEATS } from "../../shared/joints.ts";
+import type { Mode, PlayResult } from "../../shared/messages.ts";
+import { UncleFigure } from "../../shared/uncle-figure/UncleFigure.tsx";
+import { formatTime } from "../game/format.ts";
+import { KEYBOARD_KEYS } from "../game/keyboard.ts";
+import { EventBoard } from "./Lobby.tsx";
+import { Certificate, Record } from "./ResultScreen.tsx";
+import { theoryTimeMs } from "./resultRows.ts";
+import type { ScreenSession, ScreenView } from "./session.ts";
+import { readSoloBest, soloBestOf, type SoloBest } from "./soloBest.ts";
+
+function formatBest(best: SoloBest | undefined): string {
+  if (!best) return "まだありません";
+  return best.kind === "goal"
+    ? `${formatTime(best.timeMs)} 秒`
+    : `${Math.max(0, best.distanceM).toFixed(2)} m`;
+}
+
+function SoloScores({
+  mode,
+  best,
+  result,
+  record,
+}: {
+  mode: Mode;
+  best: SoloBest | undefined;
+  result?: PlayResult;
+  record?: ScreenView["soloRecord"];
+}) {
+  const ai = theoryTimeMs(mode);
+  const difference =
+    result?.outcome === "goal" && ai !== undefined ? result.timeMs - ai : undefined;
+
+  return (
+    <section className="solo-card solo-scores">
+      {result && <h2>記録</h2>}
+      <dl>
+        {result && (
+          <div>
+            <dt>今回</dt>
+            <dd>{formatBest(soloBestOf(result))}</dd>
+          </div>
+        )}
+        <div>
+          <dt>自己ベスト</dt>
+          <dd>
+            {formatBest(best)}
+            {record?.isNew && <strong className="solo-new-record">新記録！</strong>}
+          </dd>
+        </div>
+        {ai !== undefined && (
+          <div>
+            <dt>AI の記録（参考）</dt>
+            <dd>{formatTime(ai)} 秒</dd>
+          </div>
+        )}
+      </dl>
+      {difference !== undefined && (
+        <p>
+          {difference < 0
+            ? "AI に勝った"
+            : difference === 0
+              ? "AI と同タイム"
+              : `AI まで あと ${formatTime(difference)} 秒`}
+        </p>
+      )}
+      {record?.demo && <p>見本の走りは記録しません</p>}
+      {record?.storage === "unavailable" && <p>このブラウザでは記録を残せません</p>}
+    </section>
+  );
+}
+
+export function SoloLobby({ session, view }: { session: ScreenSession; view: ScreenView }) {
+  const { best } = readSoloBest(() => localStorage, view.mode);
+  return (
+    <main className="overlay solo-lobby">
+      <header className="solo-heading">
+        <h1>ふにゃおじ</h1>
+        <p>ひとりで遊ぶ</p>
+      </header>
+      <div className="solo-program">
+        <EventBoard session={session} view={view} />
+        <SoloScores mode={view.mode} best={best} />
+      </div>
+      <section className="solo-card solo-guide">
+        <h2>あそびかた</h2>
+        <div className="solo-guide-body">
+          <UncleFigure pose="standing" />
+          <ul>
+            {SEATS.map((joint) => {
+              const { name, color, textOnColor } = JOINT_DISPLAY[joint];
+              return (
+                <li key={joint}>
+                  <kbd style={{ backgroundColor: color, color: textOnColor }}>
+                    {KEYBOARD_KEYS[joint].label}
+                  </kbd>
+                  <span>
+                    {name}
+                    <small>{joint.endsWith("Hip") ? "押すと前に振る" : "押すと曲げる"}</small>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <p>スマホやタブレットは、画面の左右のつまみを親指でなぞる</p>
+      </section>
+      <div className="solo-actions">
+        <button
+          type="button"
+          className="lobby-start-button solo-primary"
+          onClick={() => session.start()}
+        >
+          はじめる <kbd>Space</kbd>
+        </button>
+        <a href="/screen">みんなで遊ぶ（スクリーンを開く）</a>
+      </div>
+    </main>
+  );
+}
+
+const RESULT_HEADINGS = { fell: "転んだ！", sat: "座り込み", disconnected: "接続が切れました" };
+
+export function SoloResult({
+  session,
+  view,
+  result,
+}: {
+  session: ScreenSession;
+  view: ScreenView;
+  result: PlayResult;
+}) {
+  return (
+    <main className="overlay solo-result">
+      {result.outcome === "goal" ? (
+        <Certificate
+          layout="b"
+          timeMs={result.timeMs}
+          teamName={undefined}
+          rank={undefined}
+          division={undefined}
+        />
+      ) : (
+        <Record
+          title={RESULT_HEADINGS[result.outcome]}
+          speech={view.speech}
+          distanceM={result.distanceM}
+        />
+      )}
+      <SoloScores
+        mode={view.mode}
+        best={view.soloRecord?.best}
+        result={result}
+        record={view.soloRecord}
+      />
+      <div className="solo-actions">
+        <button
+          type="button"
+          className="lobby-start-button solo-primary"
+          onClick={() => session.restart()}
+        >
+          もう一度 <kbd>Space</kbd>
+        </button>
+        <button type="button" className="solo-button" onClick={() => session.backToLobby()}>
+          種目を変える <kbd>↑↓←→</kbd>
+        </button>
+      </div>
+    </main>
+  );
+}

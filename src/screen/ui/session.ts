@@ -70,6 +70,7 @@ import {
   type Course,
   type Difficulty,
 } from "./program.ts";
+import { readSoloBest, recordSoloResult, type SoloRecord } from "./soloBest.ts";
 import { RECONNECT_GRACE_MS } from "../../shared/room.ts";
 
 /**
@@ -122,6 +123,7 @@ export function formatAutoTeamName(number: number): string {
 
 export type RoomState =
   | { status: "creating" }
+  | { status: "solo" }
   | {
       status: "failed";
       message: string;
@@ -149,6 +151,8 @@ export interface DebugState {
 
 /** 画面に出す値。変わったときだけ新しいオブジェクトにする */
 export interface ScreenView {
+  solo: boolean;
+  soloRecord?: SoloRecord & { demo: boolean };
   room: RoomState;
   flow: Flow;
   /** 遊び方の残り秒数（切り上げ）。遊び方を出している間だけ持つ */
@@ -203,8 +207,9 @@ export interface ShownHeckle {
   tilt: number;
 }
 
-/** ゲームの用意ができていて、サーバーにつながっているときだけ、開始・やり直しを受け付ける */
+/** ゲームの用意ができたら、ひとりで遊ぶときか、サーバーにつながっているときに操作できる */
 export function canOperate(view: ScreenView): boolean {
+  if (view.room.status === "solo") return view.game === "ready";
   return (
     view.game === "ready" &&
     view.room.status === "ready" &&
@@ -221,6 +226,12 @@ export function canOperate(view: ScreenView): boolean {
  */
 export function keyboardDrives(view: ScreenView, joint: Joint): boolean {
   const { flow, joints, debug } = view;
+  if (view.solo) {
+    return (
+      !debug.autoplay &&
+      (flow.kind === "lobby" || flow.kind === "countdown" || flow.kind === "playing")
+    );
+  }
   return (
     debug.enabled &&
     (flow.kind === "countdown" || flow.kind === "playing") &&
@@ -240,6 +251,15 @@ export function seatsOf(view: ScreenView): Seats {
   const showName = flow.kind === "lobby" || moveName;
   const inRun = flow.kind === "countdown" || flow.kind === "playing";
   const seatOf = (joint: Joint): SeatView => {
+    if (view.solo) {
+      return {
+        showName: true,
+        moveName: false,
+        ready: false,
+        state: { kind: "empty" },
+        key: KEYBOARD_KEYS[joint].label,
+      };
+    }
     if (view.joints.includes(joint)) {
       return {
         showName,
@@ -300,6 +320,7 @@ export class ScreenSession {
   /** 毎フレーム、ゲームが読む入力。tilt とキーボードが書く */
   private readonly inputs: JointInputs = { ...NEUTRAL_INPUTS };
   private view: ScreenView = {
+    solo: false,
     room: { status: "creating" },
     flow: INITIAL_FLOW,
     howtoRemainingSec: undefined,
@@ -380,6 +401,7 @@ export class ScreenSession {
   private demo: JointInputs = { ...NEUTRAL_INPUTS };
   /** プレイが始まった時刻（performance.now()）。お手本の時間はここから数える */
   private playStartedAt = 0;
+  private usedAutoplay = false;
   /** 指やマウスでつかまれている関節。お手本より、つかんでいる手を優先する */
   private readonly grabbed = new Set<Joint>();
   private frame = 0;
@@ -395,15 +417,24 @@ export class ScreenSession {
     debugEnabled = new URLSearchParams(location.search).has("debug"),
     audio?: ScreenAudio,
     mock?: ResultMock,
+    options: { solo?: boolean } = {},
   ) {
     this.stage = stage;
     this.mock = mock;
-    this.audio = audio ?? new ScreenAudioPlayer((state) => this.update({ audio: state }));
+    const solo = options.solo ?? false;
+    // ひとりで遊ぶときは、音のファイルを取りに行かず合成音を鳴らす
+    this.audio =
+      audio ??
+      new ScreenAudioPlayer(
+        (state) => this.update({ audio: state }),
+        solo ? { files: {} } : undefined,
+      );
     const query = new URLSearchParams(globalThis.location?.search);
     this.view = {
       ...this.view,
+      solo,
       mode: query.get("stage") === "station" ? "station" : "normal",
-      debug: { enabled: debugEnabled, autoplay: false },
+      debug: { enabled: !solo && debugEnabled, autoplay: false },
     };
   }
 
@@ -530,6 +561,14 @@ export class ScreenSession {
   open(): void {
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("click", this.unlockAudio, true);
+    if (this.view.solo) {
+      this.update({ room: { status: "solo" } });
+      document.documentElement.dataset.solo = "";
+      this.keyboard = attachKeyboard(this.inputs, this.isKeyboardControlled);
+      this.frame = requestAnimationFrame(this.onFrame);
+      void this.openGame();
+      return;
+    }
     window.addEventListener("pagehide", this.flushUsage);
     this.flushUsage();
     this.usageTimer = setInterval(this.flushUsage, USAGE_FLUSH_MS);
@@ -584,7 +623,8 @@ export class ScreenSession {
     if (this.view.debug.enabled) delete document.documentElement.dataset.debug;
     this.connection?.close();
     clearInterval(this.usageTimer);
-    this.flushUsage();
+    if (this.view.solo) delete document.documentElement.dataset.solo;
+    else this.flushUsage();
     this.game?.destroy();
   }
 
@@ -956,14 +996,14 @@ export class ScreenSession {
     this.unlockAudio();
     if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey)
       return;
-    const { flow, debug } = this.view;
+    const { flow, debug, solo } = this.view;
     const target = event.target instanceof HTMLElement ? event.target : null;
     // 入力欄（ロビーの「出場チーム」など）とメニューのキーは、開始・やり直しに使わない
     if (target?.closest("input, textarea, select, dialog, [role=dialog]")) return;
     // ボタンの Space / Enter はブラウザのクリックに任せ、開始・やり直しを二重に起こさない。
     if (target?.closest("button") && (event.code === "Space" || event.code === "Enter")) return;
     if (event.code === "KeyD") {
-      this.toggleOps();
+      if (!solo) this.toggleOps();
     } else if (event.code === "KeyM") {
       this.toggleMute();
     } else if (event.code === "Space") {
@@ -983,9 +1023,10 @@ export class ScreenSession {
       const [row, delta] = PROGRAM_KEYS[event.code];
       if (row === "course") this.setCourse(step(COURSES, courseOf(this.view.mode), delta));
       else this.setDifficulty(step(DIFFICULTIES, difficultyOf(this.view.mode), delta));
-    } else if (debug.enabled && event.code === "Enter" && flow.kind === "lobby") {
-      this.startDebug();
-    } else if (debug.enabled && event.code === "KeyR") {
+    } else if ((solo || debug.enabled) && event.code === "Enter" && flow.kind === "lobby") {
+      if (solo) this.start();
+      else this.startDebug();
+    } else if ((solo || debug.enabled) && event.code === "KeyR") {
       this.restart();
     }
   };
@@ -1018,12 +1059,12 @@ export class ScreenSession {
     this.audio.play("join");
   }
 
-  /** 4人そろっているときの開始 */
+  /** ひとりで遊ぶときか、4人そろっているときの開始 */
   start(): void {
     this.operate({
       type: "start",
-      joints: this.view.joints,
-      debug: false,
+      joints: this.view.solo ? [] : this.view.joints,
+      debug: this.view.solo,
     });
   }
 
@@ -1087,6 +1128,12 @@ export class ScreenSession {
 
   /** お手本の自動操作を入れる・切る。スマホのいない関節だけが動く */
   setAutoplay(autoplay: boolean): void {
+    if (
+      this.view.solo &&
+      autoplay &&
+      (this.view.flow.kind === "countdown" || this.view.flow.kind === "playing")
+    )
+      this.usedAutoplay = true;
     this.update({ debug: { ...this.view.debug, autoplay } });
   }
 
@@ -1120,7 +1167,8 @@ export class ScreenSession {
 
   /** つまみで動かせる関節か。スマホがいる関節は動かせない */
   private isDebugControlled(joint: Joint): boolean {
-    const { flow } = this.view;
+    const { flow, solo } = this.view;
+    if (solo) return flow.kind === "countdown" || flow.kind === "playing";
     return flow.kind !== "lobby" && flow.kind !== "howto" && !flow.players.includes(joint);
   }
 
@@ -1128,7 +1176,7 @@ export class ScreenSession {
   private readonly isKeyboardControlled = (joint: Joint): boolean =>
     keyboardDrives(this.view, joint) && !this.grabbed.has(joint);
 
-  // デバッグのときだけ回す。お手本の値を計算し、入れているなら、プレイ中の関節に書く
+  // デバッグとひとりで遊ぶときに、お手本の値を計算する
   private readonly onFrame = (now: number): void => {
     this.frame = requestAnimationFrame(this.onFrame);
     const { flow, debug } = this.view;
@@ -1259,7 +1307,16 @@ export class ScreenSession {
         : {};
     const speech =
       next.kind === "countdown" || next.kind === "lobby" ? undefined : this.view.speech;
-    this.update({ flow: next, startLabel, howtoRemainingSec, speech, ...autoTeam });
+    const clearSoloRecord =
+      this.view.solo && prev.kind === "result" ? { soloRecord: undefined } : {};
+    this.update({
+      flow: next,
+      startLabel,
+      howtoRemainingSec,
+      speech,
+      ...clearSoloRecord,
+      ...autoTeam,
+    });
     // 野次はプレイ中だけ出す。ゴールや転倒の瞬間は見せたいので、プレイ中でなくなったら消す
     if (next.kind !== "playing") this.clearHeckles();
     this.runEffects(next, event);
@@ -1365,6 +1422,7 @@ export class ScreenSession {
           Object.assign(this.inputs, NEUTRAL_INPUTS);
           // 前の走りで離したキーの戻りも持ち越さない。押したままのキーは、次のフレームからまた効く
           this.keyboard?.reset();
+          if (this.view.solo) this.usedAutoplay = this.view.debug.autoplay;
           this.game?.reset(this.view.mode);
           const kind = next.countdownKind;
           const { durationMs } = COUNTDOWNS[kind];
@@ -1407,6 +1465,11 @@ export class ScreenSession {
         }, FINISH_MS);
         break;
       case "result":
+        if (this.view.solo) {
+          clearTimeout(this.countdownTimer);
+          this.update({ soloRecord: this.recordSoloRun(next.result) });
+          break;
+        }
         void this.loadRanking(next);
         clearTimeout(this.countdownTimer);
         this.send({ type: "phase", phase: "result", result: next.result });
@@ -1423,9 +1486,23 @@ export class ScreenSession {
         }
         this.keyboard?.reset();
         this.game?.practice(this.view.mode);
-        this.inputUnsent = !this.sendLobby();
+        if (this.view.solo) {
+          if (this.view.debug.autoplay) this.setAutoplay(false);
+        } else {
+          this.inputUnsent = !this.sendLobby();
+        }
         break;
     }
+  }
+
+  private recordSoloRun(
+    result: Extract<Flow, { kind: "result" }>["result"],
+  ): NonNullable<ScreenView["soloRecord"]> {
+    const storage = () => globalThis.localStorage;
+    if (this.usedAutoplay) {
+      return { ...readSoloBest(storage, this.view.mode), isNew: false, demo: true };
+    }
+    return { ...recordSoloResult(storage, this.view.mode, result), demo: false };
   }
 
   private async loadRanking(next: Extract<Flow, { kind: "result" }>): Promise<void> {

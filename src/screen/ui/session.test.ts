@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { createRoom, fetchRankings, submitRanking } from "../../net/api.ts";
 import type { ConnectionState, Latency, ScreenReceived, ScreenSent } from "../../net/client.ts";
 import { GO_DISPLAY_MS } from "../../shared/countdown.ts";
-import type { Joint, Mode } from "../../shared/messages.ts";
+import { JOINTS, type Joint, type Mode } from "../../shared/messages.ts";
 import type { Game, GameOptions, JointInputs } from "../game/types.ts";
 import { DEFAULT_VOLUME, type ScreenAudio } from "./audio.ts";
 import { STATION_DEPARTURE_DELAY_MS } from "../game/station-motion.ts";
@@ -11,6 +11,7 @@ import { USAGE_FLUSH_MS, USAGE_STORAGE_KEY } from "./usage.ts";
 import {
   formatAutoTeamName,
   HOWTO_AUTO_ADVANCE_MS,
+  keyboardDrives,
   RECONNECT_WAIT_MS,
   ScreenSession,
   seatsOf,
@@ -256,6 +257,7 @@ it("運営の表示を閉じたままでも定期的に保存し、ページを�
 
 describe("seatsOf", () => {
   const lobby: ScreenView = {
+    solo: false,
     room: { status: "creating" },
     flow: { kind: "lobby" },
     howtoRemainingSec: undefined,
@@ -2424,6 +2426,159 @@ describe("野次の玉", () => {
     expect(sent.find((m) => m.type === "phase" && m.phase === "playing")).toMatchObject({
       balls: false,
     });
+    session.dispose();
+  });
+});
+
+describe("ひとりで遊ぶ", () => {
+  const bestKey = "funyaoji:solo-best:normal";
+  async function openSolo() {
+    const session = new ScreenSession({} as HTMLElement, false, undefined, undefined, {
+      solo: true,
+    });
+    session.open();
+    session.begin();
+    await vi.advanceTimersByTimeAsync(0);
+    return session;
+  }
+
+  async function goal(timeMs: number) {
+    game.onEnd({ outcome: "goal", timeMs, distanceM: 10 });
+    await vi.advanceTimersByTimeAsync(FINISH_MS);
+  }
+
+  it("通信せず、練習・カウントダウン・プレイでキーを使い、プレイ中はつまみも使える", async () => {
+    const session = await openSolo();
+    expect(session.getSnapshot()).toMatchObject({
+      solo: true,
+      room: { status: "solo" },
+      game: "ready",
+    });
+    expect(document.documentElement.dataset).toHaveProperty("solo");
+    expect(listeners.pagehide).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(JOINTS.every(keyboardControls)).toBe(true);
+    fire("keydown", "KeyQ");
+    frames(2);
+    expect(session.readInput("rightHip")).toBe(0.8);
+    fire("keyup", "KeyQ");
+    expect(seatsOf(session.getSnapshot()).rightHip).toMatchObject({ showName: true, key: "Q" });
+    press("KeyD");
+    expect(session.getSnapshot().opsOpen).toBe(false);
+
+    press("Enter");
+    expect(session.getSnapshot()).toMatchObject({
+      flow: { kind: "countdown", players: [] },
+      teamName: undefined,
+    });
+    expect(JOINTS.every(keyboardControls)).toBe(true);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(session.getSnapshot().flow.kind).toBe("playing");
+    expect(JOINTS.every(keyboardControls)).toBe(true);
+    session.grab("leftKnee", true);
+    session.setInput("leftKnee", 0.65);
+    expect(session.readInput("leftKnee")).toBe(0.65);
+    expect(keyboardControls("leftKnee")).toBe(false);
+    session.grab("leftKnee", false);
+
+    await goal(12_000);
+    expect(session.getSnapshot().flow.kind).toBe("result");
+    press("ArrowDown");
+    expect(session.getSnapshot()).toMatchObject({
+      flow: { kind: "lobby" },
+      mode: "obstacle",
+      soloRecord: undefined,
+    });
+    session.dispose();
+    expect(document.documentElement.dataset).not.toHaveProperty("solo");
+    expect(connections).toHaveLength(0);
+    expect(createRoom).not.toHaveBeenCalled();
+    expect(fetchRankings).not.toHaveBeenCalled();
+    expect(submitRanking).not.toHaveBeenCalled();
+  });
+
+  it("4人で遊ぶスクリーンはデバッグなしだとキーで関節を動かさない", async () => {
+    const session = await open(undefined, "テスト", false);
+    const view = session.getSnapshot();
+    for (const kind of ["countdown", "playing"] as const) {
+      const flow =
+        kind === "countdown"
+          ? {
+              kind,
+              players: [],
+              countdownKind: "count" as const,
+              step: { label: "3", untilMs: 1_000 },
+            }
+          : { kind, players: [] };
+      expect(JOINTS.some((joint) => keyboardDrives({ ...view, flow }, joint))).toBe(false);
+    }
+    session.dispose();
+  });
+
+  it("ゴールの自己ベストを保存し、次のゴールが遅ければ更新しない", async () => {
+    const records = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => records.get(key) ?? null,
+      setItem: (key: string, value: string) => records.set(key, value),
+    });
+    const session = await openSolo();
+    session.start();
+    expect(session.getSnapshot().flow.kind).toBe("countdown");
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(8_000);
+    const best = { kind: "goal", timeMs: 8_000 };
+    expect(JSON.parse(records.get(bestKey)!)).toEqual(best);
+    expect(session.getSnapshot().soloRecord).toMatchObject({ best, isNew: true, storage: "ok" });
+    press("Space");
+    expect(session.getSnapshot().soloRecord).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(10_000);
+    expect(session.getSnapshot().soloRecord).toMatchObject({ best, isNew: false, storage: "ok" });
+    expect(JSON.parse(records.get(bestKey)!)).toEqual(best);
+    session.dispose();
+  });
+
+  it.each(["取得", "保存"])("localStorage の%sで例外が出ても結果を表示する", async (operation) => {
+    const fail = () => {
+      throw new Error("記録を使えません");
+    };
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get: operation === "取得" ? fail : () => ({ getItem: () => null, setItem: fail }),
+    });
+    try {
+      const session = await openSolo();
+      session.start();
+      await vi.advanceTimersByTimeAsync(3_000);
+      await goal(8_000);
+      expect(session.getSnapshot()).toMatchObject({
+        flow: { kind: "result" },
+        soloRecord: { storage: "unavailable", isNew: false },
+      });
+      session.dispose();
+    } finally {
+      Object.defineProperty(globalThis, "localStorage", descriptor!);
+    }
+  });
+
+  it("カウントダウンで見本を入れて切った走りも保存せず、次の走りは保存する", async () => {
+    const setItem = vi.fn();
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem });
+    const session = await openSolo();
+    session.start();
+    session.setAutoplay(true);
+    expect(JOINTS.some(keyboardControls)).toBe(false);
+    session.setAutoplay(false);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(8_000);
+    expect(session.getSnapshot().soloRecord).toMatchObject({ demo: true, isNew: false });
+    expect(setItem).not.toHaveBeenCalled();
+    session.restart();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(9_000);
+    expect(session.getSnapshot().soloRecord).toMatchObject({ demo: false, isNew: true });
+    expect(setItem).toHaveBeenCalledWith(bestKey, JSON.stringify({ kind: "goal", timeMs: 9_000 }));
     session.dispose();
   });
 });
