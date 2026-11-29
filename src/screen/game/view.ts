@@ -43,6 +43,9 @@ import { GOAL_M, type SimState } from "./sim.ts";
 import { SPEECH, SPEECH_CHARS, type BubbleStyle } from "./speech.ts";
 import { createSpeechBubble } from "./speech-bubble.ts";
 import { mixRgb, TiltGlow, type StringStyle } from "./strings.ts";
+import { SUPPORT, type SupportState } from "./support.ts";
+import { createSupportString } from "./support-view.ts";
+import { createSweat } from "./sweat-view.ts";
 import type { JointInputs, Seats } from "./types.ts";
 
 /** 色の決まりは docs/screens.md の「色・フォント・刷り」。部位ごとの色は shared/joints.ts */
@@ -108,7 +111,7 @@ function hudFontName(state: FontState): string {
 
 // Canvas に本文フォントで描く字をすべて入れる。document.fonts.load は、渡した字を含む unicode-range のファイルしか読まない。
 // ここに無い字は、代替フォントで描かれることがある
-const BODY_CHARS = "0123456789 mQWOPスタートゴール左右ひざももあと秒OK!ハードル階段";
+const BODY_CHARS = `0123456789 mQWOPスタートゴール左右ひざももあと秒OK!ハードル階段${SUPPORT.cut.text}`;
 
 async function loadViewFonts(): Promise<boolean> {
   try {
@@ -135,6 +138,9 @@ export interface View {
   onFrame(callback: (dtSec: number) => void): void;
   setSeats(seats: Seats): void;
   setExpression(expression: Expression): void;
+  setSupport(state: SupportState): void;
+  readonly support: SupportState;
+  setSweating(on: boolean): void;
   /** おじさんの台詞を出す。undefined なら消す */
   say(text: string | undefined, nowMs?: number): void;
   readonly speech: string | undefined;
@@ -293,7 +299,7 @@ export async function createView(
   observer.observe(container);
 
   const backdrop = createBackdrop(app.renderer);
-  // 重なりの順：ルーラー → 後ろの糸 → おじさん → 砂ぼこり → 前の糸 → 手 → 部位の名前 → 吹き出し → HUD
+  // 重なりの順：ルーラー → 後ろの糸 → おじさん → 支え糸 → 汗 → 砂ぼこり → 前の糸 → 手 → 部位の名前 → 吹き出し → HUD
   const ruler = new Graphics();
   const labelLayer = new Container();
   const rulerLabels = new Map<string, Text>();
@@ -430,8 +436,11 @@ export async function createView(
 
   const bubble = createSpeechBubble(options.bubbleStyle ?? SPEECH.defaultStyle);
   const moments = createMomentsView(app.renderer, options.sfxStyle);
+  const support = createSupportString(label);
+  const sweat = createSweat();
+  let sweating = false;
   // 転倒・座り込みの横揺れで、背景からおじさん・砂ぼこり・テープまでをまとめて揺らす。手・札・HUD は揺らさない。
-  // 後ろの糸は重なりの都合で scenery に入れるが、揺れを打ち消して手と同じ画面の座標で描く（render）
+  // 後ろの糸と支え糸は重なりの都合で scenery に入れるが、上の端は揺れを打ち消して手と同じ画面の座標に置く（render）
   const scenery = new Container();
   scenery.addChild(
     backdrop.back,
@@ -442,6 +451,8 @@ export async function createView(
     startLabel,
     puppeteer.back,
     world,
+    support.container,
+    sweat.container,
     backdrop.front,
     moments.tape,
   );
@@ -481,6 +492,7 @@ export async function createView(
     for (const label of rulerLabels.values()) label.destroy();
     rulerLabels.clear();
     puppeteer.rebuildTexts();
+    support.rebuildTexts();
     for (const child of startLabel.removeChildren()) child.destroy();
     addStartLabel();
     howtoLabels.rebuildTexts();
@@ -545,9 +557,28 @@ export async function createView(
       parts[name].node.rotation = pose.rot;
     }
     const headOffset = TORSO_SIZE.hh + TORSO_SIZE.headR;
-    const headX = screenX(torso.x - headOffset * Math.sin(torso.rot)) + shake;
-    const headY = groundY - (torso.y + headOffset * Math.cos(torso.rot)) * pxPerM;
+    const cos = Math.cos(torso.rot);
+    const sin = Math.sin(torso.rot);
+    const headX = screenX(torso.x - headOffset * sin);
+    const headY = groundY - (torso.y + headOffset * cos) * pxPerM;
     const headRadius = TORSO_SIZE.headR * pxPerM;
+    const anchor = SUPPORT.shoulder;
+    support.update({
+      shoulder: {
+        x: screenX(torso.x + anchor.x * cos - anchor.y * sin),
+        y: groundY - (torso.y + anchor.x * sin + anchor.y * cos) * pxPerM,
+      },
+      topX: w / 2 + SUPPORT.topOffsetX * ui - shake,
+      height: h,
+      ui,
+      dtSec,
+    });
+    sweat.update({
+      head: { x: headX, y: headY, r: headRadius },
+      ui,
+      dtSec,
+      active: sweating && !state.result && !resultScene,
+    });
     moments.update(
       moment,
       frame,
@@ -558,10 +589,18 @@ export async function createView(
         y: groundY - (torso.y + TORSO_SIZE.hh) * pxPerM,
       },
       screenX(torso.x + TORSO_SIZE.hw),
-      { x: headX, y: headY - headRadius },
+      { x: headX + shake, y: headY - headRadius },
       dtSec,
     );
-    bubble.update({ headX, headY, headRadius, width: w, height: h, ui, nowMs: moment.nowMs });
+    bubble.update({
+      headX: headX + shake,
+      headY,
+      headRadius,
+      width: w,
+      height: h,
+      ui,
+      nowMs: moment.nowMs,
+    });
     const tapeBehind = scenery.getChildIndex(moments.tape) < scenery.getChildIndex(world);
     if (tapeBehind !== moments.tapeCut) {
       scenery.setChildIndex(moments.tape, scenery.getChildIndex(world));
@@ -691,6 +730,15 @@ export async function createView(
       course.setCourse(blocks);
     },
     setExpression,
+    setSupport(state) {
+      support.setState(state);
+    },
+    get support() {
+      return support.state;
+    },
+    setSweating(on) {
+      sweating = on;
+    },
     say(text, nowMs = performance.now()) {
       bubble.say(text, nowMs);
     },
@@ -710,6 +758,8 @@ export async function createView(
       backdrop.destroy();
       howtoLabels.destroy();
       puppeteer.destroy();
+      support.destroy();
+      sweat.destroy();
       app.destroy({ removeView: true }, { children: true });
     },
   };

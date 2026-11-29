@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { JOINTS, type PlayResult } from "../../shared/messages.ts";
+import { JOINTS, type Mode, type PlayResult } from "../../shared/messages.ts";
 import { GOAL_M } from "../game/index.ts";
 import { isFull } from "./flow.ts";
 import { INPUT_LABELS } from "./Lobby.tsx";
-import { MODE_LABELS } from "./program.ts";
+import { DIFFICULTY_LABELS, difficultyOf, MODE_LABELS } from "./program.ts";
 import { QrCode } from "./QrCode.tsx";
 import { rankingRows, theoryTimeMs, type RankingRow } from "./resultRows.ts";
 import type { ScreenSession, ScreenView } from "./session.ts";
@@ -19,6 +19,12 @@ export function parseResultLayout(search: string): ResultLayout {
 }
 
 const resultLayout = parseResultLayout(location.search);
+
+/** 賞状の「賞状」の次の一言。もっとふにゃふにゃだけ、ロビーの札の「おじさん」の段の呼び名で「〜の部」と書く */
+function divisionOf(mode: Mode): string | undefined {
+  const difficulty = difficultyOf(mode);
+  return difficulty === "normal" ? undefined : `${DIFFICULTY_LABELS[difficulty].name}の部`;
+}
 
 const HEADINGS: Record<Exclude<PlayResult["outcome"], "goal">, string> = {
   fell: "転んだ！",
@@ -64,7 +70,13 @@ export function ResultScreen({
       className={`overlay result-screen result-screen--${result.outcome} result-screen--${layout}`}
     >
       {result.outcome === "goal" ? (
-        <Certificate layout={layout} teamName={view.teamName} timeMs={result.timeMs} rank={rank} />
+        <Certificate
+          layout={layout}
+          teamName={view.teamName}
+          timeMs={result.timeMs}
+          rank={rank}
+          division={divisionOf(view.mode)}
+        />
       ) : (
         <Record
           title={HEADINGS[result.outcome]}
@@ -105,11 +117,13 @@ function Certificate({
   teamName,
   timeMs,
   rank,
+  division,
 }: {
   layout: ResultLayout;
   teamName: string | undefined;
   timeMs: number;
   rank: number | undefined;
+  division: string | undefined;
 }) {
   const [whole, fraction] = splitSeconds(timeMs);
   const stamp = rank !== undefined && (
@@ -124,6 +138,7 @@ function Certificate({
         <h1 id="result-title" className="certificate-title">
           賞状
         </h1>
+        {division && <p className="certificate-division">{division}</p>}
         {teamName && (
           <p className="certificate-team">
             {teamName}
@@ -149,6 +164,7 @@ function Certificate({
         <span id="result-title" className="certificate-title" role="heading" aria-level={1}>
           賞状
         </span>
+        {division && <span className="certificate-division">{division}</span>}
         {teamName && (
           <span className="certificate-team">
             {teamName}
