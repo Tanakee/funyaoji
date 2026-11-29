@@ -1,6 +1,7 @@
 @import "../shared/fonts/fonts.css";
 /* トップは JavaScript を読まないので、`applyFontSet()` を通さず、A の組を直に読む */
 @import "../shared/fonts/set-a.css";
+@import "./run-loop.css";
 
 /* トップのページ（/）。色の値の決まりは docs/screens.md の「色・フォント・刷り」 */
 :root {
@@ -233,18 +234,36 @@ body {
   stroke-width: 3;
   stroke-linecap: round;
 }
-.knot,
-.seats rect {
+.knot {
   stroke: var(--ink);
   stroke-width: 3;
 }
+/* 3コマ目の糸は、スクリーンの糸に合わせて細くする */
+.run .string-outline {
+  stroke-width: 4.5;
+}
+.run .string {
+  stroke-width: 2.5;
+}
 .ground {
   fill: var(--ground);
+}
+.track {
+  stroke: var(--surface);
+  stroke-width: 3;
 }
 .speed {
   stroke: var(--ink-soft);
   stroke-width: 4;
   stroke-linecap: round;
+}
+
+/* 絵で使う QR とフィルターの置き場。display: none の SVG の中のフィルターは、効かないブラウザがあるので、大きさを 0 にして隠す */
+.defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }
 
 .for-phone {
@@ -263,7 +282,7 @@ body {
       "strip"
       "join";
     align-content: center;
-    gap: 32px;
+    gap: 22px;
     min-height: 100dvh;
     padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
   }
@@ -289,13 +308,71 @@ body {
   }
   .join {
     grid-area: join;
-    gap: 14px;
+    gap: 12px;
   }
   .join-lead {
     margin: 0;
     font-size: 20px;
     font-weight: var(--font-body-strong-weight);
     text-align: center;
+  }
+  .join-ways {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .join-way {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+    padding: 8px 8px 10px;
+    border: 3px solid var(--ink);
+    background: var(--paper);
+  }
+  .join-way svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .join-way .ink-line {
+    stroke-width: 3;
+  }
+  .join-way .scan {
+    stroke-width: 1.5;
+    stroke-dasharray: 4 4;
+  }
+  .join-way .finder {
+    stroke-width: 2.5;
+  }
+  .join-caption {
+    margin: 0;
+    font-size: 16px;
+    font-weight: var(--font-body-strong-weight);
+    line-height: 1.35;
+    text-align: center;
+    word-break: keep-all;
+  }
+  .code-label {
+    fill: var(--ink-soft);
+    font: var(--font-body-strong-weight) 11px var(--font-body);
+  }
+  .code {
+    fill: var(--ink);
+    font: var(--font-body-strong-weight) 30px var(--font-body);
+    letter-spacing: 0.08em;
+  }
+  .code-boxes rect {
+    fill: var(--surface);
+    stroke: var(--ink);
+    stroke-width: 1.5;
+  }
+  .code-typed {
+    fill: var(--ink);
+    font: var(--font-body-strong-weight) 10px var(--font-body);
+    text-anchor: middle;
   }
   .join .button {
     min-height: 60px;
