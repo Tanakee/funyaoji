@@ -256,6 +256,12 @@ body {
   font-weight: 700;
   text-align: center;
 }
+.throw-debug {
+  margin: 0;
+  font-size: 13px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 .throw-button {
   min-height: 48px;
   font-size: 20px;

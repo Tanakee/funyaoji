@@ -7,7 +7,12 @@ import {
   type HeckleStamp,
 } from "../shared/heckle.ts";
 import { canHeckle, canThrow, type RoomPhase } from "./model.ts";
-import { motionGranted, requestMotionPermission, startListeningShake } from "./shake.ts";
+import {
+  SHAKE_THRESHOLD,
+  motionGranted,
+  requestMotionPermission,
+  startListeningShake,
+} from "./shake.ts";
 
 /**
  * 野次のスタンプのボタン。順番待ちと野次専門の画面に出す。
@@ -113,6 +118,7 @@ function ThrowPad({ phase, onThrow }: { phase: RoomPhase | undefined; onThrow: (
       <p className="throw-hint" role="status">
         {hint}
       </p>
+      {DEBUG && motion === "on" && <ShakeDebug />}
       {(motion === "ask" || motion === "asking") && (
         <button
           type="button"
@@ -146,4 +152,50 @@ function useOpen(
     return () => clearTimeout(timer);
   }, [phase, can]);
   return open;
+}
+
+/** /play?debug のときだけ、振ったかの見分けを確かめる表示を出す */
+const DEBUG = new URLSearchParams(globalThis.location?.search ?? "").has("debug");
+
+/**
+ * 振ったかの見分けの確かめ（/play?debug）。直近1秒のいちばん強い加速度と、振ったと数えた回数を出す。
+ * プレイ中でなくても数える（玉は投げない）
+ */
+function ShakeDebug() {
+  const [view, setView] = useState({ peak: 0, shakes: 0, source: "-" });
+  useEffect(() => {
+    const samples: { at: number; magnitude: number }[] = [];
+    let shakes = 0;
+    let source = "-";
+    const stop = startListeningShake(
+      () => shakes++,
+      (sample) => {
+        source =
+          sample.source === "plain"
+            ? "重力なし"
+            : sample.source === "estimated"
+              ? "重力込みから推定"
+              : "-";
+        if (sample.magnitude !== undefined) {
+          samples.push({ at: performance.now(), magnitude: sample.magnitude });
+        }
+      },
+    );
+    const timer = setInterval(() => {
+      const since = performance.now() - 1000;
+      while (samples.length > 0 && samples[0]!.at < since) samples.shift();
+      const peak = samples.reduce((max, s) => Math.max(max, s.magnitude), 0);
+      setView({ peak, shakes, source });
+    }, 200);
+    return () => {
+      stop();
+      clearInterval(timer);
+    };
+  }, []);
+  return (
+    <p className="throw-debug">
+      直近1秒の最大 {view.peak.toFixed(1)} m/s²（閾値 {SHAKE_THRESHOLD}）・振った回数 {view.shakes}
+      ・{view.source}
+    </p>
+  );
 }
