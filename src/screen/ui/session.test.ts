@@ -1940,7 +1940,7 @@ describe("ScreenSession", () => {
     audio.play.mockClear();
     room([]);
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(audio.play).not.toHaveBeenCalled();
+    expect(audio.play).toHaveBeenCalledExactlyOnceWith("disconnected");
     expect(audio.setPlaying).toHaveBeenLastCalledWith(false);
     session.dispose();
   });

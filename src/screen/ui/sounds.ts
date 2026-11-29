@@ -1,3 +1,4 @@
+import oopsUrl from "./sounds/oops-trombone.mp3";
 import pistolUrl from "./sounds/pistol.mp3";
 
 export type SoundSlot =
@@ -11,6 +12,7 @@ export type SoundSlot =
   | "fell"
   | "sat"
   | "groan"
+  | "oops"
   | "hurdle"
   | "stationBell";
 
@@ -35,6 +37,8 @@ export const SOUND_FILES: Partial<Record<SoundSlot, SoundFile>> = {
   fell: { url: audioUrl("sfx/fall-dotein.mp3"), gain: 0.7 },
   sat: { url: audioUrl("sfx/fall-dosa.mp3"), gain: 0.7 },
   groan: { url: audioUrl("sfx/crowd-aa.mp3"), gain: 0.6 },
+  // 失敗のオチの「ワワワワー」。素材を使わずに合成したので、リポジトリに置ける
+  oops: { url: oopsUrl, gain: 0.6 },
 };
 
 export type SoundEffect =
@@ -45,11 +49,13 @@ export type SoundEffect =
   | "goal"
   | "fell"
   | "sat"
+  | "disconnected"
   | "hurdle"
   | "stationGoal"
   | "stationDeparture";
 
-// 最初の音だけ、ファイルを使えないときに合成音で鳴らす。
+// 最初の音と「ワワワワー」（oops）だけ、ファイルを使えないときに合成音で鳴らす。
+// 転倒・座り込みのオチは、吹き出し（0.5 秒）と結果の画面（0.9 秒）が出たあとに鳴らす。
 export const EFFECT_LAYERS: Record<SoundEffect, readonly { slot: SoundSlot; delayS: number }[]> = {
   join: [{ slot: "join", delayS: 0 }],
   countdown: [{ slot: "countdown", delayS: 0 }],
@@ -62,10 +68,16 @@ export const EFFECT_LAYERS: Record<SoundEffect, readonly { slot: SoundSlot; dela
   fell: [
     { slot: "fell", delayS: 0 },
     { slot: "groan", delayS: 0.3 },
+    { slot: "oops", delayS: 1 },
   ],
   sat: [
     { slot: "sat", delayS: 0 },
     { slot: "groan", delayS: 0.3 },
+    { slot: "oops", delayS: 1 },
+  ],
+  disconnected: [
+    { slot: "oops", delayS: 0 },
+    { slot: "groan", delayS: 0.1 },
   ],
   hurdle: [{ slot: "hurdle", delayS: 0 }],
   // 駅のゴールは、ファンファーレと歓声の代わりに発車ベルと扉の閉まる合図

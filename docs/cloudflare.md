@@ -146,7 +146,7 @@
 - Worker は `Cache-Control: public, max-age=86400` で返す。同じキーで差し替えると、ブラウザによっては1日まで前の音が鳴る。差し替えるときは、キーの名前を変えて `src/screen/ui/sounds.ts` も直す
 - ローカルで `audio-assets/` が空でも、読めなかった音は合成音で鳴るので、開発は進められる。本物の音で試すときは、本番の `/audio/<キー>` から取って、同じキーの場所に置く
 - ビルドしたもの（`npm run preview`）は `audio-assets/` を読まず、ローカルの KV から返す。試すときは、先に `--local` で上げる
-- `src/screen/ui/sounds/` のピストルの音は lumina-sfx から書き出したもので、規約でリポジトリに置ける。KV には上げない
+- `src/screen/ui/sounds/` のピストルの音（lumina-sfx から書き出したもの）と「ワワワワー」（素材を使わずに合成したもの）は、リポジトリに置ける。KV には上げない
 
 ## データや URL に影響する変更
 

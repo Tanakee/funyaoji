@@ -1304,6 +1304,7 @@ export class ScreenSession {
   private giveUp(): void {
     if (this.view.flow.kind !== "playing" || this.game === undefined) return;
     const distanceM = this.game.stop({ showResult: true });
+    this.audio.play("disconnected");
     this.dispatch({ type: "ended", result: { outcome: "disconnected", distanceM } });
   }
 
