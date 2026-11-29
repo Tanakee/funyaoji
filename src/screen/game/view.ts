@@ -21,6 +21,7 @@ import {
   type UncleArt,
 } from "./art.ts";
 import { BACKDROP_COLORS } from "./backdrop.ts";
+import { createBallView } from "./ball-view.ts";
 import {
   INITIAL_POSES,
   PART_NAMES,
@@ -369,6 +370,9 @@ export async function createView(
     parts[name] = { node, body };
     world.addChild(node);
   }
+  // 野次の玉は、おじさんの手前に描く
+  const balls = createBallView();
+  world.addChild(balls.layer);
   const head = createPartNode(loaded.head?.normal, "head");
   if (head instanceof Graphics) {
     drawHead(head);
@@ -720,6 +724,7 @@ export async function createView(
     startLabel.position.set(screenX(0) - 10 * ui, groundY - 6 * ui);
 
     course.setHurdles(state.hurdles);
+    balls.update(state.balls);
     course.layout({ screenX, groundY, ui });
 
     // ゴールしたら看板は消す。上に出る FINISH に重なり、ゴールの場所はテープと竿で分かるため

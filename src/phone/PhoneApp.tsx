@@ -83,6 +83,7 @@ export function PhoneApp({ room }: { room: string | undefined }) {
   }, []);
 
   const heckle = useCallback((stamp: HeckleStamp) => session.current?.heckle(stamp) ?? false, []);
+  const throwBall = useCallback(() => session.current?.throwBall() ?? false, []);
   const spectate = useCallback(() => {
     dispatch({ type: "tap-spectate" });
     session.current?.spectate();
@@ -143,6 +144,7 @@ export function PhoneApp({ room }: { room: string | undefined }) {
         onWatch={watch}
         onSpectate={spectate}
         onHeckle={heckle}
+        onThrow={throwBall}
         onJoinQueue={joinQueue}
         onStart={start}
         onSetTeamName={setTeamName}
@@ -162,6 +164,7 @@ function Body({
   onWatch,
   onSpectate,
   onHeckle,
+  onThrow,
   onJoinQueue,
   onStart,
   onSetTeamName,
@@ -176,6 +179,7 @@ function Body({
   onWatch: () => void;
   onSpectate: () => void;
   onHeckle: (stamp: HeckleStamp) => boolean;
+  onThrow: () => boolean;
   onJoinQueue: () => void;
   onStart: () => void;
   onSetTeamName: (name: string) => void;
@@ -226,6 +230,7 @@ function Body({
           reason={state.reason}
           phase={state.phase}
           onHeckle={onHeckle}
+          onThrow={onThrow}
           onSpectate={onSpectate}
           onCancel={onCancelWait}
         />
@@ -236,6 +241,7 @@ function Body({
           joiningQueue={state.joiningQueue}
           phase={state.phase}
           onHeckle={onHeckle}
+          onThrow={onThrow}
           onJoinQueue={onJoinQueue}
           onCancel={onCancelWait}
         />

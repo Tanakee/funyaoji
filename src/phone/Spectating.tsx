@@ -8,11 +8,13 @@ export function Spectating({
   joiningQueue,
   phase,
   onHeckle,
+  onThrow,
   onJoinQueue,
   onCancel,
 }: {
   phase: RoomPhase | undefined;
   onHeckle: (stamp: HeckleStamp) => boolean;
+  onThrow: () => boolean;
   /** 「参加列に入る」を押して、傾きの許可やサーバーの返事を待っている */
   joiningQueue: boolean;
   onJoinQueue: () => void;
@@ -23,7 +25,7 @@ export function Spectating({
       <Waiting title="野次で見ています">
         <p className="seat-waiting-hint">席が空いても入りません</p>
       </Waiting>
-      <HecklePad phase={phase} onHeckle={onHeckle} />
+      <HecklePad phase={phase} onHeckle={onHeckle} onThrow={onThrow} />
       <button type="button" className="big-button" onClick={onJoinQueue} disabled={joiningQueue}>
         参加列に入る
       </button>

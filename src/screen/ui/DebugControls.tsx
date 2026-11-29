@@ -47,6 +47,12 @@ export function DebugControls({ session, view }: { session: ScreenSession; view:
         >
           お手本 {view.debug.autoplay ? "ON" : "OFF"}
         </button>
+        {view.flow.kind === "playing" && view.balls && (
+          // 野次のスマホを振ったときと同じ
+          <button type="button" className="debug-button" onClick={() => session.throwBall()}>
+            玉を投げる
+          </button>
+        )}
         <p className="debug-actions-note">
           お手本の間も、つまみをつかんだ関節は指に従う。白い線がお手本の位置
         </p>

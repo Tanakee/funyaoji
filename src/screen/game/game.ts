@@ -4,6 +4,7 @@ import { STATION_SPEECH_LINES } from "../../shared/speech-lines.ts";
 import type { Expression } from "./art.ts";
 import type { Pose } from "./body.ts";
 import type { Scene } from "./camera.ts";
+import { randomThrow } from "./ball.ts";
 import { courseFor, type HurdlePose } from "./course.ts";
 import { UncleExpression } from "./expression.ts";
 import { modeSimOptions, type ModeSimOptions } from "./modes.ts";
@@ -328,6 +329,9 @@ export async function createGame({
       // ルームを閉じたときにも止めるので、結果の画面にするのは頼まれたときだけ
       if (options?.showResult) setScene("result");
       return Math.max(0, sim.state().distanceM);
+    },
+    throwBall() {
+      return running && !stopped && sim.throwBall(randomThrow());
     },
     destroy() {
       if (destroyed) return;

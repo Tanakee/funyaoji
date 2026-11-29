@@ -12,6 +12,7 @@ import {
   type LeftMessage,
   type PhaseMessage,
   type HeckleMessage,
+  type ThrowMessage,
   type QueuedMessage,
   type SpectatingMessage,
   type RejectedMessage,
@@ -22,7 +23,7 @@ import {
   type ServerToScreenMessage,
   type TeamNameMessage,
 } from "../shared/messages.ts";
-import { HECKLE_SERVER_INTERVAL_MS } from "../shared/heckle.ts";
+import { HECKLE_SERVER_INTERVAL_MS, THROW_SERVER_INTERVAL_MS } from "../shared/heckle.ts";
 import { parseMessage } from "../shared/parse.ts";
 import { upgradeStoredPhase, type StoredPhase } from "./stored-phase.ts";
 
@@ -106,6 +107,8 @@ export class Room extends DurableObject<Env> {
   private readonly lastMessageAt = new WeakMap<WebSocket, number>();
   /** 接続ごとに、最後に中継した野次の時刻。メモリだけに置く。休止から戻ると空になり、1回多く通ることがある */
   private readonly lastHeckleAt = new WeakMap<WebSocket, number>();
+  /** 接続ごとに、最後に中継した玉の時刻。野次と同じく、メモリだけに置く */
+  private readonly lastThrowAt = new WeakMap<WebSocket, number>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -549,13 +552,15 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  /** 参加列に並んでいるスマホから届いたもの。受け付けるのは leave・spectate・heckle だけで、ほかは捨てる */
+  /** 参加列に並んでいるスマホから届いたもの。受け付けるのは leave・spectate・heckle・throw だけで、ほかは捨てる */
   private async receiveFromQueued(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const received = parseMessage(PhoneToServerMessage, message);
     if (received?.type === "leave") {
       await this.leave(ws, undefined);
     } else if (received?.type === "heckle") {
       await this.heckle(ws, received);
+    } else if (received?.type === "throw") {
+      await this.throwBall(ws);
     } else if (received?.type === "spectate") {
       // 参加列を抜けて、野次専門になる。列の位置はとっておかない
       const { queuedAt: _, ...rest } = queuedAttachment(ws);
@@ -566,7 +571,7 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  /** 野次専門のスマホから届いたもの。受け付けるのは leave・join-queue・heckle だけで、ほかは捨てる */
+  /** 野次専門のスマホから届いたもの。受け付けるのは leave・join-queue・heckle・throw だけで、ほかは捨てる */
   private async receiveFromSpectator(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const received = parseMessage(PhoneToServerMessage, message);
     const type = received?.type;
@@ -574,6 +579,8 @@ export class Room extends DurableObject<Env> {
       await this.leave(ws, undefined);
     } else if (received?.type === "heckle") {
       await this.heckle(ws, received);
+    } else if (received?.type === "throw") {
+      await this.throwBall(ws);
     } else if (type === "join-queue") {
       // 参加列の後ろにつく。席が空いていて列に誰もいなければ、そのまま席に入る
       const { spectator: _, ...rest } = spectatorAttachment(ws);
@@ -607,6 +614,25 @@ export class Room extends DurableObject<Env> {
     if (countdownEndsAt !== undefined && now < countdownEndsAt) return;
     this.lastHeckleAt.set(ws, now);
     this.sendToScreens({ type: "heckle", stamp: message.stamp } satisfies HeckleMessage);
+  }
+
+  /**
+   * 野次の玉を、スクリーンに中継する。誰が投げたかは付けない。投げられるのは、保持している phase が
+   * 玉ありの playing で、カウントダウンが終わってから。同じ接続から THROW_SERVER_INTERVAL_MS より短い間隔で届いたものは捨てる
+   */
+  private async throwBall(ws: WebSocket): Promise<void> {
+    const now = Date.now();
+    const last = this.lastThrowAt.get(ws);
+    if (last !== undefined && now - last < THROW_SERVER_INTERVAL_MS) return;
+    const [storedPhase, countdownEndsAt] = await Promise.all([
+      this.ctx.storage.get<StoredPhase>(PHASE_KEY),
+      this.ctx.storage.get<number>(COUNTDOWN_ENDS_AT_KEY),
+    ]);
+    const phase = upgradeStoredPhase(storedPhase);
+    if (phase?.phase !== "playing" || phase.balls !== true) return;
+    if (countdownEndsAt !== undefined && now < countdownEndsAt) return;
+    this.lastThrowAt.set(ws, now);
+    this.sendToScreens({ type: "throw" } satisfies ThrowMessage);
   }
 
   /** 保持している phase を送る。カウントダウンの残りは計算し直す */
@@ -1083,7 +1109,13 @@ function phaseToReplay(
   const remaining = (countdownEndsAt ?? 0) - Date.now();
   return remaining > 0
     ? { ...phase, countdown: { ...phase.countdown, remainingMs: Math.round(remaining) } }
-    : { type: "phase", phase: "playing", mode: phase.mode, input: phase.input };
+    : {
+        type: "phase",
+        phase: "playing",
+        mode: phase.mode,
+        input: phase.input,
+        ...(phase.balls === undefined ? {} : { balls: phase.balls }),
+      };
 }
 
 /** 参加列で待っている理由。プレイ中（カウントダウンを含む）なら playing、それ以外は満員なので full */

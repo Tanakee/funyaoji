@@ -1092,6 +1092,67 @@ describe("野次のスタンプ", () => {
   });
 });
 
+describe("野次の玉", () => {
+  const playing = { type: "phase", phase: "playing", mode: "normal", input: "tilt" };
+
+  /** screen が次に受け取る throw まで読み飛ばす。届かなければ undefined */
+  async function nextThrow(screen: Client): Promise<unknown> {
+    try {
+      for (;;) {
+        const message = await screen.next();
+        if ((message as { type: string }).type === "throw") return message;
+      }
+    } catch {
+      return undefined;
+    }
+  }
+
+  test("玉ありのプレイ中だけ、列と野次専門の玉をスクリーンに中継する", async () => {
+    const roomCode = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode);
+    const queued = new Client(roomCode, "phone", "q1");
+    expect(await queued.next()).toEqual({ type: "queued", reason: "full" });
+    const watcher = new Client(roomCode, "phone", "w", true);
+    expect(await watcher.next()).toEqual({ type: "spectating" });
+
+    // 玉なしのプレイ中は捨てる
+    await screen.send(JSON.stringify({ ...playing, balls: false }));
+    expect(await watcher.next()).toEqual({ ...playing, balls: false });
+    await watcher.send(JSON.stringify({ type: "throw" }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.pending).toBe(0);
+
+    await screen.send(JSON.stringify({ ...playing, balls: true }));
+    expect(await watcher.next()).toEqual({ ...playing, balls: true });
+    await watcher.send(JSON.stringify({ type: "throw" }));
+    expect(await nextThrow(screen)).toEqual({ type: "throw" });
+    await queued.send(JSON.stringify({ type: "throw" }));
+    expect(await nextThrow(screen)).toEqual({ type: "throw" });
+
+    // 席に入っているスマホの玉と、間をあけずに届いた2つ目は捨てる
+    await phones[0]!.send(JSON.stringify({ type: "throw" }));
+    await watcher.send(JSON.stringify({ type: "throw" }));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(screen.pending).toBe(0);
+    await closeAll([screen, ...phones, queued, watcher]);
+  });
+
+  test("カウントダウンのあいだは捨て、あとから来た野次専門にも玉ありを送る", async () => {
+    const roomCode = await createRoom();
+    const screen = new Client(roomCode, "screen");
+    await screen.next();
+    const countdown = { kind: "count", durationMs: 3000, remainingMs: 1500, delayMs: {} };
+    await screen.send(JSON.stringify({ ...playing, balls: true, countdown }));
+    const watcher = new Client(roomCode, "phone", undefined, true);
+    expect(await watcher.next()).toEqual({ type: "spectating" });
+    expect(await watcher.next()).toMatchObject({ balls: true });
+    await watcher.send(JSON.stringify({ type: "throw" }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.pending).toBe(0);
+    await closeAll([screen, watcher]);
+  });
+});
+
 test("スクリーンがルームを閉じると全員に終了が届き、旧コードではスクリーンもスマホも入れない", async () => {
   const roomCode = await createRoom();
   const { screen, phones } = await fillRoom(roomCode, ["reset-test-a", "reset-test-b"]);

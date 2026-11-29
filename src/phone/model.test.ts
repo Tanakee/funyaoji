@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   canHeckle,
+  canThrow,
   initialState,
   isHowtoReady,
   parseRoom,
@@ -629,5 +630,40 @@ describe("野次", () => {
     } as const;
     expect(canHeckle(counting, 3099)).toBe(false);
     expect(canHeckle(counting, 3100)).toBe(true);
+  });
+});
+
+describe("野次の玉", () => {
+  it("投げられるのは、玉ありのプレイ中でカウントダウンが終わってから", () => {
+    expect(canThrow(undefined, 0)).toBe(false);
+    expect(canThrow({ kind: "lobby" }, 0)).toBe(false);
+    expect(canThrow({ kind: "playing" }, 0)).toBe(false);
+    expect(canThrow({ kind: "playing", balls: false }, 0)).toBe(false);
+    expect(canThrow({ kind: "playing", balls: true }, 0)).toBe(true);
+    const counting = {
+      kind: "playing",
+      balls: true,
+      countdown: { kind: "count", durationMs: 3000, endsAt: 3100 },
+    } as const;
+    expect(canThrow(counting, 3099)).toBe(false);
+    expect(canThrow(counting, 3100)).toBe(true);
+  });
+
+  it("順番待ちと野次専門は、phase の玉のあり・なしを覚える。席のスマホは覚えない", () => {
+    const playing = message({
+      type: "phase",
+      phase: "playing",
+      mode: "normal",
+      input: "tilt",
+      balls: true,
+    });
+    const spectating = run([{ type: "tap-watch" }, message({ type: "spectating" }), playing]);
+    expect(spectating).toMatchObject({
+      kind: "spectating",
+      phase: { kind: "playing", balls: true },
+    });
+    const joined = run([...grantedEvents, message({ type: "joined", joint: "leftHip" }), playing]);
+    expect(joined).toMatchObject({ kind: "joined", phase: { kind: "playing" } });
+    expect(joined.kind === "joined" && "balls" in joined.phase).toBe(false);
   });
 });

@@ -32,6 +32,8 @@ interface PhoneSession {
   joinQueue(): void;
   /** 野次のスタンプを送る。送れたら true */
   heckle(stamp: HeckleStamp): boolean;
+  /** 野次の玉入れの玉を投げる。送れたら true */
+  throwBall(): boolean;
   send(message: StartMessage | RetryMessage | ReadyMessage | SetTeamNameMessage): boolean;
   /** 操作方法を切り替える。スクリーンが phase で知らせてくる。同じものなら何もしない */
   setInput(input: InputMethod): void;
@@ -215,6 +217,11 @@ export function startSession(
       // 席に入っているときは送らない。サーバーも捨てる
       if (joined || leaving) return false;
       return connection.send({ type: "heckle", stamp });
+    },
+    throwBall() {
+      // スタンプと同じく、席に入っているときは送らない
+      if (joined || leaving) return false;
+      return connection.send({ type: "throw" });
     },
     leave() {
       if (leaving) return;

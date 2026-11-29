@@ -7,6 +7,7 @@ import { BODY_MASS, HARD_MOTOR, MOTOR, NEUTRAL_INPUTS, STEP_S } from "./body.ts"
 import { demoGait as gait } from "./demo.ts";
 import { moveInputs } from "./keyboard.ts";
 import { OBSTACLE_COURSE, floorHeightAt, type Block } from "./course.ts";
+import { BALL, type BallThrow } from "./ball.ts";
 import { GOAL_M, SIT_HEIGHT_M, SIT_MS, Sim, initPhysics } from "./sim.ts";
 import type { JointInputs } from "./types.ts";
 
@@ -405,5 +406,103 @@ describe("ハードの Sim", () => {
     const first = replay(record, { hard: true });
     expect(first.result).toMatchObject({ outcome: "goal" });
     expect(replay(record, { hard: true })).toEqual(first);
+  });
+});
+
+describe("野次の玉", () => {
+  /** 立ったまま t 秒に玉を投げ、limitSec 秒まで進める */
+  function standAndThrow(sim: Sim, throws: { atSec: number; spec: BallThrow }[], limitSec: number) {
+    sim.start();
+    const pending = [...throws];
+    for (let t = 0; t < limitSec && sim.state().status === "running"; t += FRAME) {
+      while (pending.length > 0 && pending[0]!.atSec <= t) sim.throwBall(pending.shift()!.spec);
+      sim.advance(NEUTRAL, FRAME);
+    }
+    return sim.state();
+  }
+
+  test("走っていないときは投げない", () => {
+    const sim = new Sim();
+    expect(sim.throwBall({ side: 1, height: 0.5, aim: 0.5 })).toBe(false);
+    expect(sim.state().balls).toBeUndefined();
+    sim.free();
+    const practice = new Sim({ practice: true });
+    expect(practice.throwBall({ side: 1, height: 0.5, aim: 0.5 })).toBe(false);
+    practice.free();
+  });
+
+  test("投げないときは、玉を状態に入れない", () => {
+    const sim = new Sim();
+    expect(run(sim, () => NEUTRAL, 1).balls).toBeUndefined();
+    sim.free();
+  });
+
+  test.each([
+    { hard: false, side: -1 as const },
+    { hard: false, side: 1 as const },
+    { hard: true, side: -1 as const },
+    { hard: true, side: 1 as const },
+  ])("1個当たっても、立っていれば倒れない（ハード：$hard、向き：$side）", ({ hard, side }) => {
+    for (const aim of [0, 0.5, 1]) {
+      const sim = new Sim({ hard });
+      const torsoBefore = (() => {
+        sim.start();
+        sim.advance(NEUTRAL, 1);
+        return sim.state().poses.torso;
+      })();
+      sim.throwBall({ side, height: 0.5, aim });
+      let moved = 0;
+      for (let t = 0; t < 4 && sim.state().status === "running"; t += FRAME) {
+        sim.advance(NEUTRAL, FRAME);
+        moved = Math.max(moved, Math.abs(sim.state().poses.torso.x - torsoBefore.x));
+      }
+      expect(sim.state().status).toBe("running");
+      // 当たって、体がよろける
+      expect(moved).toBeGreaterThan(0.02);
+      sim.free();
+    }
+  });
+
+  test("続けて当たると倒れることがある", () => {
+    const sim = new Sim({ hard: true });
+    const throws = [0, 1].map((i) => ({
+      atSec: 1.5 + i * 0.4,
+      spec: { side: 1 as const, height: 0.5, aim: 0.8 },
+    }));
+    expect(standAndThrow(sim, throws, 8).result?.outcome).toBe("fell");
+    sim.free();
+  });
+
+  test("玉は地面に転がり、投げてから決まった時間で消える", () => {
+    const sim = new Sim();
+    sim.start();
+    sim.advance(NEUTRAL, 0.5);
+    sim.throwBall({ side: -1, height: 0.5, aim: 0.5 });
+    sim.advance(NEUTRAL, BALL.lifetimeMs / 1000 - 0.5);
+    const ball = sim.state().balls?.[0];
+    expect(ball).toBeDefined();
+    expect(ball!.y).toBeLessThan(BALL.radiusM + 0.05);
+    sim.advance(NEUTRAL, 0.6);
+    expect(sim.state().balls).toBeUndefined();
+    sim.free();
+  });
+
+  test("同時に置く数を超えたら、古い玉から消す", () => {
+    const sim = new Sim();
+    sim.start();
+    sim.advance(NEUTRAL, 0.1);
+    for (let i = 0; i < BALL.maxBalls + 2; i++) sim.throwBall({ side: 1, height: 1, aim: 1 });
+    const ids = sim.state().balls?.map((b) => b.id);
+    expect(ids).toEqual(Array.from({ length: BALL.maxBalls }, (_, i) => i + 2));
+    sim.free();
+  });
+
+  test("同じ投げ方なら、同じに動く", () => {
+    const throws = [{ atSec: 1, spec: { side: 1 as const, height: 0.3, aim: 0.7 } }];
+    const a = new Sim();
+    const b = new Sim();
+    expect(standAndThrow(a, throws, 3)).toEqual(standAndThrow(b, throws, 3));
+    a.free();
+    b.free();
   });
 });

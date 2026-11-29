@@ -14,12 +14,14 @@ export function WaitingForSeat({
   reason,
   phase,
   onHeckle,
+  onThrow,
   onSpectate,
   onCancel,
 }: {
   reason: keyof typeof TITLES;
   phase: RoomPhase | undefined;
   onHeckle: (stamp: HeckleStamp) => boolean;
+  onThrow: () => boolean;
   /** 「参加列を抜ける」。野次専門になる */
   onSpectate: () => void;
   onCancel: () => void;
@@ -29,7 +31,7 @@ export function WaitingForSeat({
       <Waiting title={TITLES[reason]}>
         <p className="seat-waiting-hint">席が空くまで待とう</p>
       </Waiting>
-      <HecklePad phase={phase} onHeckle={onHeckle} />
+      <HecklePad phase={phase} onHeckle={onHeckle} onThrow={onThrow} />
       <button type="button" className="phone-button leave-button" onClick={onSpectate}>
         参加列を抜ける
       </button>

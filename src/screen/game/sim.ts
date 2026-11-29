@@ -28,6 +28,7 @@ import {
   hurdleParts,
   stepOutline,
 } from "./course.ts";
+import { BALL, ballLaunch, type BallPose, type BallThrow } from "./ball.ts";
 import type { GameResult, JointInputs } from "./types.ts";
 
 export const GOAL_M = 10;
@@ -43,11 +44,13 @@ const GRAVITY = 9.81;
 const PRACTICE_LIFT_M = 0.2;
 // 吊った脚は、足の重みで少し傾いた所に約4秒で落ち着く。先に進めておき、練習の始めに動かしていない脚が揺れないようにする
 const PRACTICE_SETTLE_S = 5;
-// 体は地面とだけ当たる。左右の脚は互いにすり抜ける。障害物（倒れるハードルも）は地面と同じ組にする
+// 体は地面と玉にだけ当たる。左右の脚は互いにすり抜ける。障害物（倒れるハードルも）は地面と同じ組にする。
+// 玉（野次が投げる）は地面と体に当たり、玉どうしはすり抜ける。玉が無ければ、組の決まりは物理を変えない
 const GROUP_GROUND = (0x0001 << 16) | 0xffff;
+const GROUP_BALL = (0x0004 << 16) | 0x0003;
 /** ハードルがこの角度（rad）より傾いたら、倒れたとみなす。倒れ切る少し前（地面に当たる音の時刻）にする */
 const HURDLE_KNOCKED_RAD = 1.1;
-const GROUP_BODY = (0x0002 << 16) | 0x0001;
+const GROUP_BODY = (0x0002 << 16) | 0x0005;
 
 export type RunStatus = "ready" | "running" | "ended";
 
@@ -64,6 +67,11 @@ export interface SimState {
    * ハードルの無いコースでは入れない（物理の指紋が、この形をそのまま読むため。scripts/rl/env.ts）
    */
   hurdles?: HurdlePose[];
+  /**
+   * 野次が投げた玉の、いまの位置と傾き。古い順。
+   * 玉が無いときは入れない（物理の指紋が、この形をそのまま読むため。scripts/rl/env.ts）
+   */
+  balls?: BallPose[];
 }
 
 /** 部位の位置・傾きと、速度・回る速さ（rad/s） */
@@ -198,6 +206,9 @@ export class Sim {
   /** コースのハードルの体と部品。倒れたかは knocked に覚える */
   private readonly hurdles: { body: RAPIER.RigidBody; parts: HurdlePart[]; knocked: boolean }[] =
     [];
+  /** 野次が投げた玉。古い順。bornMs は投げた時刻（物理の時間） */
+  private readonly balls: { id: number; body: RAPIER.RigidBody; bornMs: number }[] = [];
+  private nextBallId = 0;
 
   constructor(options: SimOptions = {}) {
     this.stepS = options.stepS ?? STEP_S;
@@ -319,6 +330,7 @@ export class Sim {
     this.world.step();
     if (this.practice) return;
     this.steps++;
+    this.dropOldBalls();
     for (const h of this.hurdles) {
       if (!h.knocked && Math.abs(wrapAngle(h.body.rotation())) > HURDLE_KNOCKED_RAD) {
         h.knocked = true;
@@ -336,6 +348,46 @@ export class Sim {
     } else if (touchesGround(poses.torso, (x) => this.floorAt(x)) || sat) {
       this.end({ outcome: "fell", distanceM });
     }
+  }
+
+  /**
+   * 野次の玉を、おじさんに向けて投げる（docs/game.md の「玉入れの玉」）。走っているときだけ投げ、投げたら true。
+   * 画面の外から、throwSpec の向きと狙いで胴のあたりへ飛ばす。BALL.maxBalls を超えたら、古い玉から消す
+   */
+  throwBall(throwSpec: BallThrow): boolean {
+    if (this.practice || this.status !== "running") return false;
+    const t = this.bodies.torso.translation();
+    const launch = ballLaunch({ x: t.x, y: t.y }, throwSpec, GRAVITY);
+    const body = this.world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(launch.x, launch.y)
+        .setLinvel(launch.vx, launch.vy)
+        .setCcdEnabled(true),
+    );
+    this.world.createCollider(
+      RAPIER.ColliderDesc.ball(BALL.radiusM)
+        .setDensity(BALL.massKg / (Math.PI * BALL.radiusM ** 2))
+        .setFriction(BALL.friction)
+        .setRestitution(BALL.restitution)
+        .setCollisionGroups(GROUP_BALL),
+      body,
+    );
+    this.balls.push({ id: this.nextBallId++, body, bornMs: this.steps * this.stepS * 1000 });
+    while (this.balls.length > BALL.maxBalls) this.removeBall(0);
+    return true;
+  }
+
+  /** 投げてから BALL.lifetimeMs たった玉を消す */
+  private dropOldBalls(): void {
+    const nowMs = this.steps * this.stepS * 1000;
+    while (this.balls.length > 0 && nowMs - this.balls[0]!.bornMs >= BALL.lifetimeMs) {
+      this.removeBall(0);
+    }
+  }
+
+  private removeBall(index: number): void {
+    const [ball] = this.balls.splice(index, 1);
+    if (ball) this.world.removeRigidBody(ball.body);
   }
 
   /**
@@ -395,11 +447,16 @@ export class Sim {
       const t = body.translation();
       return { x: t.x, y: t.y, rot: body.rotation(), knocked };
     });
+    const balls = this.balls.map(({ id, body }) => {
+      const t = body.translation();
+      return { id, x: t.x, y: t.y, rot: body.rotation() };
+    });
     return {
       ...this.readPose(),
       status: this.status,
       result: this.result,
       ...(hurdles.length > 0 ? { hurdles } : {}),
+      ...(balls.length > 0 ? { balls } : {}),
     };
   }
 
