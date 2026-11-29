@@ -20,7 +20,7 @@ import {
   type Expression,
   type UncleArt,
 } from "./art.ts";
-import { BACKDROP_COLORS, createBackdrop } from "./backdrop.ts";
+import { BACKDROP_COLORS } from "./backdrop.ts";
 import {
   INITIAL_POSES,
   PART_NAMES,
@@ -35,6 +35,9 @@ import { createHowtoLabels } from "./howto-labels.ts";
 import { CAMERA, Camera, type Scene } from "./camera.ts";
 import type { Block } from "./course.ts";
 import { createCourseView } from "./course-view.ts";
+import type { Stage } from "./stage.ts";
+import { createStageBackdrop } from "./stage-backdrop.ts";
+import { createStationCourseView } from "./station-course-view.ts";
 import { bottomRightControlsLeft, SCREEN_LAYOUT, screenScale } from "./layout.ts";
 import { MOMENT_CHARS, createMomentsView } from "./moments-view.ts";
 import type { MomentFrame, SfxStyle } from "./moments.ts";
@@ -150,6 +153,7 @@ export interface View {
   readonly sfx: string | undefined;
   /** コースの障害物（course.ts）を描き直す。障害物の無いモードは空を渡す */
   setCourse(course: readonly Block[]): void;
+  setStage(stage: Stage): void;
   /** moment は瞬間の演出の、このフレームの値（moments.ts） */
   render(state: SimState, inputs: JointInputs, dtSec: number, moment: MomentFrame): void;
   destroy(): void;
@@ -298,7 +302,10 @@ export async function createView(
   const observer = new ResizeObserver(() => app.queueResize());
   observer.observe(container);
 
-  const backdrop = createBackdrop(app.renderer);
+  const backdrop = createStageBackdrop(app.renderer);
+  let stage: Stage = "schoolyard";
+  // setStage と setCourse はどちらが先に来てもよいように、最後のコースを覚えて、ステージが変わったら描き直す
+  let courseBlocks: readonly Block[] = [];
   // 重なりの順：ルーラー → 後ろの糸 → おじさん → 支え糸 → 汗 → 砂ぼこり → 前の糸 → 手 → 部位の名前 → 吹き出し → HUD
   const ruler = new Graphics();
   const labelLayer = new Container();
@@ -482,6 +489,14 @@ export async function createView(
     puppeteer.setSeats(seats);
   }
 
+  const stationCourse = createStationCourseView(label);
+  function placeCourse(): void {
+    course.setCourse(stage === "station" ? [] : courseBlocks);
+    stationCourse.setCourse(stage === "station" ? courseBlocks : []);
+  }
+  world.addChildAt(stationCourse.art, world.getChildIndex(course.art));
+  scenery.addChildAt(stationCourse.signs, scenery.getChildIndex(course.signs));
+
   function rebuildTextsWithLoadedFont(): void {
     const loadedHudFont = hudFontName("loaded");
     distanceText.style.fontFamily = loadedHudFont;
@@ -498,6 +513,7 @@ export async function createView(
     howtoLabels.rebuildTexts();
     moments.rebuildTexts();
     course.rebuildTexts();
+    stationCourse.rebuildTexts();
   }
   if (fontState === "timeout") {
     void fontsLoaded.then((loaded) => {
@@ -546,6 +562,7 @@ export async function createView(
       outcome: state.result?.outcome,
     };
     backdrop.update(frame);
+    if (stage === "station") stationCourse.layout({ screenX, groundY, ui });
     const shake = (moment.impact?.shakePx ?? 0) * ui;
     scenery.x = shake;
 
@@ -726,8 +743,15 @@ export async function createView(
     },
     render,
     setSeats,
+    setStage(next) {
+      stage = next;
+      backdrop.setStage(next);
+      moments.tape.visible = next !== "station";
+      placeCourse();
+    },
     setCourse(blocks) {
-      course.setCourse(blocks);
+      courseBlocks = blocks;
+      placeCourse();
     },
     setExpression,
     setSupport(state) {

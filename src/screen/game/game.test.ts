@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { NEUTRAL_INPUTS } from "./body.ts";
+import { STATION_COURSE } from "./course.ts";
 import { demoGait } from "./demo.ts";
 import { createGame } from "./game.ts";
 import type { SimOptions } from "./sim.ts";
@@ -34,6 +35,7 @@ vi.mock("./view.ts", () => {
       },
       setSeats() {},
       setCourse() {},
+      setStage() {},
       setExpression() {},
       setSupport(state) {
         support = state;
@@ -272,6 +274,23 @@ test("座り込みは、終わった瞬間に sat を知らせ、結果も sat �
     now += 901;
     frame?.(1 / 60);
     expect(onEnd).toHaveBeenCalledExactlyOnceWith({ outcome: "sat", distanceM: 0 }, "膝がー！");
+  } finally {
+    game.destroy();
+  }
+});
+
+test("駅では練習を平地で行い、本番で駅のコースを使う", async () => {
+  const game = await createGame({
+    container: {} as HTMLElement,
+    inputs: { ...NEUTRAL_INPUTS },
+    onEnd() {},
+  });
+  try {
+    game.practice("station");
+    frame?.(1 / 60);
+    expect(window.__funyaojiGame?.stage).toBe("station");
+    game.reset("station");
+    expect(created.slice(1)).toEqual([{ practice: true }, { course: STATION_COURSE }]);
   } finally {
     game.destroy();
   }

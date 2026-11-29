@@ -1,0 +1,251 @@
+// 駅の背景。遠景と中景は焼いて繰り返し、改札と電車は世界の座標に置く
+import {
+  Container,
+  Graphics,
+  Rectangle,
+  RenderLayer,
+  Sprite,
+  TilingSprite,
+  type Renderer,
+} from "pixi.js";
+import {
+  BACKDROP_COLORS,
+  MARKS_FROM_M,
+  MARKS_TO_M,
+  bakeTile,
+  drawChalkMark,
+  type Backdrop,
+  type BackdropFrame,
+} from "./backdrop.ts";
+import { GOAL_M } from "./sim.ts";
+import { loadStationArt, type StationArt } from "./station-load.ts";
+
+const { paper, paperGrainA, camel, face, ink } = BACKDROP_COLORS;
+const TRAIN_DOOR_CENTER_M = 9.85;
+const TRAIN_DOOR_CENTER_PX = (383 + 492) / 2;
+const TRAIN_PX_PER_M = (492 - 383) / 1.3;
+const TRAIN_SILL_Y = 418;
+const GATE_PX_PER_M = 160;
+const WHITE_LINE_Y = 78;
+
+function addPiece(
+  root: Container,
+  texture: StationArt[keyof StationArt],
+  x: number,
+  y: number,
+  scale: number,
+): void {
+  if (!texture) return;
+  const piece = new Sprite({ texture, x, y });
+  piece.scale.set(scale);
+  root.addChild(piece);
+}
+
+function createStationTrain(front: RenderLayer) {
+  const node = new Container();
+  const leftDoor = new Sprite({
+    x: 383 - TRAIN_DOOR_CENTER_PX,
+    y: 203 - TRAIN_SILL_Y,
+    visible: false,
+  });
+  const rightDoor = new Sprite({
+    x: 437 - TRAIN_DOOR_CENTER_PX,
+    y: 203 - TRAIN_SILL_Y,
+    visible: false,
+  });
+  node.addChild(leftDoor, rightDoor);
+  return {
+    node,
+    leftDoor,
+    rightDoor,
+    // 描画順だけを変え、戸の位置と拡大率は電車の Container に従わせる
+    setDoorLayer(layer: "back" | "front") {
+      if (layer === "front") front.attach(leftDoor, rightDoor);
+      else front.detach(leftDoor, rightDoor);
+    },
+    setArt({ train, doorLeafLeft, doorLeafRight }: StationArt) {
+      if (!train) return;
+      const body = new Sprite({ texture: train, x: -TRAIN_DOOR_CENTER_PX });
+      body.anchor.set(0, TRAIN_SILL_Y / train.height);
+      node.addChildAt(body, 0);
+      if (doorLeafLeft) leftDoor.texture = doorLeafLeft;
+      if (doorLeafRight) rightDoor.texture = doorLeafRight;
+    },
+  };
+}
+
+function bakeStationLayer(renderer: Renderer, root: Container, width: number, height: number) {
+  const texture = renderer.generateTexture({
+    target: root,
+    frame: new Rectangle(0, 0, width, height),
+    resolution: 2,
+    antialias: true,
+  });
+  root.destroy({ children: true });
+  return texture;
+}
+
+function createRoofTile(renderer: Renderer, art: StationArt) {
+  if (!art.roof) return undefined;
+  const root = new Container();
+  const height = 300;
+  const width = 522;
+  const scale = width / art.roof.width;
+  addPiece(root, art.roof, 0, height, scale);
+  addPiece(root, art.roof, width, height, scale);
+  if (art.sign) addPiece(root, art.sign, 42, 66, 200 / art.sign.width);
+  if (art.clock) addPiece(root, art.clock, width + 96, 66, 60 / art.clock.height);
+  return bakeStationLayer(renderer, root, width * 2, height);
+}
+
+function createCommuterTile(renderer: Renderer, art: StationArt) {
+  if (!art.commutersA && !art.commutersB) return undefined;
+  const root = new Container();
+  const height = 110;
+  if (art.commutersA) addPiece(root, art.commutersA, 26, height, height / art.commutersA.height);
+  if (art.commutersB) addPiece(root, art.commutersB, 421, height, height / art.commutersB.height);
+  return bakeStationLayer(renderer, root, 780, height);
+}
+
+export function createStationBackdrop(renderer: Renderer): Backdrop & {
+  train: ReturnType<typeof createStationTrain>;
+} {
+  const back = new Container();
+  const ground = new Container();
+  const front = new RenderLayer();
+  const train = createStationTrain(front);
+  // 配置の更新と発車時の移動を別の Container に持たせる
+  const trainPlacement = new Container();
+  trainPlacement.addChild(train.node);
+  const skyTexture = bakeTile(
+    renderer,
+    new Graphics().rect(0, 0, 8, 8).fill(paper).circle(2, 3, 0.7).fill(paperGrainA),
+    8,
+    8,
+  );
+  const platformTexture = bakeTile(
+    renderer,
+    new Graphics().rect(0, 0, 8, 8).fill(paper).circle(2, 2, 0.9).circle(6, 6, 0.9).fill(camel),
+    8,
+    8,
+  );
+  const sky = new TilingSprite({ texture: skyTexture });
+  const roof = new TilingSprite({ alpha: 0.65, visible: false });
+  const commuters = new TilingSprite({ alpha: 0.68, visible: false });
+  const gate = new Sprite();
+  gate.anchor.x = 1;
+  back.addChild(sky, roof, commuters, trainPlacement, gate);
+
+  const platform = new TilingSprite({ texture: platformTexture });
+  const lines = new Graphics();
+  const marks = new Graphics();
+  ground.addChild(platform, lines, marks);
+
+  let drawnKey = "";
+  let releaseArt: (() => void) | undefined;
+  void loadStationArt().then(({ frames, release }) => {
+    if (back.destroyed) {
+      release();
+      return;
+    }
+    releaseArt = release;
+    const roofTexture = createRoofTile(renderer, frames);
+    if (roofTexture) {
+      roof.texture = roofTexture;
+      roof.visible = true;
+    }
+    const commuterTexture = createCommuterTile(renderer, frames);
+    if (commuterTexture) {
+      commuters.texture = commuterTexture;
+      commuters.visible = true;
+    }
+    if (frames.ticketGate) {
+      gate.texture = frames.ticketGate;
+      gate.anchor.y = frames.ticketGate.defaultAnchor?.y ?? 1;
+    }
+    train.setArt(frames);
+    drawnKey = "";
+  });
+
+  const layers = [
+    [roof, 0.12, 290],
+    [commuters, 0.3, 370],
+  ] as const;
+  return {
+    back,
+    ground,
+    front,
+    train,
+    update({ width, height, ui, groundY, pxPerM, worldOriginX }: BackdropFrame) {
+      const key = `${width}|${height}|${ui}|${groundY}|${pxPerM}`;
+      if (key !== drawnKey) {
+        drawnKey = key;
+        sky.setSize(width, height);
+        sky.tileScale.set(ui);
+        platform.y = groundY;
+        platform.setSize(width, Math.max(0, height - groundY));
+        platform.tileScale.set(ui);
+        for (const [sprite] of layers) {
+          const tileHeight = sprite.texture.height * ui;
+          sprite.setSize(width, tileHeight);
+          sprite.y = groundY - tileHeight;
+          sprite.tileScale.set(ui);
+        }
+        gate.scale.set(pxPerM / GATE_PX_PER_M);
+        trainPlacement.scale.set(pxPerM / TRAIN_PX_PER_M);
+
+        const edgeY = groundY + 1.5 * ui;
+        const whiteY = groundY + WHITE_LINE_Y * ui;
+        lines
+          .clear()
+          .moveTo(0, edgeY)
+          .lineTo(width, edgeY)
+          .stroke({ color: ink, width: 3 * ui })
+          .moveTo(0, whiteY)
+          .lineTo(width, whiteY)
+          .stroke({ color: face, width: 5 * ui });
+
+        marks.clear();
+        drawChalkMark(marks, 0, groundY, 12 * ui, Math.max(0, height - groundY));
+        for (let m = MARKS_FROM_M; m <= MARKS_TO_M; m++) {
+          drawChalkMark(marks, m * pxPerM, groundY, 8 * ui, (m % 5 === 0 ? 26 : 16) * ui);
+        }
+        const goalX = GOAL_M * pxPerM;
+        marks
+          .poly([
+            goalX - 8 * ui,
+            whiteY - 6 * ui,
+            goalX,
+            whiteY - 17 * ui,
+            goalX + 8 * ui,
+            whiteY - 6 * ui,
+          ])
+          .fill(face)
+          .moveTo(goalX - 14 * ui, whiteY + 5 * ui)
+          .lineTo(goalX + 14 * ui, whiteY + 5 * ui)
+          .stroke({ color: face, width: 3 * ui });
+      }
+
+      for (const [sprite, parallax, center] of layers) {
+        sprite.tilePosition.x = width / 2 - center * ui + (worldOriginX - width / 2) * parallax;
+      }
+      platform.tilePosition.x = worldOriginX;
+      marks.x = worldOriginX;
+      gate.position.set(worldOriginX - 0.7 * pxPerM, groundY);
+      trainPlacement.position.set(worldOriginX + TRAIN_DOOR_CENTER_M * pxPerM, groundY);
+    },
+    setBuntingVisible() {},
+    setSeats() {},
+    destroy() {
+      train.setDoorLayer("back");
+      if (roof.visible) roof.texture.destroy(true);
+      if (commuters.visible) commuters.texture.destroy(true);
+      front.destroy();
+      back.destroy({ children: true });
+      ground.destroy({ children: true });
+      skyTexture.destroy(true);
+      platformTexture.destroy(true);
+      releaseArt?.();
+    },
+  };
+}

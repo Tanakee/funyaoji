@@ -3,15 +3,16 @@ import type { Mode } from "../../shared/messages.ts";
 /**
  * ロビーの「本日の種目」の札（docs/screens.md の「ロビー」）。モード（Mode）を、種目と「おじさん」の難しさの2つの段に分けて見せる。
  * 持つ値はモードのままで、種目と難しさはモードから決まる。10m走×ノーマルは normal、10m走×もっとふにゃふにゃは hard、
- * 障害物競走は obstacle。障害物競走のもっとふにゃふにゃは物理が無いので選べない
+ * 障害物競走は obstacle、駆け込み乗車は station。どちらも難しさはノーマルのみ
  */
-export type Course = "dash" | "obstacle";
+export type Course = "dash" | "obstacle" | "station";
 export type Difficulty = "normal" | "floppy";
 
-export const COURSES: readonly Course[] = ["dash", "obstacle"];
+// 駆け込み乗車は URL の初期値で選ぶ。本日の種目の札には既存の2種目を並べる
+export const COURSES = ["dash", "obstacle"] as const;
 export const DIFFICULTIES: readonly Difficulty[] = ["normal", "floppy"];
 
-export const COURSE_LABELS: Record<Course, { order: string; name: string }> = {
+export const COURSE_LABELS: Record<(typeof COURSES)[number], { order: string; name: string }> = {
   dash: { order: "第一種目", name: "10m走" },
   obstacle: { order: "第二種目", name: "障害物競走" },
 };
@@ -27,13 +28,15 @@ export const MODE_LABELS: Record<Mode, string> = {
   normal: "10m走・ノーマル",
   hard: "10m走・もっとふにゃふにゃ",
   obstacle: "障害物競走",
+  station: "駆け込み乗車",
 };
 
-export const courseOf = (mode: Mode): Course => (mode === "obstacle" ? "obstacle" : "dash");
+export const courseOf = (mode: Mode): Course =>
+  mode === "obstacle" || mode === "station" ? mode : "dash";
 
 export const difficultyOf = (mode: Mode): Difficulty => (mode === "hard" ? "floppy" : "normal");
 
-/** その組を選べるか。障害物競走はノーマルだけ */
+/** その組を選べるか。難しさを選べるのは10m走だけ */
 export const canChoose = (course: Course, difficulty: Difficulty): boolean =>
   course === "dash" || difficulty === "normal";
 
@@ -53,7 +56,7 @@ export function withDifficulty(mode: Mode, difficulty: Difficulty): Mode {
 }
 
 function modeOf(course: Course, difficulty: Difficulty): Mode {
-  if (course === "obstacle") return "obstacle";
+  if (course !== "dash") return course;
   return difficulty === "floppy" ? "hard" : "normal";
 }
 

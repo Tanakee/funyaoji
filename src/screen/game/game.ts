@@ -3,12 +3,13 @@ import type { Joint, Mode } from "../../shared/messages.ts";
 import type { Expression } from "./art.ts";
 import type { Pose } from "./body.ts";
 import type { Scene } from "./camera.ts";
-import { OBSTACLE_COURSE, courseFor } from "./course.ts";
+import { courseFor } from "./course.ts";
 import { UncleExpression } from "./expression.ts";
 import { modeSimOptions, type ModeSimOptions } from "./modes.ts";
 import { Moments } from "./moments.ts";
 import { Sim, initPhysics, type SimReadout } from "./sim.ts";
 import { SPEECH, SpeechPicker, speechTrigger } from "./speech.ts";
+import { stageOf, type Stage } from "./stage.ts";
 import { hasSupport, type SupportState } from "./support.ts";
 import type { Game, GameOptions, GameResult, Seats } from "./types.ts";
 import { UNCLE_ART } from "./uncle-art/uncle-art.ts";
@@ -18,11 +19,11 @@ import { createView } from "./view.ts";
 const MAX_FRAME_S = 0.1;
 
 /**
- * モードの Sim の設定。障害物モードは、理論値の記録（docs/ml.md の「モードの一覧」）がまだ無いので、
+ * モードの Sim の設定。障害物モードと駅のモードは、理論値の記録（docs/ml.md の「モードの一覧」）がまだ無いので、
  * モードの一覧（modes.ts）に載せず、ノーマルの物理にコースだけを足す
  */
 function gameSimOptions(mode: Mode): ModeSimOptions {
-  return mode === "obstacle" ? { course: OBSTACLE_COURSE } : modeSimOptions(mode);
+  return mode === "normal" || mode === "hard" ? modeSimOptions(mode) : { course: courseFor(mode) };
 }
 
 declare global {
@@ -36,6 +37,7 @@ declare global {
       moment?: string;
       sfx?: string;
       scene: Scene;
+      stage: Stage;
       /** ロビーの練習で吊っているか */
       practice: boolean;
       /** いまの走りか練習のモード */
@@ -183,6 +185,7 @@ export async function createGame({
           return view.sfx;
         },
         scene,
+        stage: stageOf(mode),
         practice: practicing,
         mode,
         get support() {
@@ -216,6 +219,7 @@ export async function createGame({
       practicing = false;
       reported = false;
       stopped = false;
+      view.setStage(stageOf(mode));
       resetExpression();
       resetMoments();
       view.setSupport(hasSupport(mode) ? "attached" : "none");
@@ -235,12 +239,13 @@ export async function createGame({
     practice(nextMode) {
       mode = nextMode;
       sim.free();
-      // 練習は吊った脚を動かすだけなので、障害物モードもノーマルの物理で吊り、障害物を置かず、出さない
-      sim = new Sim({ ...gameSimOptions(mode === "obstacle" ? "normal" : mode), practice: true });
+      // 練習は吊った脚を動かすだけなので、ハード以外は障害物の無いノーマルの物理にする
+      sim = new Sim({ ...modeSimOptions(mode === "hard" ? "hard" : "normal"), practice: true });
       view.setCourse([]);
       practicing = true;
       reported = false;
       stopped = false;
+      view.setStage(stageOf(mode));
       resetExpression();
       resetMoments();
       view.setSupport("none");

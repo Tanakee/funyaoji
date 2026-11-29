@@ -1,5 +1,6 @@
 import { RANKING_TOP_COUNT, type RankingEntry } from "../../shared/api.ts";
-import { JOINTS, type Joint, type Mode, type PlayResult } from "../../shared/messages.ts";
+import * as v from "valibot";
+import { JOINTS, Mode, type Joint, type PlayResult } from "../../shared/messages.ts";
 import { SPEECH } from "../game/speech.ts";
 
 export interface ResultMock {
@@ -32,7 +33,7 @@ export function parseResultMock(search: string): ResultMock | undefined {
     return undefined;
 
   const value = query.get("mode");
-  const mode = value === "hard" || value === "obstacle" ? value : "normal";
+  const mode = v.is(Mode, value) ? value : "normal";
   const teamName = query.get("team") || "ふにゃチーム";
   const rankings = board.map((row, index) => ({ ...row, rank: index + 1, createdAt: index + 1 }));
 

@@ -361,7 +361,12 @@ export class ScreenSession {
     this.stage = stage;
     this.mock = mock;
     this.audio = audio ?? new ScreenAudioPlayer((state) => this.update({ audio: state }));
-    this.view = { ...this.view, debug: { enabled: debugEnabled, autoplay: false } };
+    const query = new URLSearchParams(globalThis.location?.search);
+    this.view = {
+      ...this.view,
+      mode: query.get("stage") === "station" ? "station" : "normal",
+      debug: { enabled: debugEnabled, autoplay: false },
+    };
   }
 
   // useSyncExternalStore に渡す
@@ -862,7 +867,7 @@ export class ScreenSession {
     ) {
       event.preventDefault();
       const [row, delta] = PROGRAM_KEYS[event.code];
-      if (row === "course") this.setCourse(step(COURSES, courseOf(this.view.mode), delta));
+      if (row === "course") this.setCourse(step<Course>(COURSES, courseOf(this.view.mode), delta));
       else this.setDifficulty(step(DIFFICULTIES, difficultyOf(this.view.mode), delta));
     } else if (debug.enabled && event.code === "Enter" && flow.kind === "lobby") {
       this.startDebug();

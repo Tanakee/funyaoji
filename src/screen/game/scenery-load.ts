@@ -18,7 +18,7 @@ export interface LoadedSceneryArt {
 
 const noop = () => undefined;
 
-function atlasLoader(url: string, data: SpritesheetData) {
+export function atlasLoader(url: string, data: SpritesheetData, name = "校庭") {
   let users = 0;
   let loading: Promise<Spritesheet | undefined> | undefined;
   let unloading = Promise.resolve();
@@ -32,7 +32,7 @@ function atlasLoader(url: string, data: SpritesheetData) {
       await sheet.parse();
       return sheet;
     } catch (error) {
-      console.warn("校庭のアトラスを読み込めませんでした", error);
+      console.warn(`${name}のアトラスを読み込めませんでした`, error);
       sheet?.destroy(false);
       if (texture) await unload();
       return undefined;
@@ -41,7 +41,7 @@ function atlasLoader(url: string, data: SpritesheetData) {
 
   function unload(): Promise<void> {
     return Assets.unload(url).catch((error: unknown) => {
-      console.warn("校庭のアトラスを解放できませんでした", error);
+      console.warn(`${name}のアトラスを解放できませんでした`, error);
     });
   }
 

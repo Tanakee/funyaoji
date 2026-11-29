@@ -190,6 +190,18 @@ async function open(audio?: ScreenAudio, teamName = "テスト", debugEnabled = 
   return session;
 }
 
+it("stage=station で開くと、デバッグなしでも駅で練習を始める", async () => {
+  vi.stubGlobal("location", {
+    href: "http://localhost/screen?stage=station",
+    search: "?stage=station",
+  });
+  const session = await open(undefined, "テスト", false);
+  expect(session.getSnapshot().mode).toBe("station");
+  expect(practiceModes).toEqual(["station"]);
+  session.setMode("normal");
+  expect(practiceModes).toEqual(["station", "normal"]);
+});
+
 describe("seatsOf", () => {
   const lobby: ScreenView = {
     room: { status: "creating" },
