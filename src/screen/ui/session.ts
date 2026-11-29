@@ -36,6 +36,7 @@ import {
 import { parseSfxStyle, parseSlowmoStyle } from "../game/moments.ts";
 import { parseBubbleStyle } from "../game/speech.ts";
 import { parseStringStyle } from "../game/strings.ts";
+import { STATION_DEPARTURE_DELAY_MS } from "../game/station-motion.ts";
 import { SUPPORT } from "../game/support.ts";
 import {
   tiltToInput,
@@ -48,7 +49,13 @@ import { INITIAL_FLOW, isFull, reduce, type Flow, type FlowEvent } from "./flow.
 import { screenGate } from "./gate.ts";
 import { prepareScreen } from "./roomConnection.ts";
 import type { ResultMock } from "./resultMock.ts";
-import { ScreenAudioPlayer, type AudioState, type ScreenAudio } from "./audio.ts";
+import {
+  clampVolume,
+  DEFAULT_VOLUME,
+  ScreenAudioPlayer,
+  type AudioState,
+  type ScreenAudio,
+} from "./audio.ts";
 import {
   COURSES,
   courseOf,
@@ -297,7 +304,7 @@ export class ScreenSession {
     mode: "normal",
     input: "tilt",
     balls: true,
-    audio: { ready: false, muted: false, unavailable: false },
+    audio: { ready: false, muted: false, unavailable: false, volume: DEFAULT_VOLUME },
     recreation: { status: "idle" },
     debug: { enabled: false, autoplay: false },
     speech: undefined,
@@ -341,6 +348,8 @@ export class ScreenSession {
   private countdownTimer: ReturnType<typeof setTimeout> | undefined;
   /** もっとふにゃふにゃのカウントダウンで、支え糸を切る予約（開始の合図の SUPPORT.cut.beforeStartMs 前） */
   private supportCutTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 駆け込み乗車で、転倒・座り込みのあと電車が出るときに鳴らす発車ベルの予約。すぐやり直したら鳴らさない */
+  private departureBellTimer: ReturnType<typeof setTimeout> | undefined;
   /** カウントダウンの最初の表示（「3」「よーい」）を出す時刻（performance.now()） */
   private countdownStartedAt = 0;
   /**
@@ -380,7 +389,12 @@ export class ScreenSession {
     this.stage = stage;
     this.mock = mock;
     this.audio = audio ?? new ScreenAudioPlayer((state) => this.update({ audio: state }));
-    this.view = { ...this.view, debug: { enabled: debugEnabled, autoplay: false } };
+    const query = new URLSearchParams(globalThis.location?.search);
+    this.view = {
+      ...this.view,
+      mode: query.get("stage") === "station" ? "station" : "normal",
+      debug: { enabled: debugEnabled, autoplay: false },
+    };
   }
 
   // useSyncExternalStore に渡す
@@ -535,6 +549,7 @@ export class ScreenSession {
     clearInterval(this.statusTimer);
     clearTimeout(this.countdownTimer);
     clearTimeout(this.supportCutTimer);
+    clearTimeout(this.departureBellTimer);
     this.clearAbsent();
     this.clearHeckles();
     cancelAnimationFrame(this.frame);
@@ -556,7 +571,15 @@ export class ScreenSession {
         container: this.stage,
         inputs: this.inputs,
         // 転倒・座り込みの音は、結果に移る前の、終わった瞬間に鳴らす。座り込みは「ドサッ」の音にする
-        onImpact: (outcome) => this.audio.play(outcome),
+        onImpact: (outcome) => {
+          this.audio.play(outcome);
+          if (this.view.mode !== "station") return;
+          clearTimeout(this.departureBellTimer);
+          this.departureBellTimer = setTimeout(
+            () => this.audio.play("stationDeparture"),
+            STATION_DEPARTURE_DELAY_MS,
+          );
+        },
         // ハードルが倒れて地面に当たる音（合成音だけ）
         onHurdleDown: () => this.audio.play("hurdle"),
         onEnd: (result, speech) => {
@@ -923,6 +946,22 @@ export class ScreenSession {
     this.update({ audio: { ...this.view.audio, muted } });
   }
 
+  /** 音量（0〜1）を変える。消していたら音を戻す。ページを開いている間だけ保つ */
+  setVolume(volume: number): void {
+    this.unlockAudio();
+    const level = clampVolume(volume);
+    this.audio.setVolume(level);
+    const { muted } = this.view.audio;
+    if (muted && level > 0) this.audio.setMuted(false);
+    this.update({ audio: { ...this.view.audio, volume: level, muted: muted && level === 0 } });
+  }
+
+  /** 音量のつまみを離したときに、参加の音を1回鳴らす。操作の中で呼ぶので、はじめる前でも鳴る */
+  previewVolume(): void {
+    this.unlockAudio();
+    this.audio.play("join");
+  }
+
   /** 4人そろっているときの開始 */
   start(): void {
     this.operate({
@@ -1257,6 +1296,7 @@ export class ScreenSession {
           // 前の走りのキーボードの入力を持ち越さない。スマホの関節は、次の tilt で上書きされる
           clearTimeout(this.countdownTimer);
           clearTimeout(this.supportCutTimer);
+          clearTimeout(this.departureBellTimer);
           // 待ちは数え直す。いま抜けている関節は、syncAbsent が改めて待ち始める
           this.clearAbsent();
           Object.assign(this.inputs, NEUTRAL_INPUTS);
@@ -1297,7 +1337,7 @@ export class ScreenSession {
       case "finish":
         // ゴールの音は FINISH と一緒に鳴らす
         clearTimeout(this.countdownTimer);
-        this.audio.play("goal");
+        this.audio.play(this.view.mode === "station" ? "stationGoal" : "goal");
         this.countdownTimer = setTimeout(() => {
           this.game?.stop({ showResult: true });
           this.dispatch({ type: "finished" });

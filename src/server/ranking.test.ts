@@ -127,6 +127,30 @@ describe("/api/rankings", () => {
     }
   });
 
+  test("障害物競走と駆け込み乗車のランキングは分かれる", async () => {
+    const tag = crypto.randomUUID().slice(0, 4);
+    await submit({ mode: "obstacle", input: "tilt", teamName: `${tag}o`, timeMs: 1 });
+    const response = await submit({
+      mode: "station",
+      input: "tilt",
+      teamName: `${tag}s`,
+      timeMs: 2,
+    });
+    expect(response.status).toBe(201);
+    for (const [mode, name] of [
+      ["obstacle", `${tag}o`],
+      ["station", `${tag}s`],
+    ] as const) {
+      const top = (await (
+        await fetch(new URL(`/api/rankings?mode=${mode}&input=tilt`, serverUrl))
+      ).json()) as RankingsResponse;
+      expect(top.mode).toBe(mode);
+      expect(top.rankings.filter((e) => e.teamName.startsWith(tag)).map((e) => e.teamName)).toEqual(
+        [name],
+      );
+    }
+  });
+
   // ローカルの Rate Limiting は時計の分の区切りで数え直すので、区切りをまたいでも断られるまで呼ぶ
   test("同じ IP から続けて保存すると、429（too-many-requests）で断る", async () => {
     const ip = crypto.randomUUID();

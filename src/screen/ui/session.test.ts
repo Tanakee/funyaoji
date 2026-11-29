@@ -4,7 +4,8 @@ import type { ConnectionState, Latency, ScreenReceived, ScreenSent } from "../..
 import { GO_DISPLAY_MS } from "../../shared/countdown.ts";
 import type { Joint, Mode } from "../../shared/messages.ts";
 import type { Game, GameOptions, JointInputs } from "../game/types.ts";
-import type { ScreenAudio } from "./audio.ts";
+import { DEFAULT_VOLUME, type ScreenAudio } from "./audio.ts";
+import { STATION_DEPARTURE_DELAY_MS } from "../game/station-motion.ts";
 import { parseResultMock } from "./resultMock.ts";
 import {
   formatAutoTeamName,
@@ -193,6 +194,18 @@ async function open(audio?: ScreenAudio, teamName = "テスト", debugEnabled = 
   return session;
 }
 
+it("stage=station で開くと、デバッグなしでも駅で練習を始める", async () => {
+  vi.stubGlobal("location", {
+    href: "http://localhost/screen?stage=station",
+    search: "?stage=station",
+  });
+  const session = await open(undefined, "テスト", false);
+  expect(session.getSnapshot().mode).toBe("station");
+  expect(practiceModes).toEqual(["station"]);
+  session.setMode("normal");
+  expect(practiceModes).toEqual(["station", "normal"]);
+});
+
 describe("seatsOf", () => {
   const lobby: ScreenView = {
     room: { status: "creating" },
@@ -206,7 +219,7 @@ describe("seatsOf", () => {
     loadProgress: 1,
     started: true,
     debug: { enabled: false, autoplay: false },
-    audio: { ready: false, muted: false, unavailable: false },
+    audio: { ready: false, muted: false, unavailable: false, volume: DEFAULT_VOLUME },
     heckles: [],
     balls: true,
     recreation: { status: "idle" },
@@ -712,7 +725,14 @@ describe("ScreenSession", () => {
     expect(session.getSnapshot().mode).toBe("obstacle");
     press("ArrowRight");
     expect(session.getSnapshot().mode).toBe("obstacle");
+    // 番外の駆け込み乗車が下の端。ノーマルだけ
     press("ArrowDown");
+    expect(session.getSnapshot().mode).toBe("station");
+    press("ArrowRight");
+    expect(session.getSnapshot().mode).toBe("station");
+    press("ArrowDown");
+    expect(session.getSnapshot().mode).toBe("station");
+    press("ArrowUp");
     expect(session.getSnapshot().mode).toBe("obstacle");
     // 10m走に戻ると、札に出ていたノーマルのまま
     press("ArrowUp");
@@ -738,6 +758,10 @@ describe("ScreenSession", () => {
     expect(session.getSnapshot().mode).toBe("obstacle");
     session.setDifficulty("floppy");
     expect(session.getSnapshot().mode).toBe("obstacle");
+    session.setCourse("station");
+    expect(session.getSnapshot().mode).toBe("station");
+    session.setDifficulty("floppy");
+    expect(session.getSnapshot().mode).toBe("station");
     session.setCourse("dash");
     expect(session.getSnapshot().mode).toBe("normal");
     session.dispose();
@@ -751,6 +775,19 @@ describe("ScreenSession", () => {
     press("ArrowRight");
     press("ArrowDown");
     expect(session.getSnapshot().mode).toBe("normal");
+    const slider = Object.assign(new HTMLElement(), {
+      closest: (selector: string) => (selector.includes("input") ? slider : null),
+    });
+    const mute = Object.assign(new HTMLElement(), {
+      closest: (selector: string) => (selector === "button" ? mute : null),
+    });
+    const start = vi.spyOn(session, "start");
+    const preventDefault = vi.fn();
+    fire("keydown", "ArrowRight", { target: slider, preventDefault });
+    fire("keydown", "Space", { target: mute, preventDefault });
+    expect(session.getSnapshot().mode).toBe("normal");
+    expect(start).not.toHaveBeenCalled();
+    expect(preventDefault).not.toHaveBeenCalled();
     session.begin();
     press("ArrowRight");
     expect(session.getSnapshot().mode).toBe("hard");
@@ -1637,6 +1674,7 @@ describe("ScreenSession", () => {
       play: vi.fn(),
       setPlaying: vi.fn(),
       setMuted: vi.fn(),
+      setVolume: vi.fn(),
       dispose: vi.fn(),
     };
     const session = await open(audio);
@@ -1650,12 +1688,61 @@ describe("ScreenSession", () => {
     session.dispose();
   });
 
+  it("「はじめる」の前に音量を変えられ、正の音量にするとミュートを解除する", () => {
+    const audio = {
+      unlock: vi.fn(),
+      play: vi.fn(),
+      setPlaying: vi.fn(),
+      setMuted: vi.fn(),
+      setVolume: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const session = new ScreenSession({} as HTMLElement, false, audio);
+    expect(session.getSnapshot().audio.volume).toBe(DEFAULT_VOLUME);
+    session.toggleMute();
+    audio.unlock.mockClear();
+    session.setVolume(-0.5);
+    expect(audio.unlock).toHaveBeenCalledBefore(audio.setVolume);
+    expect(audio.setVolume).toHaveBeenLastCalledWith(0);
+    expect(audio.setMuted.mock.calls).toEqual([[true]]);
+    expect(session.getSnapshot().audio).toMatchObject({ muted: true, volume: 0 });
+    session.setVolume(1.5);
+    expect(audio.setVolume).toHaveBeenLastCalledWith(1);
+    expect(audio.setMuted.mock.calls).toEqual([[true], [false]]);
+    session.setVolume(0.3);
+    session.setInputMethod("camera");
+    session.begin();
+    expect(session.getSnapshot()).toMatchObject({
+      started: true,
+      input: "camera",
+      audio: { muted: false, volume: 0.3 },
+    });
+    expect(audio.play).not.toHaveBeenCalled();
+  });
+
+  it("試聴では音を有効にして参加音を鳴らす", () => {
+    const audio = {
+      unlock: vi.fn(),
+      play: vi.fn(),
+      setPlaying: vi.fn(),
+      setMuted: vi.fn(),
+      setVolume: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const session = new ScreenSession({} as HTMLElement, false, audio);
+    session.previewVolume();
+    expect(audio.unlock).toHaveBeenCalledOnce();
+    expect(audio.unlock).toHaveBeenCalledBefore(audio.play);
+    expect(audio.play.mock.calls).toEqual([["join"]]);
+  });
+
   it("参加状態の再通知で参加音を重複させず、戻った関節では鳴らす", async () => {
     const audio = {
       unlock: vi.fn(),
       play: vi.fn(),
       setPlaying: vi.fn(),
       setMuted: vi.fn(),
+      setVolume: vi.fn(),
       dispose: vi.fn(),
     };
     const session = await open(audio);
@@ -1675,6 +1762,7 @@ describe("ScreenSession", () => {
       play: vi.fn(),
       setPlaying: vi.fn(),
       setMuted: vi.fn(),
+      setVolume: vi.fn(),
       dispose: vi.fn(),
     };
     const session = await open(audio);
@@ -1720,6 +1808,7 @@ describe("ScreenSession", () => {
         play: vi.fn(),
         setPlaying: vi.fn(),
         setMuted: vi.fn(),
+        setVolume: vi.fn(),
         dispose: vi.fn(),
       };
       const session = await open(audio);
@@ -1734,12 +1823,55 @@ describe("ScreenSession", () => {
     },
   );
 
+  it("駅ではゴール音を差し替え、転倒と座り込みの音に発車ベルを重ねる", async () => {
+    const audio = {
+      unlock: vi.fn(),
+      play: vi.fn(),
+      setPlaying: vi.fn(),
+      setMuted: vi.fn(),
+      setVolume: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const session = await open(audio);
+    session.setMode("station");
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    game.onEnd({ outcome: "goal", distanceM: 10, timeMs: 4000 });
+    expect(audio.play).toHaveBeenLastCalledWith("stationGoal");
+    expect(audio.play).not.toHaveBeenCalledWith("goal");
+    await vi.advanceTimersByTimeAsync(FINISH_MS);
+    for (const outcome of ["fell", "sat"] as const) {
+      press("KeyR");
+      await vi.advanceTimersByTimeAsync(1500);
+      game.onImpact?.(outcome);
+      expect(audio.play).toHaveBeenLastCalledWith(outcome);
+      // 発車ベルは、電車が出る 0.8 秒後に鳴らす
+      await vi.advanceTimersByTimeAsync(STATION_DEPARTURE_DELAY_MS);
+      expect(audio.play).toHaveBeenLastCalledWith("stationDeparture");
+      const sounds = audio.play.mock.calls.length;
+      game.onEnd({ outcome, distanceM: 1 });
+      expect(audio.play).toHaveBeenCalledTimes(sounds);
+    }
+    // 電車が出る前にやり直したら、発車ベルは鳴らさない
+    press("KeyR");
+    await vi.advanceTimersByTimeAsync(1500);
+    game.onImpact?.("fell");
+    press("KeyR");
+    const departures = audio.play.mock.calls.filter(([e]) => e === "stationDeparture").length;
+    await vi.advanceTimersByTimeAsync(STATION_DEPARTURE_DELAY_MS * 2);
+    expect(audio.play.mock.calls.filter(([e]) => e === "stationDeparture")).toHaveLength(
+      departures,
+    );
+    session.dispose();
+  });
+
   it("ロビーのクリックでも音を有効にでき、切断の結果で BGM を止める", async () => {
     const audio = {
       unlock: vi.fn(),
       play: vi.fn(),
       setPlaying: vi.fn(),
       setMuted: vi.fn(),
+      setVolume: vi.fn(),
       dispose: vi.fn(),
     };
     const session = await open(audio);
@@ -2056,6 +2188,7 @@ describe("ScreenSession", () => {
       play: vi.fn(),
       setPlaying: vi.fn(),
       setMuted: vi.fn(),
+      setVolume: vi.fn(),
       dispose: vi.fn(),
     };
     const session = await open(audio);

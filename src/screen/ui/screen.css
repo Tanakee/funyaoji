@@ -330,18 +330,23 @@ kbd {
 .event-board-rows li + li {
   border-top: calc(2 * var(--u)) dotted rgb(31 58 104 / 0.45);
 }
+/* 番外の欄は、運動会の種目と藍の二重線で区切る */
+.event-board-rows li.event-board-extra {
+  border-top: calc(5 * var(--u)) double var(--color-ink);
+}
 /*
  * 行に position（relative など）を付けない。判子の入った行に付けると、GPU を使わない Chrome で、
  * 画面の別の所（1280×720 で右下）に、行と同じ大きさの透明な四角が出た
  */
 .event-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) calc(44 * var(--u));
+  grid-template-columns: auto minmax(0, 1fr) calc(36 * var(--u));
   align-items: center;
   column-gap: calc(12 * var(--u));
   width: 100%;
-  min-height: calc(54 * var(--u));
-  padding: calc(4 * var(--u)) calc(8 * var(--u));
+  /* 番外の欄を足しても札が伸びすぎないよう、行は低めにする */
+  min-height: calc(38 * var(--u));
+  padding: calc(2 * var(--u)) calc(8 * var(--u));
   border: 0;
   background: transparent;
   color: var(--color-ink);
@@ -355,7 +360,7 @@ kbd {
   line-height: 1.2;
 }
 .event-name {
-  font-size: calc(30 * var(--u));
+  font-size: calc(27 * var(--u));
   font-weight: 900;
   line-height: 1.2;
   white-space: nowrap;
@@ -378,14 +383,14 @@ kbd {
   grid-column: 3;
   display: grid;
   place-items: center;
-  width: calc(44 * var(--u));
-  height: calc(44 * var(--u));
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
   border: calc(2 * var(--u)) solid var(--color-surface);
   border-radius: 50%;
   background: var(--color-mark);
   color: var(--color-surface);
   font-family: var(--font-display);
-  font-size: calc(24 * var(--u));
+  font-size: calc(20 * var(--u));
   line-height: 1;
   transform: rotate(-12deg);
 }
@@ -409,8 +414,8 @@ kbd {
 .difficulty-option {
   display: grid;
   align-content: center;
-  min-height: calc(54 * var(--u));
-  padding: calc(4 * var(--u)) calc(7 * var(--u));
+  min-height: calc(48 * var(--u));
+  padding: calc(3 * var(--u)) calc(7 * var(--u));
   border: calc(2 * var(--u)) solid var(--color-ink);
   background: transparent;
   color: var(--color-ink);
@@ -471,7 +476,8 @@ kbd {
 /* 0人のときのランキングの上位3つ。種目の札の下に小さく */
 .lobby-ranking {
   right: var(--safe-x);
-  top: calc(var(--safe-y) + 318 * var(--u));
+  /* 種目の札（番外の欄まで）と、変えるキーの下 */
+  top: calc(var(--safe-y) + 329 * var(--u));
   width: calc(350 * var(--u));
   padding: calc(8 * var(--u)) calc(14 * var(--u)) calc(10 * var(--u));
 }
@@ -508,7 +514,8 @@ kbd {
 /* 出場チーム。ふだんは名前だけを出し、クリックで入力欄にする */
 .team-card {
   right: var(--safe-x);
-  top: calc(var(--safe-y) + 318 * var(--u));
+  /* 種目の札（番外の欄まで）と、変えるキーの下 */
+  top: calc(var(--safe-y) + 329 * var(--u));
   width: calc(350 * var(--u));
 }
 .team-card-show,
@@ -705,6 +712,61 @@ kbd {
   margin: 0;
   font-size: 16px;
   color: var(--color-ink-soft);
+}
+
+.sound-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  line-height: 1.2;
+}
+.sound-field legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+.sound-field button,
+.operator-menu .sound-field button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: clamp(44px, calc(48 * var(--u)), 56px);
+  height: clamp(44px, calc(48 * var(--u)), 56px);
+  min-height: 0;
+  padding: 0;
+  border: 2px solid var(--color-ink);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.sound-field svg {
+  width: 55%;
+  height: 55%;
+}
+.sound-field input {
+  flex: 0 1 calc(200 * var(--u));
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--color-ink);
+}
+.sound-field output {
+  min-width: 2ch;
+  font-weight: 900;
+  text-align: right;
+}
+.sound-field[data-muted] :is(input, output) {
+  opacity: 0.45;
+}
+.sound-field p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-ink-soft);
+  font-size: 16px;
 }
 
 /* カウントダウン。ゲームの Canvas の上に重ねる */
@@ -1635,6 +1697,28 @@ html[data-debug] .restart-hint {
   flex-direction: column;
   align-items: center;
   gap: calc(20 * var(--u));
+}
+.gate-copy:has(.start-settings) {
+  gap: calc(12 * var(--u));
+}
+.start-settings {
+  box-sizing: border-box;
+  display: grid;
+  gap: calc(10 * var(--u));
+  width: min(100%, calc(460 * var(--u)));
+  padding: calc(12 * var(--u)) calc(16 * var(--u));
+  border: calc(3 * var(--u)) solid var(--color-ink);
+  background: var(--color-surface);
+  box-shadow: calc(5 * var(--u)) calc(5 * var(--u)) 0
+    color-mix(in srgb, var(--color-ink) 25%, transparent);
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  text-align: left;
+}
+.start-settings h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: max(20px, calc(24 * var(--u)));
 }
 .gate-figure {
   width: 100%;

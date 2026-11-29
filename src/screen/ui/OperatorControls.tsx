@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { screenGate } from "./gate.ts";
+import { screenGate, type GateLayout } from "./gate.ts";
 import { FullscreenIcon, GearIcon, SoundIcon } from "./icons.tsx";
 import { LobbySettings } from "./LobbySettings.tsx";
 import type { ScreenSession, ScreenView } from "./session.ts";
+import { SoundSettings } from "./SoundSettings.tsx";
 
 /**
  * 運営は、メニューを閉じたあと Space で開始する。ボタンにフォーカスが残ると、Space がそのボタンを押し直すので、
@@ -13,8 +14,16 @@ const releaseFocus = () => {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 };
 
-/** S2〜S7 と待つ画面に共通の操作。ルームの寿命はセッションが持つ。 */
-export function OperatorControls({ session, view }: { session: ScreenSession; view: ScreenView }) {
+/** 各画面に共通の運営の操作。ルームの寿命はセッションが持つ。 */
+export function OperatorControls({
+  session,
+  view,
+  gateLayout,
+}: {
+  session: ScreenSession;
+  view: ScreenView;
+  gateLayout: GateLayout;
+}) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
   const [fullscreenError, setFullscreenError] = useState("");
@@ -25,8 +34,10 @@ export function OperatorControls({ session, view }: { session: ScreenSession; vi
   const canRecreate =
     view.room.status === "ready" && view.room.connection.status === "open" && !busy;
   const gate = screenGate(view)?.kind;
-  // 「はじめる」の画面とお知らせ型には、ボタンを置かない（docs/screens.md の「運営の操作」）
-  const hidden = gate === "loading" || gate === "start" || gate === "notice";
+  // 読み込み中とお知らせ型には、ボタンを置かない。「はじめる」の画面は、?gate=b のときだけ置く
+  // （既定の a は、画面の中の「はじめる前に」の札で設定する。docs/screens.md の「右下のボタン」）
+  const hidden =
+    gate === "loading" || gate === "notice" || (gate === "start" && gateLayout === "a");
   useEffect(() => {
     const changed = () => setFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", changed);
@@ -59,7 +70,7 @@ export function OperatorControls({ session, view }: { session: ScreenSession; vi
   useEffect(() => {
     setMenuOpen(false);
     if (hidden) dialog.current?.close();
-  }, [hidden, view.flow.kind]);
+  }, [gate, hidden, view.flow.kind]);
 
   const toggleFullscreen = async () => {
     try {
@@ -93,7 +104,7 @@ export function OperatorControls({ session, view }: { session: ScreenSession; vi
           title="運営のメニュー"
           aria-haspopup="dialog"
           aria-expanded={menuOpen}
-          disabled={view.room.status !== "ready" || busy}
+          disabled={busy}
           onMouseDown={keepFocus}
           onClick={() => setMenuOpen(!menuOpen)}
         >
@@ -127,6 +138,7 @@ export function OperatorControls({ session, view }: { session: ScreenSession; vi
           aria-label="運営のメニュー"
           tabIndex={-1}
         >
+          <SoundSettings session={session} view={view} />
           {view.flow.kind === "lobby" && <LobbySettings session={session} view={view} />}
           <div>
             <button
@@ -146,7 +158,11 @@ export function OperatorControls({ session, view }: { session: ScreenSession; vi
         </div>
       )}
       <p className="operator-audio-status" role="status">
-        {busy ? "ルームを作り直しています" : view.audio.unavailable ? "音を利用できません" : ""}
+        {busy
+          ? "ルームを作り直しています"
+          : !menuOpen && view.audio.unavailable
+            ? "音を利用できません"
+            : ""}
       </p>
       <dialog
         ref={dialog}

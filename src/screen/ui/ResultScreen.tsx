@@ -1,22 +1,13 @@
 import type { ReactNode } from "react";
 import { JOINTS, type Mode, type PlayResult } from "../../shared/messages.ts";
 import { GOAL_M } from "../game/index.ts";
+import { parseResultLayout, type ResultLayout } from "../game/layout.ts";
 import { isFull } from "./flow.ts";
 import { INPUT_LABELS } from "./Lobby.tsx";
 import { DIFFICULTY_LABELS, difficultyOf, MODE_LABELS } from "./program.ts";
 import { QrCode } from "./QrCode.tsx";
 import { rankingRows, theoryTimeMs, type RankingRow } from "./resultRows.ts";
 import type { ScreenSession, ScreenView } from "./session.ts";
-
-/**
- * 結果の組み立て（docs/screens.md の S7）。本人が見比べて選ぶまで、?result=b で B に切り替える。
- * A は左の列に縦書きの賞状、B は上に横長の賞状。どちらもランキングは右、交代の QR は右下
- */
-export type ResultLayout = "a" | "b";
-
-export function parseResultLayout(search: string): ResultLayout {
-  return new URLSearchParams(search).get("result") === "b" ? "b" : "a";
-}
 
 const resultLayout = parseResultLayout(location.search);
 

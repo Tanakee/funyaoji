@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { ScreenAudioPlayer } from "./audio.ts";
+import { DEFAULT_VOLUME, ScreenAudioPlayer } from "./audio.ts";
 
 const param = () => ({
   value: 0,
@@ -87,8 +87,57 @@ describe("ScreenAudioPlayer", () => {
     audio.play("countdown");
     expect(ctx.oscillators).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(0);
-    expect(changed).toHaveBeenLastCalledWith({ ready: true, muted: false, unavailable: false });
+    expect(changed).toHaveBeenLastCalledWith({
+      ready: true,
+      muted: false,
+      unavailable: false,
+      volume: DEFAULT_VOLUME,
+    });
     expect(ctx.oscillators).toHaveLength(1);
+    audio.dispose();
+  });
+
+  it("音量は音を有効にする前後でマスターゲインに反映される", async () => {
+    const changed = vi.fn();
+    const audio = new ScreenAudioPlayer(changed, { files: {} });
+    audio.setVolume(0.3);
+    expect(changed).toHaveBeenLastCalledWith({
+      ready: false,
+      muted: false,
+      unavailable: false,
+      volume: 0.3,
+    });
+    audio.unlock();
+    await vi.advanceTimersByTimeAsync(0);
+    const ctx = FakeContext.latest;
+    const master = ctx.gains[0]!.gain;
+    expect(master.value).toBe(0.3);
+    audio.setVolume(0.8);
+    expect(master.setValueAtTime).toHaveBeenLastCalledWith(0.8, ctx.currentTime);
+    audio.setMuted(true);
+    expect(master.setValueAtTime).toHaveBeenLastCalledWith(0, ctx.currentTime);
+    audio.setVolume(0.4);
+    expect(master.setValueAtTime).toHaveBeenLastCalledWith(0, ctx.currentTime);
+    audio.setMuted(false);
+    expect(master.setValueAtTime).toHaveBeenLastCalledWith(0.4, ctx.currentTime);
+    expect(changed).toHaveBeenLastCalledWith({
+      ready: true,
+      muted: false,
+      unavailable: false,
+      volume: 0.4,
+    });
+    audio.dispose();
+  });
+
+  it("音量を 0 から 1 の範囲に収める", () => {
+    const audio = new ScreenAudioPlayer(undefined, { files: {} });
+    audio.setVolume(-0.2);
+    audio.unlock();
+    const ctx = FakeContext.latest;
+    const master = ctx.gains[0]!.gain;
+    expect(master.value).toBe(0);
+    audio.setVolume(1.5);
+    expect(master.setValueAtTime).toHaveBeenLastCalledWith(1, ctx.currentTime);
     audio.dispose();
   });
 
@@ -142,7 +191,19 @@ describe("ScreenAudioPlayer", () => {
     const changed = vi.fn();
     const audio = new ScreenAudioPlayer(changed, { files: {} });
     expect(() => audio.unlock()).not.toThrow();
-    expect(changed).toHaveBeenLastCalledWith({ ready: false, muted: false, unavailable: true });
+    expect(changed).toHaveBeenLastCalledWith({
+      ready: false,
+      muted: false,
+      unavailable: true,
+      volume: DEFAULT_VOLUME,
+    });
+    audio.setVolume(0.2);
+    expect(changed).toHaveBeenLastCalledWith({
+      ready: false,
+      muted: false,
+      unavailable: true,
+      volume: 0.2,
+    });
     expect(() => {
       audio.play("fell");
       audio.setPlaying(true);
@@ -229,6 +290,28 @@ describe("ScreenAudioPlayer", () => {
       ["[audio] goal → goal (file)"],
       ["[audio] goal → cheer (file)"],
     ]);
+    audio.dispose();
+  });
+
+  it("駅の発車ベルとチャイムはファイルを読まずに指定の時刻で鳴らす", async () => {
+    const load = vi.fn();
+    const audio = new ScreenAudioPlayer(undefined, { files: {}, load });
+    audio.unlock();
+    await vi.advanceTimersByTimeAsync(0);
+    const ctx = FakeContext.latest;
+    audio.play("stationGoal");
+    expect(ctx.oscillators).toHaveLength(26);
+    expect(ctx.oscillators[0]!.start).toHaveBeenCalledWith(ctx.currentTime);
+    expect(ctx.oscillators[23]!.stop).toHaveBeenCalledWith(ctx.currentTime + 1.15 + 0.05 + 0.01);
+    expect(ctx.oscillators[24]!.start).toHaveBeenCalledWith(ctx.currentTime + 0.35);
+    expect(ctx.oscillators[25]!.start).toHaveBeenCalledWith(ctx.currentTime + 0.5);
+
+    audio.play("stationDeparture");
+    expect(ctx.oscillators).toHaveLength(42);
+    expect(ctx.oscillators[26]!.start).toHaveBeenCalledWith(ctx.currentTime);
+    expect(ctx.oscillators[41]!.stop).toHaveBeenCalledWith(ctx.currentTime + 0.75 + 0.05 + 0.01);
+    expect(load).not.toHaveBeenCalled();
+    expect(ctx.bufferSources).toHaveLength(0);
     audio.dispose();
   });
 
