@@ -23,19 +23,23 @@ export interface TopVideo {
 }
 
 export const TOP_VIDEOS: { play: TopVideo; pv?: TopVideo } = {
-  // 仮：開発サーバーで、お手本の歩き（src/screen/game/demo.ts）で 10m走を走らせて録った 6.5 秒。4人で遊んだ動画に差し替える
+  // 52秒・音なし・1280×720。手元で動かしたゲームを、スマホ4台の傾きをブラウザでまねて録った
   play: {
     label: "プレイ動画",
-    caption: "お手本の歩きで 10m を歩き切るところ",
+    caption: "4人がそろってからゴールまでと、やり直して座り込むまで。左下はスマホの画面",
     source: {
       type: "file",
-      src: "/videos/play-sample.mp4",
-      poster: "/videos/play-sample.webp",
+      src: "/videos/play.mp4",
+      poster: "/videos/play.webp",
       loop: true,
     },
   },
-  // 紹介の動画（PV）。できたら pv に書く。書くまでは、ページに枠を出さない。例：
-  // pv: { label: "紹介の動画", caption: "…", source: { type: "youtube", id: "<動画の ID>" } },
+  // 44秒・音あり・1280×720。README の PV と同じもの。押すと音つきで流れる
+  pv: {
+    label: "紹介の動画",
+    caption: "音声：VOICEVOX:ぞん子　音楽：天国と地獄（オッフェンバック）",
+    source: { type: "file", src: "/videos/pv.mp4", poster: "/videos/pv.webp", loop: false },
+  },
 };
 
 /** Topa'z の作品ページの URL。決まったら書く。空のあいだはリンクを出さない */
