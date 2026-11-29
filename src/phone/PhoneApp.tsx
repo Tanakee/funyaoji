@@ -9,7 +9,9 @@ import { initialState, isHowtoReady, reduce, type PhoneState } from "./model.ts"
 import { Playing } from "./Playing.tsx";
 import { Reconnecting } from "./Reconnecting.tsx";
 import { Result } from "./Result.tsx";
+import type { HeckleStamp } from "../shared/heckle.ts";
 import { startSession } from "./session.ts";
+import { Spectating } from "./Spectating.tsx";
 import { Notice, Waiting } from "./templates.tsx";
 import { requestTiltPermission, waitForTilt } from "./tilt.ts";
 import { WaitingForSeat } from "./WaitingForSeat.tsx";
@@ -63,6 +65,9 @@ export function PhoneApp({ room }: { room: string | undefined }) {
   const start = useCallback(() => {
     session.current?.send({ type: "start" });
   }, []);
+  const setTeamName = useCallback((name: string) => {
+    session.current?.send({ type: "set-team-name", name });
+  }, []);
   const retry = useCallback(() => {
     session.current?.send({ type: "retry" });
   }, []);
@@ -73,9 +78,35 @@ export function PhoneApp({ room }: { room: string | undefined }) {
   const cancelWait = useCallback(() => {
     // stop() が接続終了を通知する前に、参加前の画面に戻す
     dispatch({ type: "cancel-wait" });
-    session.current?.stop();
+    session.current?.withdraw();
     session.current = undefined;
   }, []);
+
+  const heckle = useCallback((stamp: HeckleStamp) => session.current?.heckle(stamp) ?? false, []);
+  const spectate = useCallback(() => {
+    dispatch({ type: "tap-spectate" });
+    session.current?.spectate();
+  }, []);
+  const joinQueue = async () => {
+    dispatch({ type: "tap-join-queue" });
+    // 席に入ったら傾きで動かすので、参加するときと同じく、タップの中で許可を求め、傾きが届くかを確かめる
+    const granted = await requestTiltPermission();
+    const supported = granted && (await waitForTilt());
+    if (!supported) {
+      dispatch({ type: "queue-blocked", reason: granted ? "unsupported" : "permission-denied" });
+      session.current?.withdraw();
+      session.current = undefined;
+      return;
+    }
+    session.current?.joinQueue();
+  };
+
+  const watch = () => {
+    if (room === undefined) return;
+    dispatch({ type: "tap-watch" });
+    session.current?.stop();
+    session.current = startSession(room, dispatch, { spectator: true });
+  };
 
   const onLeave = useCallback(() => {
     dispatch({ type: "tap-leave" });
@@ -109,7 +140,12 @@ export function PhoneApp({ room }: { room: string | undefined }) {
         state={state}
         room={room}
         onJoin={join}
+        onWatch={watch}
+        onSpectate={spectate}
+        onHeckle={heckle}
+        onJoinQueue={joinQueue}
         onStart={start}
+        onSetTeamName={setTeamName}
         onRetry={retry}
         onReady={ready}
         onCancelWait={cancelWait}
@@ -123,7 +159,12 @@ function Body({
   state,
   room,
   onJoin,
+  onWatch,
+  onSpectate,
+  onHeckle,
+  onJoinQueue,
   onStart,
+  onSetTeamName,
   onRetry,
   onReady,
   onCancelWait,
@@ -132,7 +173,12 @@ function Body({
   state: PhoneState;
   room: string | undefined;
   onJoin: () => void;
+  onWatch: () => void;
+  onSpectate: () => void;
+  onHeckle: (stamp: HeckleStamp) => boolean;
+  onJoinQueue: () => void;
   onStart: () => void;
+  onSetTeamName: (name: string) => void;
   onRetry: () => void;
   onReady: () => void;
   onCancelWait: () => void;
@@ -151,7 +197,13 @@ function Body({
       );
     case "ready":
     case "asking-permission":
-      return <Entry askingPermission={state.kind === "asking-permission"} onJoin={onJoin} />;
+      return (
+        <Entry
+          askingPermission={state.kind === "asking-permission"}
+          onJoin={onJoin}
+          onWatch={onWatch}
+        />
+      );
     case "permission-denied":
       // iOS は、ブラウザを開き直すまで許可の画面を出さない。開き直し方を知らない人が多いので、手順も出す
       return (
@@ -169,18 +221,38 @@ function Body({
     case "connecting":
       return <Waiting title="つないでいます" />;
     case "waiting":
-      return <WaitingForSeat onCancel={onCancelWait} />;
+      return (
+        <WaitingForSeat
+          reason={state.reason}
+          phase={state.phase}
+          onHeckle={onHeckle}
+          onSpectate={onSpectate}
+          onCancel={onCancelWait}
+        />
+      );
+    case "spectating":
+      return (
+        <Spectating
+          joiningQueue={state.joiningQueue}
+          phase={state.phase}
+          onHeckle={onHeckle}
+          onJoinQueue={onJoinQueue}
+          onCancel={onCancelWait}
+        />
+      );
     case "ended":
       return (
         <>
           {state.joint && <JointBand joint={state.joint} />}
           {state.reason === "left" ? (
             <Notice
+              figure="wave"
               title="遊んでくれてありがとう"
               next="また遊ぶときは、スクリーンのQRを読み取ろう"
             />
           ) : (
             <Notice
+              figure="wave"
               title="このルームは終了しました"
               reason="遊んでくれてありがとう！"
               next="また遊ぶときは、スクリーンのQRを読み取ってください。"
@@ -201,9 +273,11 @@ function Body({
                   joint={state.joint}
                   count={state.count}
                   input={state.input}
+                  teamName={state.teamName}
                   leaving={state.leaving}
                   onLeave={onLeave}
                   onStart={onStart}
+                  onSetTeamName={onSetTeamName}
                 />
               ) : (
                 <HowTo

@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { NEUTRAL_INPUTS } from "./body.ts";
+import { STATION_COURSE } from "./course.ts";
+import { demoGait } from "./demo.ts";
 import { createGame } from "./game.ts";
 import type { SimOptions } from "./sim.ts";
+import type { SupportState } from "./support.ts";
 import type { View } from "./view.ts";
 
 // 作った Sim に渡したオプションを、作った順に残す
@@ -24,13 +27,23 @@ let frame: ((dtSec: number) => void) | undefined;
 vi.mock("./view.ts", () => {
   const createView: typeof import("./view.ts").createView = async () => {
     let speech: string | undefined;
+    let support: SupportState = "none";
     const view: View = {
       setScene() {},
       onFrame(callback) {
         frame = callback;
       },
       setSeats() {},
+      setCourse() {},
+      setStage() {},
       setExpression() {},
+      setSupport(state) {
+        support = state;
+      },
+      get support() {
+        return support;
+      },
+      setSweating() {},
       say(text) {
         speech = text;
       },
@@ -38,6 +51,8 @@ vi.mock("./view.ts", () => {
         return speech;
       },
       render() {},
+      resetMoments() {},
+      sfx: undefined,
       destroy() {},
     };
     return view;
@@ -54,6 +69,7 @@ beforeEach(() => {
 afterEach(() => {
   delete (globalThis as { __funyaojiGame?: unknown }).__funyaojiGame;
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 test("ロビーの練習のあとにハードで始め、もう一度でも、ハードの物理で走る", async () => {
@@ -64,12 +80,21 @@ test("ロビーの練習のあとにハードで始め、もう一度でも、�
   });
   try {
     game.practice("hard");
-    game.reset("hard");
-    game.start();
     frame?.(1 / 60);
-    // もう一度
+    expect(window.__funyaojiGame?.support).toBe("none");
     game.reset("hard");
+    expect(window.__funyaojiGame?.support).toBe("attached");
+    // カウントダウンの「1」で切る
+    game.cutSupport();
+    expect(window.__funyaojiGame?.support).toBe("cut");
     game.start();
+    expect(window.__funyaojiGame?.support).toBe("cut");
+    frame?.(1 / 60);
+    // もう一度。切りそこねても、始めたら切る
+    game.reset("hard");
+    expect(window.__funyaojiGame?.support).toBe("attached");
+    game.start();
+    expect(window.__funyaojiGame?.support).toBe("cut");
     frame?.(1 / 60);
     // 最初の1つは createGame が作る、まだ使わない Sim
     expect(created.slice(1)).toEqual([
@@ -77,6 +102,29 @@ test("ロビーの練習のあとにハードで始め、もう一度でも、�
       { hard: true },
       { hard: true },
     ]);
+  } finally {
+    game.destroy();
+  }
+});
+
+test("ノーマルと障害物には、支え糸を出さない", async () => {
+  const game = await createGame({
+    container: {} as HTMLElement,
+    inputs: { ...NEUTRAL_INPUTS },
+    onEnd() {},
+  });
+  try {
+    for (const mode of ["normal", "obstacle"] as const) {
+      game.practice(mode);
+      frame?.(1 / 60);
+      expect(window.__funyaojiGame?.support).toBe("none");
+      game.reset(mode);
+      game.cutSupport();
+      expect(window.__funyaojiGame?.support).toBe("none");
+      game.start();
+      frame?.(1 / 60);
+      expect(window.__funyaojiGame?.support).toBe("none");
+    }
   } finally {
     game.destroy();
   }
@@ -114,6 +162,170 @@ test("ノーマルで始めると、ハードの物理を使わない", async ()
     game.reset("hard");
     game.reset("normal");
     expect(created.at(-1)?.hard ?? false).toBe(false);
+  } finally {
+    game.destroy();
+  }
+});
+
+test.each(["そのまま", "やり直し", "切断"])(
+  "後ろに転んでからの演出と結果（%s）",
+  async (action) => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const inputs = { ...NEUTRAL_INPUTS };
+    const onImpact = vi.fn();
+    const onEnd = vi.fn();
+    const game = await createGame({ container: {} as HTMLElement, inputs, onImpact, onEnd });
+    try {
+      game.reset("hard");
+      game.start();
+      for (let i = 0; i < 300 && onImpact.mock.calls.length === 0; i++) {
+        Object.assign(inputs, demoGait(i / 60));
+        now = ((i + 1) * 1000) / 60;
+        frame?.(1 / 60);
+      }
+      expect(onImpact.mock.calls).toEqual([["fell"]]);
+      expect(window.__funyaojiGame?.distanceM).toBeLessThan(0);
+      expect(window.__funyaojiGame?.moment).toBe("hitstop");
+      expect(window.__funyaojiGame?.speech).toBeUndefined();
+      expect(onEnd).not.toHaveBeenCalled();
+
+      const impactAt = now;
+      now = impactAt + 500;
+      frame?.(1 / 60);
+      expect(window.__funyaojiGame?.speech).toBe("アキレス腱がー！");
+      expect(window.__funyaojiGame?.scene).toBe("playing");
+      expect(onEnd).not.toHaveBeenCalled();
+
+      if (action === "やり直し") game.reset("normal");
+      if (action === "切断") expect(game.stop({ showResult: true })).toBe(0);
+      now = impactAt + 901;
+      frame?.(1 / 60);
+      if (action === "そのまま") {
+        // 後ろに倒れても距離は 0 にそろえ、吹き出しと同じセリフを渡す
+        expect(onEnd.mock.calls).toEqual([[{ outcome: "fell", distanceM: 0 }, "アキレス腱がー！"]]);
+        expect(window.__funyaojiGame?.scene).toBe("result");
+      } else {
+        expect(window.__funyaojiGame?.speech).toBeUndefined();
+        expect(onEnd).not.toHaveBeenCalled();
+      }
+      frame?.(1 / 60);
+      expect(onEnd).toHaveBeenCalledTimes(action === "そのまま" ? 1 : 0);
+    } finally {
+      game.destroy();
+    }
+  },
+);
+
+test("ゴールでは同じフレームで知らせ、FINISH の間はプレイ中の表示を残す", async () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const inputs = { ...NEUTRAL_INPUTS };
+  const onEnd = vi.fn();
+  const onImpact = vi.fn();
+  const game = await createGame({ container: {} as HTMLElement, inputs, onEnd, onImpact });
+  try {
+    game.reset("normal");
+    game.start();
+    for (let i = 0; i < 1200 && onEnd.mock.calls.length === 0; i++) {
+      const physicsSec = (window.__funyaojiGame?.elapsedMs ?? 0) / 1000;
+      Object.assign(inputs, demoGait(physicsSec));
+      now = ((i + 1) * 1000) / 60;
+      frame?.(1 / 60);
+    }
+
+    expect(onImpact).not.toHaveBeenCalled();
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith(
+      {
+        outcome: "goal",
+        distanceM: expect.any(Number),
+        timeMs: Math.round(window.__funyaojiGame!.elapsedMs),
+      },
+      undefined,
+    );
+    expect(window.__funyaojiGame).toMatchObject({ scene: "playing", moment: "goal" });
+    expect(window.__funyaojiGame?.speech).toBeUndefined();
+    game.stop({ showResult: true });
+    frame?.(1 / 60);
+    expect(window.__funyaojiGame).toMatchObject({ scene: "result", moment: "goal" });
+    expect(onEnd).toHaveBeenCalledOnce();
+  } finally {
+    game.destroy();
+  }
+});
+
+test("座り込みは、終わった瞬間に sat を知らせ、結果も sat にする", async () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  // 全部の関節を 1 にすると、後ろへ下がりながら座り込む（物理で確かめた押し方）
+  const inputs = { rightHip: 1, leftHip: 1, rightKnee: 1, leftKnee: 1 };
+  const onImpact = vi.fn();
+  const onEnd = vi.fn();
+  const game = await createGame({ container: {} as HTMLElement, inputs, onImpact, onEnd });
+  try {
+    game.reset("normal");
+    game.start();
+    for (let i = 0; i < 600 && onImpact.mock.calls.length === 0; i++) {
+      now = ((i + 1) * 1000) / 60;
+      frame?.(1 / 60);
+    }
+    expect(onImpact.mock.calls).toEqual([["sat"]]);
+    expect(window.__funyaojiGame?.distanceM).toBeLessThan(0);
+    now += 901;
+    frame?.(1 / 60);
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith({ outcome: "sat", distanceM: 0 }, "膝がー！");
+  } finally {
+    game.destroy();
+  }
+});
+
+test("駅では練習を平地で行い、本番で駅のコースを使う", async () => {
+  const game = await createGame({
+    container: {} as HTMLElement,
+    inputs: { ...NEUTRAL_INPUTS },
+    onEnd() {},
+  });
+  try {
+    game.practice("station");
+    frame?.(1 / 60);
+    expect(window.__funyaojiGame?.stage).toBe("station");
+    game.reset("station");
+    expect(created.slice(1)).toEqual([{ practice: true }, { course: STATION_COURSE }]);
+  } finally {
+    game.destroy();
+  }
+});
+
+test("駅では、座り込みとゴールで駅のセリフを言う", async () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const inputs = { rightHip: 1, leftHip: 1, rightKnee: 1, leftKnee: 1 };
+  const onImpact = vi.fn();
+  const onEnd = vi.fn();
+  const game = await createGame({ container: {} as HTMLElement, inputs, onImpact, onEnd });
+  try {
+    game.reset("station");
+    game.start();
+    for (let i = 0; i < 600 && onImpact.mock.calls.length === 0; i++) {
+      now = ((i + 1) * 1000) / 60;
+      frame?.(1 / 60);
+    }
+    now += 901;
+    frame?.(1 / 60);
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith({ outcome: "sat", distanceM: 0 }, "もう走れん…");
+
+    // 校庭のゴールでは吹き出しを出さないが、駅では扉が閉まる中から言う
+    onEnd.mockClear();
+    game.reset("station");
+    game.start();
+    for (let i = 0; i < 2400 && onEnd.mock.calls.length === 0; i++) {
+      Object.assign(inputs, demoGait((window.__funyaojiGame?.elapsedMs ?? 0) / 1000));
+      now += 1000 / 60;
+      frame?.(1 / 60);
+    }
+    expect(onEnd.mock.calls[0]?.[0]).toMatchObject({ outcome: "goal" });
+    expect(onEnd.mock.calls[0]?.[1]).toBe("セーフ！");
+    expect(window.__funyaojiGame?.speech).toBe("セーフ！");
   } finally {
     game.destroy();
   }

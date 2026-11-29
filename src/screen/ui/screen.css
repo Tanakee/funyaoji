@@ -1,10 +1,7 @@
 @import "../../shared/fonts/fonts.css";
 
-/* 色とフォントはここに集める。値の決まりは docs/screens.md の「色・フォント・刷り」 */
+/* 色はここに集める。値の決まりは docs/screens.md の「色・フォント・刷り」 */
 :root {
-  --font-body:
-    "Zen Kaku Gothic New", system-ui, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
-  --font-display: "Zen Old Mincho", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
   --debug-h: 0px;
   --u: clamp(
     calc(var(--layout-scale-min) * 1px),
@@ -22,6 +19,7 @@
   --color-ground: #c99f6a;
   --color-surface: #fbf8f0;
   --color-ink: #1f3a68;
+  --color-beni: #a8282e;
   --color-ink-soft: #3f5275;
   --color-ink-faint: #3f5275;
   --color-line: #b3b5b6;
@@ -30,6 +28,8 @@
   --color-brand-ink: #fbf8f0;
   --color-accent: #1f3a68;
   --color-accent-soft: #ebe0c6;
+  /* 紅。見出しの版ズレ、順位の印、ゴールテープだけに使う */
+  --color-mark: #a8282e;
   --color-fell: #3f5275;
   --color-fell-soft: #eae1d1;
   --color-disconnected: #58647a;
@@ -141,183 +141,546 @@ kbd {
   white-space: nowrap;
 }
 
-/* ロビー */
+/* QR の台。ロビーと結果の交代の札で使う */
+.qr {
+  display: block;
+  max-width: 100%;
+  aspect-ratio: 1;
+  background: var(--qr-light);
+}
+
+/*
+ * ロビー（docs/screens.md の S2・S3）。おじさんは画面の横の中央に吊られ、参加した人の手は上から下りてくる。
+ * 0人（.lobby--empty）は大きなタイトルと QR、参加中（.lobby--joined）は QR を左に小さく残し、真ん中の上を手に空ける。
+ * 組み立ては2案。A（既定）は0人のタイトルを上の中央に、参加中の人数とスタートを右の列に置く。
+ * B（?lobby=b）は、タイトルを左の列の QR の上に、参加中の人数とスタートを下の帯に置く
+ */
 .lobby {
-  display: flex;
-  flex-direction: column;
-  padding: var(--safe-y) var(--safe-x) 0;
   background: transparent;
+  pointer-events: none;
 }
-.lobby-layout {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  padding-top: calc(16 * var(--u));
+.lobby > * {
+  position: absolute;
+  margin: 0;
+  pointer-events: auto;
 }
+.lobby p,
+.lobby h1,
+.lobby h2,
+.lobby ol {
+  margin: 0;
+}
+/* 紙の札。吹き出しと結果の札と同じく、藍の縁と右下にずらした影 */
+.event-board-card,
+.team-card,
+.lobby-ranking {
+  border: calc(3 * var(--u)) solid var(--color-ink);
+  background: var(--color-surface);
+  box-shadow: calc(5 * var(--u)) calc(5 * var(--u)) 0 rgb(31 58 104 / 0.25);
+}
+/* 版ズレ：見出しと主役の数字だけに、紅の版を右下にずらして重ねる。小さな見出しは、字が潰れないよう少しだけずらす */
+.lobby-title,
+.event-board-title,
+.lobby-ranking-title,
+.lobby-remaining {
+  font-family: var(--font-display);
+  font-weight: 900;
+  line-height: 1.1;
+  text-shadow: calc(3 * var(--u)) calc(2 * var(--u)) 0 var(--color-mark);
+}
+.lobby--joined .lobby-title,
+.event-board-title,
+.lobby-ranking-title {
+  text-shadow: calc(2 * var(--u)) calc(1.5 * var(--u)) 0 var(--color-mark);
+}
+
+/* タイトル。0人では大きく、参加中は左上に小さく */
+.lobby-title {
+  left: var(--safe-x);
+  top: var(--safe-y);
+  font-size: calc(32 * var(--u));
+  white-space: nowrap;
+}
+/* A：QR の列と種目の札の間の真ん中に置く */
+.lobby--a.lobby--empty .lobby-title,
+.lobby--a .lobby-lead {
+  left: calc(50% - 40 * var(--u));
+  transform: translateX(-50%);
+}
+.lobby--a.lobby--empty .lobby-title {
+  top: calc(var(--safe-y) + 10 * var(--u));
+  font-size: calc(100 * var(--u));
+  letter-spacing: 0.04em;
+  text-shadow: calc(5 * var(--u)) calc(4 * var(--u)) 0 var(--color-mark);
+}
+.lobby-lead {
+  font-size: calc(30 * var(--u));
+  font-weight: 900;
+  white-space: nowrap;
+}
+.lobby--a .lobby-lead {
+  top: calc(var(--safe-y) + 140 * var(--u));
+}
+
+/* QR とルームコード */
 .lobby-join {
+  left: var(--safe-x);
+  top: calc(var(--safe-y) + 52 * var(--u));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: calc(16 * var(--u));
-  max-width: calc(360 * var(--u));
+  gap: calc(6 * var(--u));
 }
-.lobby-players {
-  grid-column: 3;
-  max-width: calc(420 * var(--u));
-  padding: calc(12 * var(--u));
-  border-radius: 12px;
-  background: var(--color-surface);
-  line-height: 1.2;
+.lobby-join .qr {
+  width: calc(150 * var(--u));
+  border: calc(3 * var(--u)) solid var(--color-ink);
+  box-shadow: calc(5 * var(--u)) calc(5 * var(--u)) 0 rgb(31 58 104 / 0.25);
 }
-.lobby-lead {
-  margin: 0;
-  font-size: var(--font-size-body);
-  font-weight: 900;
-}
-.qr {
-  width: calc(260 * var(--u));
-  max-width: 100%;
-  aspect-ratio: 1;
-  border: 2px solid var(--color-line);
-  border-radius: 20px;
-  background: var(--qr-light);
-  overflow: hidden;
-}
-.room-code {
+.lobby-code {
   display: flex;
   align-items: baseline;
-  flex-wrap: wrap;
-  gap: calc(12 * var(--u));
-}
-.lobby-join .room-code {
-  padding: calc(8 * var(--u));
-  border-radius: 8px;
+  gap: calc(10 * var(--u));
+  margin-top: calc(6 * var(--u));
+  padding: calc(2 * var(--u)) calc(10 * var(--u));
   background: var(--color-surface);
 }
-.room-code-label {
+.lobby-code span {
   color: var(--color-ink-soft);
-  font-size: var(--font-size-body);
-  font-weight: 700;
+  font-size: calc(20 * var(--u));
 }
-.room-code-value {
-  font-size: var(--font-size-hero);
-  line-height: 1;
+.lobby-code strong {
+  font-size: calc(40 * var(--u));
   font-weight: 900;
   letter-spacing: 0.12em;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
-.lobby-manual-url {
-  margin: 0;
-  font-size: clamp(13px, 1.2vw, 19px);
-  font-weight: 700;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-.room-pending {
-  max-width: 24em;
-  margin: 0;
-  font-size: var(--font-size-body);
-  font-weight: 700;
-  text-align: center;
-}
-.lobby-count,
-.lobby-count strong {
-  font-family: var(--font-display);
-}
-.lobby-count {
-  margin: 0 0 calc(12 * var(--u));
-  font-size: var(--font-size-heading);
-  font-weight: 900;
-}
-.lobby-count strong {
-  font-size: 1.6em;
-  font-weight: 900;
-}
-.lobby-start {
-  margin-top: calc(12 * var(--u));
-  display: grid;
-  gap: calc(8 * var(--u));
-}
-.start-row {
-  display: flex;
-  align-items: center;
-  gap: calc(12 * var(--u));
-  margin: 0;
+.lobby-host {
+  padding: 0 calc(10 * var(--u));
+  background: var(--color-surface);
   color: var(--color-ink-soft);
-  font-size: var(--font-size-body);
-  font-weight: 700;
+  font-size: max(14px, calc(18 * var(--u)));
 }
-.start-row--ready {
-  color: var(--color-active);
+.lobby-join-lead {
+  order: -1;
+  margin-bottom: calc(6 * var(--u)) !important;
+  font-size: calc(28 * var(--u));
   font-weight: 900;
 }
-.lobby-settings {
+.lobby--empty .lobby-join {
+  top: var(--safe-y);
+}
+.lobby--empty .lobby-join .qr {
+  width: calc(250 * var(--u));
+}
+.lobby--empty .lobby-code strong {
+  font-size: calc(56 * var(--u));
+}
+/* B：0人のタイトルと一文を、左の列の QR の上に置く */
+.lobby--b.lobby--empty .lobby-title {
+  font-size: calc(80 * var(--u));
+  text-shadow: calc(4 * var(--u)) calc(3 * var(--u)) 0 var(--color-mark);
+}
+.lobby--b .lobby-lead {
+  left: var(--safe-x);
+  top: calc(var(--safe-y) + 98 * var(--u));
+  font-size: calc(26 * var(--u));
+}
+.lobby--b.lobby--empty .lobby-join {
+  top: calc(var(--safe-y) + 150 * var(--u));
+}
+.lobby--b.lobby--empty .lobby-join .qr {
+  width: calc(200 * var(--u));
+}
+.lobby--b.lobby--empty .lobby-code strong {
+  font-size: calc(44 * var(--u));
+}
+
+/*
+ * 本日の種目。運動会のプログラムのように並べ、選んでいる種目を藍の地にして「出」の判子を押す。
+ * 種目の下に「おじさん」の段（難しさ）を置き、札の下に変えるキーを小さく出す
+ */
+.event-board {
+  right: var(--safe-x);
+  top: var(--safe-y);
+  width: calc(350 * var(--u));
+}
+.event-board-card {
+  padding: calc(10 * var(--u)) calc(12 * var(--u)) calc(12 * var(--u));
+}
+.event-board-title {
   display: flex;
-  align-items: center;
-  flex: none;
-  gap: calc(24 * var(--u));
-  height: var(--band-h);
-  padding: 0 var(--operator-space) var(--safe-y) 0;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: calc(6 * var(--u)) !important;
+  font-size: calc(32 * var(--u));
+  letter-spacing: 0.08em;
 }
-.team-name-field {
+.event-board-title small {
+  color: var(--color-ink-soft);
+  font-family: var(--font-body);
+  font-size: calc(20 * var(--u));
+  letter-spacing: 0;
+  text-shadow: none;
+}
+.event-board-rows {
+  padding: 0;
+  list-style: none;
+}
+.event-board-rows li + li {
+  border-top: calc(2 * var(--u)) dotted rgb(31 58 104 / 0.45);
+}
+/* 番外の欄は、運動会の種目と藍の二重線で区切る */
+.event-board-rows li.event-board-extra {
+  border-top: calc(5 * var(--u)) double var(--color-ink);
+}
+/*
+ * 行に position（relative など）を付けない。判子の入った行に付けると、GPU を使わない Chrome で、
+ * 画面の別の所（1280×720 で右下）に、行と同じ大きさの透明な四角が出た
+ */
+.event-row {
   display: grid;
-  grid-template-columns: auto minmax(0, calc(320 * var(--u)));
+  grid-template-columns: auto minmax(0, 1fr) calc(36 * var(--u));
   align-items: center;
-  gap: calc(4 * var(--u)) calc(16 * var(--u));
-  padding: calc(4 * var(--u)) calc(8 * var(--u));
-  border-radius: 8px;
-  background: var(--color-surface);
-  font-size: var(--font-size-body);
-  line-height: 1.2;
-  font-weight: 700;
-}
-.team-name-field input {
-  min-width: 0;
+  column-gap: calc(12 * var(--u));
   width: 100%;
-  padding: calc(4 * var(--u)) calc(12 * var(--u));
-  border: 2px solid var(--color-line-strong);
-  border-radius: 12px;
-  background: var(--color-surface);
+  /* 番外の欄を足しても札が伸びすぎないよう、行は低めにする */
+  min-height: calc(38 * var(--u));
+  padding: calc(2 * var(--u)) calc(8 * var(--u));
+  border: 0;
+  background: transparent;
   color: var(--color-ink);
   font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.team-name-field input:focus-visible {
-  outline: 3px solid var(--color-keyboard);
-  outline-offset: 2px;
-}
-.team-name-field input[aria-invalid="true"] {
-  border-color: var(--color-disconnected);
-}
-.team-name-field p {
-  grid-column: 1 / -1;
-  margin: 0;
+.event-order {
   color: var(--color-ink-soft);
+  font-size: calc(20 * var(--u));
+  line-height: 1.2;
 }
-.team-name-field:has([aria-invalid="true"]) p {
+.event-name {
+  font-size: calc(27 * var(--u));
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.event-row:hover:not(.event-row--selected) {
+  background: var(--color-accent-soft);
+}
+.event-row--selected,
+.event-row--selected .event-order {
+  background: var(--color-ink);
+  color: var(--color-surface);
+}
+.event-row:focus-visible,
+.difficulty-option:focus-visible {
+  outline: calc(3 * var(--u)) solid var(--color-keyboard);
+  outline-offset: calc(2 * var(--u));
+}
+/* 紅の判子。藍の地では紅の線が沈むので、紅で塗って字を抜く */
+.event-stamp {
+  grid-column: 3;
+  display: grid;
+  place-items: center;
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+  border: calc(2 * var(--u)) solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-mark);
+  color: var(--color-surface);
+  font-family: var(--font-display);
+  font-size: calc(20 * var(--u));
+  line-height: 1;
+  transform: rotate(-12deg);
+}
+/* おじさん（難しさ）の段。種目の下に、点線で区切って置く */
+.difficulty {
+  margin-top: calc(4 * var(--u));
+  padding-top: calc(6 * var(--u));
+  border-top: calc(2 * var(--u)) dotted rgb(31 58 104 / 0.45);
+}
+.difficulty-title {
+  margin: 0 0 calc(4 * var(--u)) calc(8 * var(--u));
+  color: var(--color-ink-soft);
+  font-size: calc(20 * var(--u));
+  line-height: 1.2;
+}
+.difficulty-options {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: calc(6 * var(--u));
+}
+.difficulty-option {
+  display: grid;
+  align-content: center;
+  min-height: calc(48 * var(--u));
+  padding: calc(3 * var(--u)) calc(7 * var(--u));
+  border: calc(2 * var(--u)) solid var(--color-ink);
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.difficulty-name {
+  font-size: calc(20 * var(--u));
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.difficulty-option small {
+  color: var(--color-ink-soft);
+  font-size: calc(15 * var(--u));
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.difficulty-option:hover:not(:disabled, .difficulty-option--selected) {
+  background: var(--color-accent-soft);
+}
+.difficulty-option--selected,
+.difficulty-option--selected small {
+  background: var(--color-ink);
+  color: var(--color-surface);
+}
+/* 障害物競走のもっとふにゃふにゃ。物理が無いので、薄くして選べなくする */
+.difficulty-option:disabled {
+  border-style: dashed;
+  opacity: 0.4;
+  cursor: default;
+}
+/* 札を変えるキー。札の下に小さく */
+.event-board-keys {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(4 * var(--u));
+  margin-top: calc(8 * var(--u)) !important;
+  color: var(--color-ink-soft);
+  font-size: calc(16 * var(--u));
+  line-height: 1;
+  white-space: nowrap;
+}
+.event-board-keys kbd {
+  min-width: 0;
+  padding: calc(1 * var(--u)) calc(5 * var(--u));
+  border-width: calc(1.5 * var(--u)) calc(1.5 * var(--u)) calc(3 * var(--u));
+  border-color: var(--color-ink-soft);
+  border-radius: calc(6 * var(--u));
+  font-size: calc(14 * var(--u));
+}
+.event-board-keys kbd:nth-of-type(3) {
+  margin-left: calc(10 * var(--u));
+}
+
+/* 0人のときのランキングの上位3つ。種目の札の下に小さく */
+.lobby-ranking {
+  right: var(--safe-x);
+  /* 種目の札（番外の欄まで）と、変えるキーの下 */
+  top: calc(var(--safe-y) + 329 * var(--u));
+  width: calc(350 * var(--u));
+  padding: calc(8 * var(--u)) calc(14 * var(--u)) calc(10 * var(--u));
+}
+.lobby-ranking-title {
+  margin-bottom: calc(2 * var(--u)) !important;
+  font-size: calc(32 * var(--u));
+  letter-spacing: 0.08em;
+}
+.lobby-ranking ol {
+  padding: 0;
+  list-style: none;
+}
+.lobby-ranking li {
+  display: grid;
+  grid-template-columns: calc(30 * var(--u)) minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: calc(10 * var(--u));
+  line-height: 1.5;
+}
+.lobby-ranking-rank,
+.lobby-ranking-time {
+  font-family: var(--font-display);
+  font-size: calc(24 * var(--u));
+  font-variant-numeric: tabular-nums;
+}
+.lobby-ranking-name {
+  overflow: hidden;
+  font-size: calc(22 * var(--u));
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 出場チーム。ふだんは名前だけを出し、クリックで入力欄にする */
+.team-card {
+  right: var(--safe-x);
+  /* 種目の札（番外の欄まで）と、変えるキーの下 */
+  top: calc(var(--safe-y) + 329 * var(--u));
+  width: calc(350 * var(--u));
+}
+.team-card-show,
+.team-card-edit {
+  display: grid;
+  width: 100%;
+  padding: calc(6 * var(--u)) calc(14 * var(--u)) calc(8 * var(--u));
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+}
+.team-card-show {
+  cursor: text;
+}
+.team-card-label {
+  color: var(--color-ink-soft);
+  font-size: calc(20 * var(--u));
+  line-height: 1.3;
+}
+.team-card-name {
+  overflow: hidden;
+  font-size: calc(32 * var(--u));
+  font-weight: 900;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-card-show:hover .team-card-name {
+  text-decoration: underline dotted calc(2 * var(--u));
+  text-underline-offset: calc(6 * var(--u));
+}
+.team-card-edit input {
+  min-width: 0;
+  width: 100%;
+  padding: 0 calc(6 * var(--u));
+  border: 0;
+  border-bottom: calc(3 * var(--u)) solid var(--color-ink);
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: calc(32 * var(--u));
+  font-weight: 900;
+  line-height: 1.25;
+}
+.team-card-edit input::placeholder {
+  color: var(--color-ink-soft);
+  opacity: 0.6;
+}
+.team-card-edit input:focus {
+  outline: none;
+}
+.team-card--error {
+  border-style: dashed;
+}
+.team-card--error .team-card-label {
   color: var(--color-ink);
 }
-/* モードと操作方法。2つのボタンが並んだ形で選ぶ。チーム名の欄と同じ板に載せる */
-.input-field {
-  display: grid;
-  grid-template-columns: auto auto auto;
+
+/* 残りの人数とスタート。4人そろうと、スタートが藍の地になって押せる見た目になる */
+.lobby-start {
+  right: var(--safe-x);
+  top: calc(var(--safe-y) + 425 * var(--u));
+  width: calc(350 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(10 * var(--u));
+}
+.lobby-remaining {
+  font-size: calc(36 * var(--u));
+  white-space: nowrap;
+}
+.lobby-remaining strong {
+  margin: 0 calc(4 * var(--u));
+  font-size: calc(76 * var(--u));
+  font-weight: inherit;
+  line-height: 1;
+}
+.lobby-start-button {
+  display: inline-flex;
   align-items: center;
-  gap: calc(4 * var(--u)) calc(12 * var(--u));
-  margin: 0;
-  padding: calc(4 * var(--u)) calc(8 * var(--u));
-  border: 0;
-  border-radius: 8px;
+  gap: calc(14 * var(--u));
+  min-height: calc(64 * var(--u));
+  padding: 0 calc(26 * var(--u));
+  border: calc(3 * var(--u)) dashed var(--color-ink-soft);
+  background: var(--color-bg);
+  color: var(--color-ink-soft);
+  font-family: var(--font-display);
+  font-size: calc(32 * var(--u));
+  letter-spacing: 0.1em;
+  cursor: default;
+}
+.lobby-start-button kbd {
+  min-width: 0;
+  padding: 0 calc(8 * var(--u));
+  border-width: calc(2 * var(--u)) calc(2 * var(--u)) calc(4 * var(--u));
+  border-color: currentColor;
+  border-radius: calc(8 * var(--u));
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-body);
+  font-size: calc(20 * var(--u));
+  letter-spacing: 0;
+}
+.lobby-start--ready .lobby-start-button:not(:disabled) {
+  border-style: solid;
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-surface);
+  box-shadow: calc(5 * var(--u)) calc(5 * var(--u)) 0 var(--color-mark);
+  cursor: pointer;
+  animation: start-ready 1.2s ease-in-out infinite alternate;
+}
+.lobby-start--ready .lobby-start-button:not(:disabled):active {
+  transform: translate(calc(3 * var(--u)), calc(3 * var(--u)));
+  box-shadow: calc(2 * var(--u)) calc(2 * var(--u)) 0 var(--color-mark);
+}
+@keyframes start-ready {
+  to {
+    transform: translateY(calc(-4 * var(--u)));
+  }
+}
+/* B：人数とスタートを、下の帯（地面）の左に横に並べる */
+.lobby--b .lobby-start {
+  left: var(--safe-x);
+  right: auto;
+  top: auto;
+  bottom: calc(var(--debug-h) + var(--safe-y) - 6 * var(--u));
+  width: auto;
+  flex-direction: row;
+  align-items: center;
+  gap: calc(20 * var(--u));
+}
+.lobby--b .lobby-remaining strong {
+  font-size: calc(56 * var(--u));
+}
+.lobby--b .lobby-start-button {
   background: var(--color-surface);
-  font-size: var(--font-size-body);
+}
+/* ?debug のときだけ出す、スマホのいない席をキーボードで動かす開始 */
+.lobby-debug-start {
+  left: var(--safe-x);
+  bottom: calc(var(--debug-h) + var(--band-h) + 8 * var(--u));
+  margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lobby-start--ready .lobby-start-button:not(:disabled) {
+    animation: none;
+  }
+}
+.input-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
   line-height: 1.2;
-  font-weight: 700;
 }
 .input-field legend {
-  float: left;
-  margin-right: 4px;
+  margin-bottom: 6px;
   padding: 0;
-  white-space: nowrap;
 }
 .input-option {
   position: relative;
@@ -345,22 +708,65 @@ kbd {
   outline-offset: 2px;
 }
 .input-field p {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
   margin: 0;
+  font-size: 16px;
   color: var(--color-ink-soft);
 }
-.lobby-notice {
-  position: absolute;
-  right: var(--safe-x);
-  bottom: calc(var(--band-h) + 12 * var(--u));
-  max-width: calc(420 * var(--u));
+
+.sound-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
   margin: 0;
-  padding: 12px 20px;
-  border-radius: 14px;
-  background: var(--color-accent-soft);
-  font-size: var(--font-size-body);
-  font-weight: 700;
-  text-align: center;
+  padding: 0;
+  border: 0;
+  line-height: 1.2;
+}
+.sound-field legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+.sound-field button,
+.operator-menu .sound-field button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: clamp(44px, calc(48 * var(--u)), 56px);
+  height: clamp(44px, calc(48 * var(--u)), 56px);
+  min-height: 0;
+  padding: 0;
+  border: 2px solid var(--color-ink);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.sound-field svg {
+  width: 55%;
+  height: 55%;
+}
+.sound-field input {
+  flex: 0 1 calc(200 * var(--u));
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--color-ink);
+}
+.sound-field output {
+  min-width: 2ch;
+  font-weight: 900;
+  text-align: right;
+}
+.sound-field[data-muted] :is(input, output) {
+  opacity: 0.45;
+}
+.sound-field p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-ink-soft);
+  font-size: 16px;
 }
 
 /* カウントダウン。ゲームの Canvas の上に重ねる */
@@ -372,31 +778,95 @@ kbd {
   pointer-events: none;
 }
 .countdown-number,
-.countdown-start {
+.finish-label {
+  color: var(--color-ink);
   font-family: var(--font-display);
-  font-weight: 900;
-}
-.countdown-number {
-  color: var(--color-surface);
-  font-size: max(64px, 34vh);
+  font-weight: var(--font-display-weight);
   line-height: 1;
-  text-shadow:
-    0 0.04em 0 var(--color-ink),
-    0 0 0.3em var(--color-ink);
+  text-shadow: calc(3 * var(--u)) calc(2 * var(--u)) 0 var(--color-beni);
+}
+/* 野次のスタンプ。中心のまわりに重ね、HECKLE_SHOW_MS（3秒）で消える */
+.heckles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.heckle {
+  position: absolute;
+  translate: -50% -50%;
+  padding: 0.25em 0.7em;
+  border: 4px solid var(--color-ink);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: max(28px, 7vh);
+  white-space: nowrap;
+  box-shadow: 0 6px 0 var(--color-ink);
+  animation: heckle-show 3s ease-out forwards;
+}
+.heckle-fall,
+.heckle-danger {
+  border-color: var(--color-beni);
+  color: var(--color-beni);
+  box-shadow: 0 6px 0 var(--color-beni);
+}
+@keyframes heckle-show {
+  0% {
+    opacity: 0;
+    scale: 0.4;
+  }
+  10% {
+    opacity: 1;
+    scale: 1.1;
+  }
+  20%,
+  75% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .heckle {
+    animation: none;
+  }
+}
+
+.countdown-number {
+  font-size: max(64px, 34vh);
   animation: countdown-pop 1s ease-out;
 }
 .countdown-start {
   animation: none;
 }
 .finish-label {
-  color: var(--color-surface);
-  font-family: var(--font-display);
-  font-size: max(64px, 22vh);
-  font-weight: 900;
-  line-height: 1;
-  text-shadow:
-    0 0.04em 0 var(--color-ink),
-    0 0 0.3em var(--color-ink);
+  position: absolute;
+  top: calc(var(--safe-y) + 12 * var(--u));
+  inset-inline: 0;
+  text-align: center;
+  /* 左上の距離と右上の道のりのあいだに収める（1280×720 で 100px） */
+  font-size: max(64px, calc(100 * var(--u)));
+  animation: finish-pop 0.9s forwards;
+}
+@keyframes finish-pop {
+  from {
+    transform: scale(1.4);
+    animation-timing-function: ease-out;
+  }
+  13.3333%,
+  61.1111% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.2);
+  }
 }
 .countdown-guidance {
   margin: 0.5em 0 0;
@@ -660,283 +1130,440 @@ html[data-debug] .result-screen {
     padding: 16px;
     background: var(--color-bg);
   }
-  html[data-debug] .lobby-layout,
-  html[data-debug] .result-layout {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto;
+  /* ロビーの札は、重ねずに縦に並べる */
+  html[data-debug] .lobby {
+    display: flex;
+    flex-direction: column;
     gap: 14px;
-    margin: 0;
-    padding: 12px 0 0;
-    align-content: start;
+    overflow: auto;
   }
-  html[data-debug] .result-layout {
-    flex: none;
+  html[data-debug] .lobby > * {
+    position: static;
+    width: auto;
+    transform: none;
   }
-  html[data-debug] .lobby-join {
+  html[data-debug] .lobby-start {
     flex-direction: row;
     align-items: center;
-    justify-content: center;
-    gap: 16px;
-    max-width: none;
   }
-  html[data-debug] .lobby-players {
-    grid-column: auto;
-    max-width: none;
-    padding: 0;
-    background: transparent;
+  html[data-debug] .lobby .lobby-join .qr {
+    width: 120px;
   }
-  html[data-debug] .lobby-settings {
-    height: auto;
-    padding: 16px 0 0;
-  }
-  html[data-debug] .lobby-notice {
-    position: static;
-    max-width: none;
+  html[data-debug] .lobby .lobby-title {
+    font-size: 40px;
+    transform: none;
   }
   /* 傾きの数字の表は、スマホ1台では使わない。結果の見出しに重なるので隠す */
   html[data-debug] .debug {
     display: none;
   }
   html[data-debug] .lobby-lead,
-  html[data-debug] .lobby-start .start-row,
-  html[data-debug] .eyebrow,
-  html[data-debug] .panel-footer,
+  html[data-debug] .lobby-host,
   html[data-debug] .result-hint {
     display: none;
   }
   html[data-debug] .qr {
     width: 120px;
   }
-  html[data-debug] .room-code {
-    flex-direction: column;
-    gap: 4px;
-  }
-  html[data-debug] .room-code-value {
-    font-size: 48px;
-  }
-  html[data-debug] .lobby-count {
-    margin-bottom: 12px;
-    font-size: 32px;
-  }
-  html[data-debug] .lobby-start {
-    margin-top: 16px;
-  }
   html[data-debug] .debug-button--start {
     width: 100%;
     margin-top: 0;
   }
-  html[data-debug] .result-panel {
+  /* 結果の札は、重ねずに縦に並べる */
+  html[data-debug] .result-screen {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow: auto;
+  }
+  html[data-debug] .result-screen > * {
+    position: static;
+    width: auto;
     max-height: none;
-  }
-  html[data-debug] .result-heading h1 {
-    font-size: 56px;
-  }
-  html[data-debug] .metric {
-    margin-top: 10px;
-    padding-bottom: 10px;
-  }
-  html[data-debug] .metric-value {
-    font-size: 52px;
   }
 }
 
-/* 結果。おじさんが止まった場所が見えるように、記録を右に置く */
+/*
+ * 結果（docs/screens.md の S7）。おじさんは左から 40% のあたりで止まって見えるので、そこを空ける。
+ * 記録は左（A）か上（B）、ランキングは右、交代の QR は右下、もう一度は帯の左
+ */
+.result-screen {
+  /* デバッグでは Canvas の下につまみの欄があるので、その上の帯にそろえる */
+  --result-bottom: 0px;
+  font-family: var(--font-body);
+  color: var(--color-ink);
+  font-synthesis: none;
+  overflow: hidden;
+  background: transparent;
+}
+html[data-debug] .result-screen {
+  --result-bottom: var(--debug-h);
+}
 .result-screen,
 .result-screen * {
   box-sizing: border-box;
 }
-.result-screen button {
-  font: inherit;
-}
-
-.result-screen {
-  --accent: var(--color-accent);
-  font-family: var(--font-body);
-  color: var(--color-ink);
-  font-synthesis: none;
-  padding: var(--safe-y) var(--safe-x) 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: transparent;
-}
-.result-screen--fell {
-  --accent: var(--color-fell);
-}
-.result-screen--disconnected {
-  --accent: var(--color-disconnected);
-}
-
-.screen-header {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-height: 48px;
-}
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 43px;
-  height: 43px;
-  border-radius: 14px;
-  background: var(--color-brand);
-  color: var(--color-brand-ink);
-  font-size: 24px;
-  font-weight: 900;
-  transform: rotate(-8deg);
-}
-.brand-name {
-  font-size: 19px;
-  font-weight: 900;
-  letter-spacing: 0.02em;
-}
-.header-mode {
-  margin-left: auto;
-  /* 結果では Canvas のゴールの市松模様が後ろに来ることがある */
-  background: var(--color-surface);
-  padding: 9px 16px;
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
-  color: var(--color-ink-soft);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
-.result-layout {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(calc(380 * var(--u)), calc(460 * var(--u)));
-  grid-template-rows: minmax(0, 1fr);
-  gap: calc(24 * var(--u));
-  align-items: start;
-  padding: calc(16 * var(--u)) 0;
-}
-.result-main {
-  position: relative;
-  min-width: 0;
-}
-.eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.25em;
-  color: var(--color-ink-soft);
-}
-.eyebrow-line {
-  width: 25px;
-  height: 2px;
-  background: var(--accent);
-}
-.result-heading {
-  margin-top: calc(12 * var(--u));
-}
-.result-label {
-  color: var(--accent);
-  font-weight: 900;
-  font-size: 14px;
-  letter-spacing: 0.19em;
-}
-.result-heading h1 {
-  font-family: var(--font-display);
-  margin: 2px 0 5px;
-  font-size: var(--font-size-hero);
-  line-height: 1.2;
-  font-weight: 900;
-  letter-spacing: -0.065em;
-}
-.result-heading p {
+.result-screen p,
+.result-screen h1,
+.result-screen h2,
+.result-screen ol {
   margin: 0;
-  color: var(--color-ink-soft);
-  font-size: var(--font-size-body);
-  font-weight: 700;
+}
+/* 紙の札。吹き出しと同じく、藍の縁と右下にずらした影 */
+.certificate,
+.result-record,
+.result-board,
+.result-swap,
+.result-hint {
+  position: absolute;
+  border: calc(3 * var(--u)) solid var(--color-ink);
+  background: var(--color-surface);
+  box-shadow: calc(5 * var(--u)) calc(5 * var(--u)) 0 rgb(31 58 104 / 0.25);
+}
+/* 版ズレ：見出しと主役の数字だけに、紅の版を右下にずらして重ねる */
+.certificate-title,
+.certificate-time,
+.result-title,
+.result-distance {
+  font-family: var(--font-display);
+  font-weight: 900;
+  text-shadow: calc(3 * var(--u)) calc(2 * var(--u)) 0 var(--color-mark);
+}
+.certificate-time small,
+.result-distance small {
+  text-shadow: none;
 }
 
-.result-panel {
-  position: relative;
-  padding: calc(20 * var(--u));
-  min-height: 0;
-  max-height: 100%;
-  overflow: auto;
-  border: 1px solid var(--color-line);
-  border-radius: 12px;
-  background: var(--color-surface);
+/* 賞状。外の縁の内側に細い枠を重ねる */
+.certificate {
+  outline: calc(1.5 * var(--u)) solid var(--color-ink);
+  outline-offset: calc(-10 * var(--u));
 }
-.panel-topline {
-  font-size: 14px;
+.certificate-division {
+  color: var(--color-ink);
+  font-size: calc(26 * var(--u));
   font-weight: 900;
 }
-.metric {
-  margin-top: calc(16 * var(--u));
-  padding-bottom: calc(12 * var(--u));
-  border-bottom: 1px solid var(--color-line);
+.certificate-team {
+  font-size: calc(28 * var(--u));
+  font-weight: 900;
 }
-.metric-label {
+.certificate-team span {
+  margin-inline-start: 0.5em;
+}
+.certificate-line {
+  font-size: calc(26 * var(--u));
+  font-weight: 700;
+}
+.certificate-time small {
+  font-family: var(--font-body);
+  font-size: 0.45em;
+}
+
+/* A：左の列に、縦書きの賞状 */
+.certificate--vertical {
+  left: var(--safe-x);
+  top: var(--safe-y);
+  bottom: calc(var(--result-bottom) + var(--band-h) + 12 * var(--u));
+  padding: calc(30 * var(--u)) calc(18 * var(--u));
+  writing-mode: vertical-rl;
+  line-height: 1.4;
+}
+.certificate--vertical .certificate-title {
+  margin-block-end: calc(10 * var(--u));
+  font-size: calc(48 * var(--u));
+  line-height: 1.25;
+  letter-spacing: 0.6em;
+  text-align: center;
+}
+.certificate--vertical .certificate-division {
+  padding-inline: 0.5em;
+}
+.certificate--vertical .certificate-team,
+.certificate--vertical .certificate-line {
+  padding-block-start: 0;
+  padding-inline-start: 1em;
+}
+/* 縦中横の2桁は、表示用のフォントでは 1em に縮まらず約 1.45em の幅になる。列の幅（line-height）を字の幅に合わせ、隣の列に重ねない */
+.certificate--vertical .certificate-time {
+  padding-inline-start: calc(24 * var(--u));
+  font-size: calc(92 * var(--u));
+  line-height: 1.45;
+}
+.tcy {
+  text-combine-upright: all;
+}
+
+/* B：上に、横長の賞状 */
+.certificate--banner {
+  left: var(--safe-x);
+  top: var(--safe-y);
+  width: calc(700 * var(--u));
+  padding: calc(18 * var(--u)) calc(30 * var(--u)) calc(16 * var(--u));
+}
+.certificate-head {
   display: flex;
   align-items: baseline;
-  gap: 11px;
-  color: var(--color-ink-soft);
-  font-size: 14px;
-  font-weight: 700;
+  gap: calc(28 * var(--u));
 }
-.metric-label span {
-  color: var(--color-ink-faint);
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.15em;
+.certificate-head:has(.certificate-division) {
+  flex-wrap: wrap;
+  row-gap: 0;
 }
-.metric-value {
-  font-family: var(--font-display);
-  margin-top: 4px;
-  font-size: var(--font-size-hero);
-  line-height: 1.1;
-  font-weight: 900;
+.certificate--banner:has(.result-stamp) .certificate-head:has(.certificate-division) {
+  padding-inline-end: calc(96 * var(--u));
+}
+.certificate--banner .certificate-title {
+  font-size: calc(44 * var(--u));
+  letter-spacing: 0.4em;
+}
+.certificate-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: calc(16 * var(--u));
+}
+.certificate--banner .certificate-time {
+  font-size: calc(112 * var(--u));
+  line-height: 1;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.07em;
-  white-space: nowrap;
+  letter-spacing: -0.02em;
 }
-.metric-value small {
-  font-family: var(--font-body);
-  margin-left: 12px;
-  color: var(--accent);
-  font-size: 24px;
-  font-weight: 900;
-  letter-spacing: 0;
-}
-.panel-footer {
-  padding-top: calc(12 * var(--u));
-  color: var(--color-ink-faint);
-  font-size: 12px;
-  font-weight: 700;
+.certificate--banner .certificate-line:last-child {
+  margin-left: auto;
 }
 
-/* 帯の中に置く。地面の目盛りの数字と重なるので、下地を敷く */
-.result-hint {
-  flex: none;
-  align-self: center;
-  box-sizing: border-box;
-  height: calc(var(--band-h) - var(--safe-y) - 24 * var(--u));
-  margin: calc(12 * var(--u)) var(--operator-space) calc(var(--safe-y) + 12 * var(--u));
-  padding: 0 calc(16 * var(--u));
-  border-radius: 12px;
-  background: var(--color-surface);
+/* 順位の判子。紅は順位の印に使う */
+.result-stamp {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  grid-auto-flow: column;
+  align-content: center;
+  width: calc(96 * var(--u));
+  height: calc(96 * var(--u));
+  border: calc(4 * var(--u)) solid var(--color-mark);
+  border-radius: 50%;
+  color: var(--color-mark);
+  font-family: var(--font-display);
+  font-size: calc(40 * var(--u));
+  font-weight: 900;
+  line-height: 1;
+  writing-mode: horizontal-tb;
+  transform: rotate(-12deg);
+  mix-blend-mode: multiply;
+}
+.result-stamp small {
+  font-size: 0.5em;
+}
+.certificate--vertical .result-stamp {
+  left: calc(20 * var(--u));
+  bottom: calc(22 * var(--u));
+}
+.certificate--banner .result-stamp {
+  right: calc(22 * var(--u));
+  top: calc(18 * var(--u));
+}
+
+/* 転倒・座り込み・切断。見出し、おじさんのセリフ、進んだ距離 */
+.result-record {
+  left: var(--safe-x);
+  top: var(--safe-y);
   display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  padding: calc(20 * var(--u)) calc(26 * var(--u));
+}
+/* 転んだおじさんは帯の近くに横たわるので、A でも賞状より広く取れる */
+.result-screen--a .result-record {
+  width: calc(420 * var(--u));
+}
+.result-screen--b .result-record {
+  width: calc(700 * var(--u));
+}
+.result-title {
+  font-size: calc(64 * var(--u));
+  line-height: 1.15;
+  word-break: keep-all;
+}
+.result-speech {
+  font-family: var(--font-display);
+  font-size: calc(34 * var(--u));
+  font-weight: 900;
+  line-height: 1.3;
+  /* 「」の始まりを、見出しの字の頭にそろえる */
+  text-indent: -0.5em;
+}
+.result-distance {
+  font-size: calc(72 * var(--u));
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.result-distance small {
+  margin-left: 0.15em;
+  font-family: var(--font-body);
+  font-size: 0.45em;
+}
+
+/* ランキング。遠くから読めるよう、上位5件と今回の行と AI の記録だけを大きく出す */
+.result-board {
+  right: var(--safe-x);
+  top: var(--safe-y);
+  width: calc(440 * var(--u));
+  max-height: calc(100% - var(--safe-y) - var(--result-bottom) - var(--band-h) - 150 * var(--u));
+  padding: calc(14 * var(--u)) calc(18 * var(--u));
+  overflow: hidden;
+}
+/* モードの呼び名が長い（「10m走・もっとふにゃふにゃ・傾き」）ときは、見出しの下の行に右に寄せて送る */
+.result-board-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: calc(12 * var(--u));
+  margin-bottom: calc(6 * var(--u));
+  font-family: var(--font-display);
+  font-size: calc(32 * var(--u));
+  font-weight: 900;
+}
+.result-board-title small {
+  margin-left: auto;
   color: var(--color-ink-soft);
-  font-size: var(--font-size-body);
+  white-space: nowrap;
+  font-family: var(--font-body);
+  font-size: calc(20 * var(--u));
+}
+.result-board-note {
+  font-size: calc(22 * var(--u));
   font-weight: 700;
+}
+.result-board-rows {
+  padding: 0;
+  list-style: none;
+}
+.board-row {
+  display: grid;
+  grid-template-columns: calc(52 * var(--u)) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: calc(12 * var(--u));
+  min-height: calc(44 * var(--u));
+  padding: 0 calc(6 * var(--u));
+  border-top: calc(1.5 * var(--u)) solid rgb(31 58 104 / 0.2);
+}
+.board-row:first-child {
+  border-top: 0;
+}
+.board-rank,
+.board-time {
+  font-family: var(--font-display);
+  font-size: calc(30 * var(--u));
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.board-rank {
+  display: grid;
+  place-items: center;
+  height: calc(40 * var(--u));
+}
+.board-name {
+  overflow: hidden;
+  font-size: calc(26 * var(--u));
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 今回の行。順位を紅の丸で囲む */
+.board-row--current {
+  background: var(--color-accent-soft);
+}
+.board-row--current .board-rank {
+  width: calc(40 * var(--u));
+  border: calc(3 * var(--u)) solid var(--color-mark);
+  border-radius: 50%;
+  color: var(--color-mark);
+  font-size: calc(24 * var(--u));
+}
+/* AI の記録。人の行と分かるよう、網点を敷き、字を控えめにする */
+.board-row--ai {
+  color: var(--color-ink-soft);
+  background-image: radial-gradient(rgb(31 58 104 / 0.18) 1px, transparent 1.3px);
+  background-size: calc(6 * var(--u)) calc(6 * var(--u));
+}
+.board-row--ai .board-rank {
+  border: calc(2 * var(--u)) dashed var(--color-ink-soft);
+  border-radius: calc(6 * var(--u));
+  font-family: var(--font-body);
+  font-size: calc(20 * var(--u));
+}
+.board-row--gap {
+  display: block;
+  min-height: 0;
+  color: var(--color-ink-soft);
+  font-size: calc(20 * var(--u));
+  line-height: 1;
+  text-align: center;
+}
+
+/* 交代の QR。右下に小さく。空いた席があるときは少し大きくする */
+.result-swap {
+  right: var(--safe-x);
+  bottom: calc(var(--result-bottom) + var(--band-h) + 12 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  width: calc(440 * var(--u));
+  padding: calc(10 * var(--u)) calc(14 * var(--u));
+}
+.result-swap .qr {
+  flex: none;
+  width: calc(96 * var(--u));
+  border: 0;
+  border-radius: 0;
+}
+.result-swap--open .qr {
+  width: calc(120 * var(--u));
+}
+.result-swap-text p {
+  font-size: calc(22 * var(--u));
+  font-weight: 900;
+  line-height: 1.3;
+}
+.result-swap-code {
+  display: block;
+  margin-top: calc(4 * var(--u));
+  font-size: calc(36 * var(--u));
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  line-height: 1;
+}
+
+/* もう一度。帯の左。地面の目盛りの数字と重なるので、下地を敷く */
+.result-hint {
+  left: var(--safe-x);
+  bottom: calc(var(--result-bottom) + var(--safe-y) + 12 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  height: calc(var(--band-h) - var(--safe-y) - 24 * var(--u));
+  padding: 0 calc(20 * var(--u));
+  font-size: calc(24 * var(--u));
+  font-weight: 900;
+}
+.result-screen .debug-button--start {
+  position: absolute;
+  left: calc(var(--safe-x) + 300 * var(--u));
+  bottom: calc(var(--result-bottom) + var(--safe-y) + 12 * var(--u));
+  margin: 0;
 }
 
 /* 運営・全画面・音。1280×720 の安全領域（左右54px・上下40px）内。 */
 .operator-controls {
+  --operator-bottom: max(env(safe-area-inset-bottom), min(5.55556vh, 60px));
+  --operator-button: clamp(40px, 4.375vw, 84px);
   position: fixed;
   right: max(env(safe-area-inset-right), min(4.21875vw, 81px));
-  bottom: max(env(safe-area-inset-bottom), min(5.55556vh, 60px));
+  bottom: var(--operator-bottom);
   z-index: 20;
   color: var(--color-ink);
   pointer-events: auto;
@@ -946,14 +1573,20 @@ html[data-debug] .result-screen {
   gap: 8px;
 }
 .operator-buttons button {
-  width: clamp(40px, 4.375vw, 84px);
-  height: clamp(40px, 4.375vw, 84px);
+  display: grid;
+  place-items: center;
+  width: var(--operator-button);
+  height: var(--operator-button);
+  padding: 0;
   border: 0;
   border-radius: 50%;
   background: var(--color-surface);
   color: inherit;
-  font-size: clamp(22px, 2vw, 38px);
   cursor: pointer;
+}
+.operator-buttons svg {
+  width: 55%;
+  height: 55%;
 }
 .operator-buttons button:disabled {
   opacity: 0.4;
@@ -985,9 +1618,13 @@ html[data-debug] .result-screen {
   font-size: clamp(16px, 1.5625vw, 30px);
 }
 .operator-menu {
+  display: grid;
+  gap: 14px;
+  max-height: calc(100dvh - var(--operator-bottom) - var(--operator-button) - 24px);
+  overflow: auto;
   z-index: 1;
 }
-.operator-menu p {
+.operator-recreate-note {
   margin: 8px 0 0;
   font-size: 16px;
 }
@@ -1033,50 +1670,123 @@ html[data-debug] .result-screen {
   color: var(--color-ink);
 }
 html[data-debug] .operator-controls--playing {
-  bottom: calc(var(--debug-h) + 12px);
+  --operator-bottom: calc(var(--debug-h) + 12px);
 }
 /* #root がつまみの欄の分だけ縮むので、その中で 12px にして、運営のボタンと高さをそろえる */
 html[data-debug] .restart-hint {
   bottom: 12px;
 }
 
-.operator-failure {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+/* 「はじめる」の画面・待つ型・お知らせ型。Canvas を紙の色で隠す */
+.gate {
+  z-index: 10;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  grid-template-rows: minmax(0, 1fr);
   align-items: center;
-  padding: 40px;
+  justify-content: center;
+  gap: calc(30 * var(--u));
+  overflow: hidden;
+  padding: var(--safe-y) var(--safe-x);
   background: var(--color-bg);
   color: var(--color-ink);
-  font-size: 20px;
-  pointer-events: auto;
   text-align: center;
 }
-.operator-failure h1 {
-  font-size: 32px;
+.gate-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(20 * var(--u));
 }
-.operator-failure button {
-  min-height: 56px;
-  padding: 12px 24px;
-  font: inherit;
+.gate-copy:has(.start-settings) {
+  gap: calc(12 * var(--u));
 }
-
-.result-ranking {
-  font-size: 16px;
-  line-height: 1.25;
+.start-settings {
+  box-sizing: border-box;
+  display: grid;
+  gap: calc(10 * var(--u));
+  width: min(100%, calc(460 * var(--u)));
+  padding: calc(12 * var(--u)) calc(16 * var(--u));
+  border: calc(3 * var(--u)) solid var(--color-ink);
+  background: var(--color-surface);
+  box-shadow: calc(5 * var(--u)) calc(5 * var(--u)) 0
+    color-mix(in srgb, var(--color-ink) 25%, transparent);
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  text-align: left;
 }
-
-.result-ranking p {
-  margin: 4px 0;
-}
-
-.result-ranking ol {
+.start-settings h2 {
   margin: 0;
-  padding: 0;
-  list-style: none;
-  max-height: 180px;
-  overflow-y: auto;
+  font-family: var(--font-display);
+  font-size: max(20px, calc(24 * var(--u)));
+}
+.gate-figure {
+  width: 100%;
+  min-width: 0;
+}
+.gate-figure--start {
+  height: min(calc(600 * var(--u)), calc(100% + var(--safe-y)));
+  align-self: start;
+  margin-top: calc(-1 * var(--safe-y));
+}
+.gate--waiting {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  padding-top: 0;
+}
+.gate-figure--waiting {
+  height: min(calc(540 * var(--u)), 74dvh);
+  margin-bottom: calc(20 * var(--u));
+}
+.gate--notice {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.gate-figure--notice {
+  height: calc(100% + var(--safe-y));
+  align-self: start;
+  margin-top: calc(-1 * var(--safe-y));
+}
+/* 待つ型は、すぐ終わる待ちでちらつかないように、0.3秒たってから中身を出す */
+.gate-delayed {
+  animation: gate-appear 0s 0.3s both;
+}
+@keyframes gate-appear {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+.gate-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--font-size-heading);
+  font-weight: 900;
+}
+.gate-title--game {
+  font-size: var(--font-size-hero);
+}
+.gate-text {
+  margin: 0;
+  font-size: var(--font-size-body);
+}
+.gate-button {
+  min-width: calc(280 * var(--u));
+  min-height: max(56px, calc(72 * var(--u)));
+  padding: 0.4em 1.6em;
+  border: 2px solid var(--color-ink);
+  border-bottom-width: 8px;
+  border-radius: 16px;
+  background: var(--color-ink);
+  color: var(--color-surface);
+  font: inherit;
+  font-size: var(--font-size-heading);
+  font-weight: 900;
+  cursor: pointer;
+}
+.gate-button:active,
+.gate-button[data-pressed] {
+  border-bottom-width: 2px;
+  transform: translateY(6px);
 }

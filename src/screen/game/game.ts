@@ -1,18 +1,31 @@
 // ゲームの組み立て。物理（Sim）を固定の刻みで進め、描画（View）に渡し、終わりを 1 回だけ知らせる
 import type { Joint, Mode } from "../../shared/messages.ts";
+import { STATION_SPEECH_LINES } from "../../shared/speech-lines.ts";
 import type { Expression } from "./art.ts";
 import type { Pose } from "./body.ts";
 import type { Scene } from "./camera.ts";
+import { courseFor, type HurdlePose } from "./course.ts";
 import { UncleExpression } from "./expression.ts";
-import { modeSimOptions } from "./modes.ts";
-import { Sim, initPhysics } from "./sim.ts";
+import { modeSimOptions, type ModeSimOptions } from "./modes.ts";
+import { Moments } from "./moments.ts";
+import { Sim, initPhysics, type SimReadout } from "./sim.ts";
 import { SPEECH, SpeechPicker, speechTrigger } from "./speech.ts";
-import type { Game, GameOptions } from "./types.ts";
+import { stageOf, type Stage } from "./stage.ts";
+import { hasSupport, type SupportState } from "./support.ts";
+import type { Game, GameOptions, GameResult, Seats } from "./types.ts";
 import { UNCLE_ART } from "./uncle-art/uncle-art.ts";
 import { createView } from "./view.ts";
 
 /** タブが裏に回ったあとなど、大きな間隔は物理に渡さない（1 フレームで進めすぎない） */
 const MAX_FRAME_S = 0.1;
+
+/**
+ * モードの Sim の設定。障害物モードと駅のモードは、理論値の記録（docs/ml.md の「モードの一覧」）がまだ無いので、
+ * モードの一覧（modes.ts）に載せず、ノーマルの物理にコースだけを足す
+ */
+function gameSimOptions(mode: Mode): ModeSimOptions {
+  return mode === "normal" || mode === "hard" ? modeSimOptions(mode) : { course: courseFor(mode) };
+}
 
 declare global {
   interface Window {
@@ -22,11 +35,17 @@ declare global {
       elapsedMs: number;
       ended: boolean;
       speech?: string;
+      moment?: string;
+      sfx?: string;
       scene: Scene;
+      stage: Stage;
       /** ロビーの練習で吊っているか */
       practice: boolean;
       /** いまの走りか練習のモード */
       mode: Mode;
+      /** 障害物モードのハードルの位置と傾き。無いコースでは空 */
+      hurdles: HurdlePose[];
+      support: SupportState;
       torso: Pose;
       /** 関節の角度（rad） */
       joints: Record<Joint, number>;
@@ -34,31 +53,61 @@ declare global {
   }
 }
 
+/** 読み込みの段階の数：物理（Rapier）、おじさんの画像、PixiJS の用意、フォント */
+const LOAD_STEPS = 4;
+
 export async function createGame({
   container,
   inputs,
   onEnd,
+  onImpact,
+  onHurdleDown,
   art,
   bubbleStyle,
+  stringStyle,
+  slowmoStyle,
+  sfxStyle,
+  onProgress,
 }: GameOptions): Promise<Game> {
+  let loaded = 0;
+  const step = () => onProgress?.(++loaded / LOAD_STEPS);
   await initPhysics();
-  const view = await createView(container, art ?? UNCLE_ART, { bubbleStyle });
+  step();
+  const view = await createView(container, art ?? UNCLE_ART, {
+    bubbleStyle,
+    stringStyle,
+    sfxStyle,
+    onStep: step,
+  });
   const picker = new SpeechPicker();
-  let spoken = false;
+  const stationPicker = new SpeechPicker(Math.random, STATION_SPEECH_LINES);
   let sim = new Sim();
   let practicing = false;
   // いまの走りか練習のモード。reset と practice で物理演算（Sim）に渡す
   let mode: Mode = "normal";
   let reported = false;
+  // いまの走りの終わり方。終わったフレームに決め、瞬間の演出のあとで onEnd に渡す
+  let ending: { result: GameResult; speech: string | undefined; spoken: boolean } | undefined;
   let stopped = false;
   let destroyed = false;
   let expression: Expression = "normal";
   let uncleExpression = new UncleExpression();
   let scene: Scene = "lobby";
+  let moments = new Moments(slowmoStyle);
+  let running = false;
+  let readout: SimReadout | undefined;
+  let lastFrameMs: number | undefined;
+  let wasHitstop = false;
+  let pendingSeats: Seats | undefined;
+  // 倒れたと知らせたハードルの数。走りを立て直すたびに 0 に戻す
+  let hurdlesDown = 0;
 
-  function setScene(next: Scene): void {
+  function setScene(next: Scene, nowMs = performance.now()): void {
     scene = next;
-    view.setScene(scene);
+    // 切らずにカウントダウンを出たとき（結果のモック、ルームを閉じたとき）は、支え糸を上へ引き上げる
+    if (scene !== "countdown" && view.support === "attached") view.setSupport("none");
+    if (scene === "result") moments.showResult(nowMs);
+    view.setScene(scene, moments.visualTime(nowMs));
     // 自動の確認が、次のフレームを待たずに読めるように
     if (import.meta.env.DEV && window.__funyaojiGame) window.__funyaojiGame.scene = scene;
   }
@@ -70,22 +119,74 @@ export async function createGame({
   }
 
   function resetExpression(): void {
-    uncleExpression = new UncleExpression();
-    setExpression("normal");
+    uncleExpression = new UncleExpression({ alwaysStrain: mode === "hard" });
+    setExpression(mode === "hard" ? "strain" : "normal");
+  }
+
+  function resumeSeats(): void {
+    if (!pendingSeats) return;
+    view.setSeats(pendingSeats);
+    pendingSeats = undefined;
+  }
+
+  function resetMoments(): void {
+    moments = new Moments(slowmoStyle);
+    ending = undefined;
+    running = false;
+    readout = undefined;
+    wasHitstop = false;
+    resumeSeats();
+    view.resetMoments();
+    view.say(undefined);
   }
 
   view.onFrame((dtSec) => {
-    if (!stopped) sim.advance(inputs, Math.min(dtSec, MAX_FRAME_S));
+    const nowMs = performance.now();
+    const realDtSec = lastFrameMs === undefined ? dtSec : (nowMs - lastFrameMs) / 1000;
+    lastFrameMs = nowMs;
+    const rate = running ? moments.rate(nowMs, (readout ??= sim.readout()).parts.torso) : 1;
+    if (!stopped) sim.advance(inputs, Math.min(dtSec, MAX_FRAME_S) * rate);
     const state = sim.state();
+    const down = state.hurdles?.filter((h) => h.knocked).length ?? 0;
+    // 同じフレームに2本倒れても、1本につき1回知らせる
+    for (; hurdlesDown < down; hurdlesDown++) if (!stopped) onHurdleDown?.();
     if (!stopped) {
-      setExpression(uncleExpression.update(inputs, performance.now(), state.result?.outcome));
+      setExpression(uncleExpression.update(inputs, nowMs, state.result?.outcome));
     }
-    if (state.result && !spoken) {
-      spoken = true;
+    if (running && state.result) {
+      running = false;
+      // 座り込みは物理では転倒と同じに終わる。結果の種類とセリフは、終わったフレームに決める
       const trigger = speechTrigger(state.result, sim.readout().sittingMs);
-      if (SPEECH.showOn[trigger]) view.say(picker.next(trigger));
+      const result: GameResult =
+        state.result.outcome === "goal"
+          ? state.result
+          : { outcome: trigger === "sat" ? "sat" : "fell", distanceM: state.result.distanceM };
+      ending = {
+        // 後ろに倒れても、記録と画面の距離は 0 m より下にしない（docs/game.md の「距離」）
+        result: { ...result, distanceM: Math.max(0, result.distanceM) },
+        speech:
+          mode === "station"
+            ? stationPicker.next(trigger)
+            : SPEECH.showOn[trigger]
+              ? picker.next(trigger)
+              : undefined,
+        spoken: false,
+      };
+      moments.finish(result.outcome, nowMs);
+      if (result.outcome !== "goal") onImpact?.(result.outcome);
     }
-    view.render(state, inputs, dtSec);
+    readout = running || import.meta.env.DEV ? sim.readout() : undefined;
+    const moment = moments.frame(nowMs, realDtSec, readout?.sittingMs ?? 0, running);
+    if (ending && !ending.spoken && (moment.goal || moment.impact?.speech)) {
+      ending.spoken = true;
+      if (ending.speech !== undefined) view.say(ending.speech, moment.nowMs);
+    }
+    if (!moment.hitstop) resumeSeats();
+    if (!moment.hitstop || !wasHitstop) {
+      view.render(state, inputs, moment.hitstop ? 0 : dtSec, moment);
+    }
+    wasHitstop = moment.hitstop;
+
     if (import.meta.env.DEV) {
       window.__funyaojiGame = {
         distanceM: state.distanceM,
@@ -94,62 +195,94 @@ export async function createGame({
         get speech() {
           return view.speech;
         },
+        moment: moment.moment,
+        get sfx() {
+          return view.sfx;
+        },
         scene,
+        stage: stageOf(mode),
         practice: practicing,
         mode,
+        hurdles: state.hurdles ?? [],
+        get support() {
+          return view.support;
+        },
         torso: state.poses.torso,
         joints: Object.fromEntries(
-          Object.entries(sim.readout().joints).map(([joint, { angle }]) => [joint, angle]),
+          Object.entries(readout!.joints).map(([joint, { angle }]) => [joint, angle]),
         ) as Record<Joint, number>,
       };
     }
-    if (state.result && !reported) {
+    if (ending && !reported && (moment.goal || moment.impact?.end)) {
       reported = true;
       // ゴールは FINISH の間、プレイ中の表示を残す。呼び出し側が stop({ showResult }) で結果にする
-      if (state.result.outcome !== "goal") setScene("result");
-      onEnd(state.result);
+      if (ending.result.outcome !== "goal") setScene("result", nowMs);
+      onEnd(ending.result, ending.speech);
     }
   });
 
   return {
     setSeats(seats) {
-      view.setSeats(seats);
+      if (wasHitstop) pendingSeats = seats;
+      else view.setSeats(seats);
     },
     reset(nextMode) {
       mode = nextMode;
       sim.free();
-      sim = new Sim(modeSimOptions(mode));
+      const course = courseFor(mode);
+      sim = new Sim(gameSimOptions(mode));
+      hurdlesDown = 0;
+      view.setCourse(course);
       practicing = false;
       reported = false;
       stopped = false;
+      view.setStage(stageOf(mode));
       resetExpression();
-      spoken = false;
-      view.say(undefined);
+      resetMoments();
+      view.setSupport(hasSupport(mode) ? "attached" : "none");
+      view.setSweating(mode === "hard");
       setScene("countdown");
     },
     start() {
       sim.start();
+      running = !stopped && sim.state().status === "running";
+      // 合図の前に切りそこねても（タイマーの遅れ）、プレイ中に吊ったままにしない
+      if (hasSupport(mode)) view.setSupport("cut");
       setScene("playing");
+    },
+    cutSupport() {
+      if (scene === "countdown" && hasSupport(mode)) view.setSupport("cut");
     },
     practice(nextMode) {
       mode = nextMode;
       sim.free();
-      sim = new Sim({ ...modeSimOptions(mode), practice: true });
+      // 練習は吊った脚を動かすだけなので、ハード以外は障害物の無いノーマルの物理で吊り、障害物を置かず、出さない
+      sim = new Sim({ ...modeSimOptions(mode === "hard" ? "hard" : "normal"), practice: true });
+      hurdlesDown = 0;
+      view.setCourse([]);
       practicing = true;
       reported = false;
       stopped = false;
+      view.setStage(stageOf(mode));
       resetExpression();
-      spoken = false;
-      view.say(undefined);
+      resetMoments();
+      view.setSupport("none");
+      view.setSweating(mode === "hard");
       setScene("lobby");
     },
     stop(options) {
       // 描画は続けるので、止めた場所の絵が残る。終わりの知らせも出さない
       stopped = true;
+      running = false;
+      if (!reported) {
+        moments.cancelImpact(performance.now());
+        view.resetMoments();
+        view.say(undefined);
+      }
       reported = true;
       // ルームを閉じたときにも止めるので、結果の画面にするのは頼まれたときだけ
       if (options?.showResult) setScene("result");
-      return sim.state().distanceM;
+      return Math.max(0, sim.state().distanceM);
     },
     destroy() {
       if (destroyed) return;

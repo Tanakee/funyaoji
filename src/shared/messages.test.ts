@@ -39,14 +39,14 @@ const accepted: { name: string; message: unknown; directions: Direction[] }[] = 
     directions: ["ServerToPhoneMessage"],
   },
   {
-    name: "rejected",
-    message: { type: "rejected", reason: "full" },
-    directions: ["ServerToPhoneMessage", "ServerToScreenMessage"],
+    name: "queued: full",
+    message: { type: "queued", reason: "full" },
+    directions: ["ServerToPhoneMessage"],
   },
   {
-    name: "rejected: playing",
-    message: { type: "rejected", reason: "playing" },
-    directions: ["ServerToPhoneMessage", "ServerToScreenMessage"],
+    name: "queued: playing",
+    message: { type: "queued", reason: "playing" },
+    directions: ["ServerToPhoneMessage"],
   },
   {
     name: "rejected: no-room",
@@ -88,6 +88,11 @@ const accepted: { name: string; message: unknown; directions: Direction[] }[] = 
     directions: ["ServerToPhoneMessage", "ServerToScreenMessage", "ScreenToServerMessage"],
   },
   {
+    name: "phase: result (sat)",
+    message: { type: "phase", phase: "result", result: { outcome: "sat", distanceM: 0 } },
+    directions: ["ServerToPhoneMessage", "ServerToScreenMessage", "ScreenToServerMessage"],
+  },
+  {
     name: "phase: result (disconnected)",
     message: { type: "phase", phase: "result", result: { outcome: "disconnected", distanceM: 3 } },
     directions: ["ServerToPhoneMessage", "ServerToScreenMessage", "ScreenToServerMessage"],
@@ -96,6 +101,21 @@ const accepted: { name: string; message: unknown; directions: Direction[] }[] = 
     name: "howto",
     message: { type: "howto", ready: ["rightHip"] },
     directions: ["ServerToPhoneMessage", "ServerToScreenMessage", "ScreenToServerMessage"],
+  },
+  {
+    name: "set-team-name (スマホの送信)",
+    message: { type: "set-team-name", name: "ＡＢＣ" },
+    directions: ["PhoneToServerMessage"],
+  },
+  {
+    name: "set-team-name (スクリーンの受信)",
+    message: { type: "set-team-name", name: "ABC", joint: "rightHip" },
+    directions: ["ServerToScreenMessage", "PhoneToServerMessage"],
+  },
+  {
+    name: "team-name (名前なし)",
+    message: { type: "team-name" },
+    directions: ["ServerToPhoneMessage", "ScreenToServerMessage"],
   },
   {
     name: "ready (スマホの送信)",
@@ -204,6 +224,11 @@ const rejected: { name: string; message: unknown }[] = [
   { name: "未知の joint (status)", message: { type: "status", active: ["head"] } },
   { name: "未知の joint (howto)", message: { type: "howto", ready: ["rightHip", "head"] } },
   { name: "未知の reason", message: { type: "rejected", reason: "banned" } },
+  {
+    name: "rejected の full（参加列に並べるので断らない）",
+    message: { type: "rejected", reason: "full" },
+  },
+  { name: "queued の未知の reason", message: { type: "queued", reason: "no-room" } },
   { name: "phase が未知", message: { type: "phase", phase: "paused" } },
   {
     name: "playing に mode が無い",
@@ -230,6 +255,24 @@ const rejected: { name: string; message: unknown }[] = [
 ];
 
 describe("メッセージのスキーマ", () => {
+  test("正規化で長くなる名前は、中継先で検証し直しても通るものだけを通す", () => {
+    // U+0344 は NFKC で2文字になる。整える前は100文字に収まるが、整えると198文字になる
+    const name = `a${"\u0344".repeat(99)}`;
+    expect(acceptedBy({ type: "set-team-name", name })).toEqual([]);
+  });
+
+  test("チーム名のメッセージは共通の TeamName で名前を検証する", () => {
+    const set = { type: "set-team-name", name: "　ＡＢＣ " };
+    const teamName = { type: "team-name", name: set.name };
+    expect(v.parse(PhoneToServerMessage, set)).toEqual({ ...set, name: "ABC" });
+    expect(v.parse(ScreenToServerMessage, teamName)).toEqual({ ...teamName, name: "ABC" });
+    expect(v.parse(ServerToPhoneMessage, teamName)).toEqual({ ...teamName, name: "ABC" });
+    for (const name of ["あ".repeat(11), "　", "名前\n改行"]) {
+      expect(acceptedBy({ ...set, name, joint: "rightHip" })).toEqual([]);
+      expect(acceptedBy({ ...teamName, name })).toEqual([]);
+    }
+  });
+
   test("抜けるで空いた関節を room に付けられる", () => {
     const room = { type: "room", roomCode: "K7Q2", joints: ["rightHip"], vacated: "leftHip" };
     expect(v.parse(ServerToPhoneMessage, room)).toEqual(room);

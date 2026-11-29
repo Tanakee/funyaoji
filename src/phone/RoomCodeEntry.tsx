@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { isRoomCode, normalizeRoomCode, ROOM_CODE_LENGTH } from "../shared/room.ts";
+import { UncleFigure } from "../shared/uncle-figure/UncleFigure.tsx";
 
 /** 参加する前に存在だけを確認する。関節は確保しない */
 export function RoomCodeEntry() {
@@ -30,6 +31,9 @@ export function RoomCodeEntry() {
 
   return (
     <form className="phone-content room-entry" onSubmit={submit}>
+      <div className="entry-figure">
+        <UncleFigure pose="hanging" rig="tied" />
+      </div>
       <h1>ルームコードを入力</h1>
       <label htmlFor="room-code">スクリーンに表示された4文字</label>
       <input

@@ -1,0 +1,66 @@
+.puppet-fit {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+}
+
+.puppet-stage,
+.puppet-stage > *,
+.puppet-pose,
+.puppet-pose > *,
+.puppet-fill,
+.puppet-lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.puppet-stage,
+.puppet-marker,
+.puppet-part-moving,
+.puppet-thread,
+.puppet-hand {
+  will-change: transform;
+}
+
+.puppet-marker {
+  height: 2.5px;
+  background: var(--figure-line);
+}
+
+.puppet-fill,
+.puppet-lines {
+  width: 100%;
+  height: 100%;
+}
+
+.puppet-fill {
+  background-color: var(--puppet-color, var(--joint));
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+.puppet-part-faint {
+  --puppet-color: var(--inactive-soft);
+  opacity: 0.55;
+}
+
+.puppet-thread {
+  box-sizing: border-box;
+  width: 6px;
+  height: 1px;
+  margin-left: -3px;
+  background: var(--joint);
+  border-inline: 1.5px solid var(--figure-line);
+  transform-origin: top center;
+}
+
+.puppet-hand[data-pose="idle"] .puppet-pose-pull,
+.puppet-hand[data-pose="pull"] .puppet-pose-idle {
+  opacity: 0;
+}

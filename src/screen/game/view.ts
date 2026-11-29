@@ -10,6 +10,7 @@ import {
   Text,
   type ColorSource,
 } from "pixi.js";
+import { canvasFonts, fontsReady } from "../../shared/fonts/fonts.ts";
 import { JOINT_DISPLAY, SEATS } from "../../shared/joints.ts";
 import { loadUncleArt, type LoadedImage } from "./art-load.ts";
 import {
@@ -19,7 +20,7 @@ import {
   type Expression,
   type UncleArt,
 } from "./art.ts";
-import { BACKDROP_COLORS, createBackdrop } from "./backdrop.ts";
+import { BACKDROP_COLORS } from "./backdrop.ts";
 import {
   INITIAL_POSES,
   PART_NAMES,
@@ -32,12 +33,29 @@ import {
 import { formatDistance, formatTime } from "./format.ts";
 import { createHowtoLabels } from "./howto-labels.ts";
 import { CAMERA, Camera, type Scene } from "./camera.ts";
-import { bottomRightControlsLeft, SCREEN_LAYOUT, screenScale } from "./layout.ts";
+import type { Block } from "./course.ts";
+import { createCourseView } from "./course-view.ts";
+import type { Stage } from "./stage.ts";
+import { createStageBackdrop } from "./stage-backdrop.ts";
+import { createStationCourseView } from "./station-course-view.ts";
+import { STATION_NOTICE } from "./station-motion.ts";
+import {
+  bottomRightControlsLeft,
+  parseResultLayout,
+  SCREEN_LAYOUT,
+  screenScale,
+} from "./layout.ts";
+import { MOMENT_CHARS, createMomentsView } from "./moments-view.ts";
+import type { MomentFrame, SfxStyle } from "./moments.ts";
+import { createPuppeteer } from "./puppeteer.ts";
 import { GOAL_M, type SimState } from "./sim.ts";
 import { SPEECH, SPEECH_CHARS, type BubbleStyle } from "./speech.ts";
-import { createSpeechBubble, DISPLAY_FONT_FAMILY } from "./speech-bubble.ts";
-import { mixRgb, quadraticBezierPoint, stringLook, TiltGlow, type StringLook } from "./strings.ts";
-import type { JointInputs, Seats, SeatState } from "./types.ts";
+import { createSpeechBubble } from "./speech-bubble.ts";
+import { mixRgb, TiltGlow, type StringStyle } from "./strings.ts";
+import { SUPPORT, type SupportState } from "./support.ts";
+import { createSupportString } from "./support-view.ts";
+import { createSweat } from "./sweat-view.ts";
+import type { JointInputs, Seats } from "./types.ts";
 
 /** 色の決まりは docs/screens.md の「色・フォント・刷り」。部位ごとの色は shared/joints.ts */
 const COLORS = {
@@ -53,14 +71,8 @@ const COLORS = {
   face: 0x1f3a68,
   emptyLimb: 0xa2a7ad,
   seatOutline: 0x1f3a68,
-  emptySeatOutline: 0x3f5275,
   seatPaper: 0xfbf8f0,
-  seatText: 0x3f5275,
 };
-
-const SEAT_OFFSETS = [-238, -174, -10, 54];
-const TAG_BOTTOM = 34;
-const LABEL_LINE = 28;
 
 // 左の脚を奥に、右の脚を手前に描く
 const DRAW_ORDER: PartName[] = ["leftThigh", "leftShin", "torso", "rightThigh", "rightShin"];
@@ -81,8 +93,6 @@ const LAYOUT = {
   pegNumbers: { from: 2, to: 6 },
   /** 右上の道のり。値は 1280×720 でのもの（画面設計の S6）。fromRight は線の左端の、画面の右端からの距離 */
   route: { fromRight: 380, y: 80, length: 300 },
-  fontFamily:
-    "'Zen Kaku Gothic New', system-ui, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic', sans-serif",
 };
 
 type FontState = "loaded" | "fallback";
@@ -97,26 +107,37 @@ function hudFontName(state: FontState): string {
   if (installedHudFonts.has(state)) return name;
   // 以前の画面で代替フォントを計測していても、新しい字形の幅を使う
   if (state === "loaded") CanvasTextMetrics.clearMetrics();
+  const { display } = canvasFonts();
   BitmapFont.install({
     name,
     chars: "0123456789.- m秒",
     resolution: Math.min(2, window.devicePixelRatio || 1),
-    style: { fontFamily: DISPLAY_FONT_FAMILY, fontSize: 64, fontWeight: "900", fill: 0xffffff },
+    style: { fontFamily: display.family, fontSize: 64, fontWeight: display.weight, fill: 0xffffff },
   });
   installedHudFonts.add(state);
   return name;
 }
 
-// Canvas に Zen Kaku Gothic New で描く字をすべて入れる。フォントは字の範囲ごとのファイルに分かれていて、
-// document.fonts.load は渡した字を含むファイルしか読まない。ここに無い字は、代替フォントで描かれることがある
-const GOTHIC_CHARS = "0123456789 mQWOPスタートゴール左右ひざももあと秒OK!";
+// Canvas に本文フォントで描く字をすべて入れる。document.fonts.load は、渡した字を含む unicode-range のファイルしか読まない。
+// ここに無い字は、代替フォントで描かれることがある
+const BODY_CHARS = `0123456789 mQWOPスタートゴール左右ひざももあと秒OK!ハードル階段カラン！${SUPPORT.cut.text}`;
+
+const STATION_BODY_CHARS = `段差${Object.values(STATION_NOTICE).join("")}`;
 
 async function loadViewFonts(): Promise<boolean> {
   try {
+    await fontsReady();
+    const { display, body } = canvasFonts();
     const faces = await Promise.all([
-      document.fonts.load('900 64px "Zen Old Mincho"', `0123456789.m秒${SPEECH_CHARS}`),
-      document.fonts.load('700 24px "Zen Kaku Gothic New"', GOTHIC_CHARS),
-      document.fonts.load('900 24px "Zen Kaku Gothic New"', GOTHIC_CHARS),
+      document.fonts.load(
+        `${display.weight} 64px ${display.family}`,
+        `0123456789.m秒${SPEECH_CHARS}${MOMENT_CHARS}`,
+      ),
+      document.fonts.load(`${body.weight} 24px ${body.family}`, BODY_CHARS + STATION_BODY_CHARS),
+      document.fonts.load(
+        `${body.strongWeight} 24px ${body.family}`,
+        BODY_CHARS + STATION_BODY_CHARS,
+      ),
     ]);
     return faces.every((face) => face.length > 0);
   } catch {
@@ -126,15 +147,26 @@ async function loadViewFonts(): Promise<boolean> {
 
 export interface View {
   /** 画面に合わせて、カメラと、距離・タイム・道のり・目盛りを出すかを変える */
-  setScene(scene: Scene): void;
+  setScene(scene: Scene, nowMs?: number): void;
   /** 描画のたびに呼ばれる。dtSec は前のフレームからの実時間 */
   onFrame(callback: (dtSec: number) => void): void;
   setSeats(seats: Seats): void;
   setExpression(expression: Expression): void;
+  setSupport(state: SupportState): void;
+  readonly support: SupportState;
+  setSweating(on: boolean): void;
   /** おじさんの台詞を出す。undefined なら消す */
-  say(text: string | undefined): void;
+  say(text: string | undefined, nowMs?: number): void;
   readonly speech: string | undefined;
-  render(state: SimState, inputs: JointInputs, dtSec: number): void;
+  /** ゴールテープを張り直し、紙吹雪・擬音・座り込みの予告を消す */
+  resetMoments(): void;
+  /** 出ている擬音の文字 */
+  readonly sfx: string | undefined;
+  /** コースの障害物（course.ts）を描き直す。障害物の無いモードは空を渡す */
+  setCourse(course: readonly Block[]): void;
+  setStage(stage: Stage): void;
+  /** moment は瞬間の演出の、このフレームの値（moments.ts） */
+  render(state: SimState, inputs: JointInputs, dtSec: number, moment: MomentFrame): void;
   destroy(): void;
 }
 
@@ -229,92 +261,32 @@ function createPartGlow(
 }
 
 function label(text: string, size: number, color: ColorSource, bold = false): Text {
+  const { body } = canvasFonts();
   return new Text({
     text,
     style: {
-      fontFamily: LAYOUT.fontFamily,
+      fontFamily: body.family,
       fontSize: size,
-      fontWeight: bold ? "900" : "700",
+      fontWeight: bold ? body.strongWeight : body.weight,
       fill: color,
     },
   });
 }
 
-function drawTag(tag: Graphics, color?: ColorSource): void {
-  tag
-    .clear()
-    .roundRect(-20, -14, 40, 48, 10)
-    .fill(color ?? COLORS.seatPaper);
-  if (color !== undefined) {
-    tag.stroke({ width: 2.5, color: COLORS.seatOutline });
-    return;
-  }
-
-  // 画面内に見える輪郭を左から右へたどり、5px 描いて 4px 空ける
-  const side = 28;
-  const corner = (10 * Math.PI) / 2;
-  const bottom = 20;
-  const length = 2 * (side + corner) + bottom;
-  const pointAt = (d: number): [number, number] => {
-    if (d < side) return [-20, 24 - side + d];
-    d -= side;
-    if (d < corner) return [-10 - 10 * Math.cos(d / 10), 24 + 10 * Math.sin(d / 10)];
-    d -= corner;
-    if (d < bottom) return [-10 + d, TAG_BOTTOM];
-    d -= bottom;
-    if (d < corner) return [10 + 10 * Math.sin(d / 10), 24 + 10 * Math.cos(d / 10)];
-    return [20, 24 - (d - corner)];
-  };
-  for (let start = 0; start < length; start += 9) {
-    const end = Math.min(start + 5, length);
-    tag.moveTo(...pointAt(start)).lineTo(...pointAt(end));
-  }
-  tag.stroke({ width: 2.5, color: COLORS.emptySeatOutline });
-}
-
-function drawString(
-  line: Graphics,
-  cx: number,
-  x: number,
-  y: number,
-  color: number,
-  glowColor: number,
-  look: StringLook,
-  glow: number,
-): void {
-  const control = {
-    x: (cx + x) / 2 + look.slack * (x < cx ? 84 : -84),
-    y: (TAG_BOTTOM + y) / 2 + look.slack * 68,
-  };
-  const stroke = (width: number, color: number, alpha: number) => {
-    line.moveTo(cx, TAG_BOTTOM).quadraticCurveTo(control.x, control.y, x, y).stroke({
-      width,
-      color,
-      alpha,
-      cap: "round",
-    });
-  };
-  const glowAlpha = 0.55 * glow;
-  if (glow > 0) stroke(look.coreWidth + 10, glowColor, glowAlpha);
-  stroke(look.outlineWidth, COLORS.seatOutline, look.alpha);
-  stroke(look.coreWidth, mixRgb(color, COLORS.sky, look.skyBlend), look.alpha);
-
-  const knot = quadraticBezierPoint({ x: cx, y: TAG_BOTTOM }, control, { x, y }, look.knotPosition);
-  if (glow > 0) {
-    line.circle(knot.x, knot.y, look.knotRadius + 6).fill({ color: glowColor, alpha: glowAlpha });
-  }
-  line
-    .circle(knot.x, knot.y, look.knotRadius)
-    .fill({ color, alpha: look.alpha })
-    .stroke({ width: 2, color: COLORS.seatOutline, alpha: look.alpha });
-}
-
+/** options.onStep は、画像の読み込み、PixiJS の用意、フォントの読み込み（待つのは最大3秒）が終わるたびに呼ぶ */
 export async function createView(
   container: HTMLElement,
   art: UncleArt = {},
-  options: { bubbleStyle?: BubbleStyle } = {},
+  options: {
+    bubbleStyle?: BubbleStyle;
+    stringStyle?: StringStyle;
+    sfxStyle?: SfxStyle;
+    onStep?: () => void;
+  } = {},
 ): Promise<View> {
+  const { onStep } = options;
   const loaded = await loadUncleArt(art);
+  onStep?.();
   const app = new Application();
   await app.init({
     resizeTo: container,
@@ -323,6 +295,8 @@ export async function createView(
     autoDensity: true,
     resolution: window.devicePixelRatio || 1,
   });
+  const puppeteer = await createPuppeteer(app.renderer, label, options.stringStyle);
+  onStep?.();
   // PixiJS の Text と BitmapFont は作った時点のフォントで字形を描き、あとでフォントが届いても描き直さない
   const fontsLoaded = loadViewFonts();
   let timeout = 0;
@@ -331,6 +305,7 @@ export async function createView(
   });
   const fontState = await Promise.race([fontsLoaded, loadTimeout]);
   window.clearTimeout(timeout);
+  onStep?.();
   const hudFont = hudFontName(fontState === true ? "loaded" : "fallback");
   app.canvas.style.display = "block";
   container.appendChild(app.canvas);
@@ -338,8 +313,11 @@ export async function createView(
   const observer = new ResizeObserver(() => app.queueResize());
   observer.observe(container);
 
-  const backdrop = createBackdrop(app.renderer);
-  // 重なりの順：ルーラー（地面と目盛り）→ おじさん → 糸と札 → 吹き出し → HUD
+  const backdrop = createStageBackdrop(app.renderer, label);
+  let stage: Stage = "schoolyard";
+  // setStage と setCourse はどちらが先に来てもよいように、最後のコースを覚えて、ステージが変わったら描き直す
+  let courseBlocks: readonly Block[] = [];
+  // 重なりの順：ルーラー → 後ろの糸 → おじさん → 支え糸 → 汗 → 砂ぼこり → 前の糸 → 手 → 部位の名前 → 吹き出し → HUD
   const ruler = new Graphics();
   const labelLayer = new Container();
   const rulerLabels = new Map<string, Text>();
@@ -354,8 +332,23 @@ export async function createView(
     return t;
   };
 
+  // 「スタート」は、地面の上、スタートラインのすぐ左に置く。宙に置くと糸や結果の見出しに重なる
+  const startLabel = new Container();
+  function addStartLabel(): void {
+    const text = label("スタート", 20, COLORS.text, true);
+    text.anchor.set(1, 1);
+    const paper = new Graphics()
+      .roundRect(-text.width - 5, -text.height - 1, text.width + 10, text.height + 2, 4)
+      .fill(BACKDROP_COLORS.face);
+    startLabel.addChild(paper, text);
+  }
+  addStartLabel();
+
   // 世界の座標（m、上が +y）で動かす。原点の位置と拡大は、描くたびに決める
   const world = new Container();
+  // 障害物は、おじさんの奥に描く
+  const course = createCourseView(label);
+  world.addChild(course.art, course.hurdles);
   const parts = {} as Record<PartName, { node: Container; body: Graphics | Sprite }>;
   for (const name of DRAW_ORDER) {
     const node = new Container();
@@ -440,22 +433,13 @@ export async function createView(
   route.addChild(routeBase, routeProgress, routeLabels, routeDot);
 
   const seatLayer = new Container();
-  const strings = new Container();
-  const markers = new Container();
-  const tags = new Container();
-  seatLayer.addChild(strings, markers, tags);
   const howtoLabels = createHowtoLabels(seatLayer, COLORS, (text, color) =>
     label(text, 20, color, true),
   );
   const tiltGlow = new TiltGlow();
-  const seatCaption = (text: string) => {
-    const caption = label(text, 20, COLORS.seatText, true);
-    caption.anchor.set(0.5, 0);
-    caption.visible = false;
-    return caption;
-  };
+  const keyboardGlow = new TiltGlow();
   const seatGraphics = SEATS.map((joint) => {
-    const { color: hexColor, name } = JOINT_DISPLAY[joint];
+    const { color: hexColor } = JOINT_DISPLAY[joint];
     const color = Number.parseInt(hexColor.slice(1), 16);
     const glowColor = mixRgb(color, 0xffffff, 0.5);
     const physicsAnchor = STRING_ANCHORS[joint];
@@ -465,88 +449,67 @@ export async function createView(
     const partGlow = createPartGlow(part, image, glowColor);
     partGlow.visible = false;
     parts[part].node.addChildAt(partGlow, 0);
-    const line = new Graphics();
-    const marker = new Graphics()
-      .circle(0, 0, 14)
-      .fill(COLORS.seatOutline)
-      .circle(0, 0, 12)
-      .fill(color)
-      .stroke({ width: 3, color: COLORS.seatPaper });
-    marker.visible = false;
-    const tag = new Graphics();
-    drawTag(tag);
-    const captions = new Container();
-    const nameText = seatCaption(name);
-    const detail = seatCaption("");
-    const keyBox = new Graphics()
-      .roundRect(-15, -2, 30, LABEL_LINE, 5)
-      .fill(COLORS.seatPaper)
-      .stroke({ width: 1, color: COLORS.emptySeatOutline });
-    keyBox.visible = false;
-    captions.addChild(nameText, keyBox, detail);
-    strings.addChild(line);
-    markers.addChild(marker);
-    tags.addChild(tag, captions);
-    const state = { kind: "empty" } as SeatState;
-    return {
-      line,
-      marker,
-      tag,
-      captions,
-      nameText,
-      detail,
-      keyBox,
-      state,
-      color,
-      glowColor,
-      partGlow,
-      stringAt,
-    };
+    return { color, partGlow, stringAt };
   });
 
   const bubble = createSpeechBubble(options.bubbleStyle ?? SPEECH.defaultStyle);
-  app.stage.addChild(
+  const moments = createMomentsView(app.renderer, options.sfxStyle);
+  const support = createSupportString(label);
+  const sweat = createSweat();
+  let sweating = false;
+  // 転倒・座り込みの横揺れで、背景からおじさん・砂ぼこり・テープまでをまとめて揺らす。手・札・HUD は揺らさない。
+  // 後ろの糸と支え糸は重なりの都合で scenery に入れるが、上の端は揺れを打ち消して手と同じ画面の座標に置く（render）
+  const scenery = new Container();
+  scenery.addChild(
     backdrop.back,
     backdrop.ground,
     ruler,
     labelLayer,
+    course.signs,
+    startLabel,
+    puppeteer.back,
     world,
+    support.container,
+    sweat.container,
+    backdrop.front,
+    moments.tape,
+    // ハードルが倒れた擬音は、脚に隠れないよう、おじさんより手前に出す
+    course.pops,
+  );
+  app.stage.addChild(
+    scenery,
+    puppeteer.front,
+    puppeteer.hands,
     seatLayer,
+    moments.overlay,
     bubble.container,
+    moments.confetti,
+    backdrop.noticeLayer,
     hud,
     route,
   );
 
   let currentSeats: Seats | undefined;
   function setSeats(seats: Seats): void {
-    currentSeats = seats;
     SEATS.forEach((joint, i) => {
-      const { state, showName, key } = seats[joint];
-      const graphics = seatGraphics[i];
-      const occupied = state.kind !== "empty";
-      if (occupied !== (graphics.state.kind !== "empty")) {
-        const color = occupied ? graphics.color : undefined;
-        const { part } = STRING_ANCHORS[joint];
-        paintPart(parts[part].body, part, color);
-        drawTag(graphics.tag, color);
-      }
-      graphics.state = state;
-      const idle = state.kind === "joined" && !state.active;
-      graphics.tag.alpha = idle ? 0.4 : 1;
-      graphics.line.alpha = state.kind === "reserved" ? 0.5 : graphics.tag.alpha;
-      graphics.marker.alpha = graphics.line.alpha;
-      graphics.marker.visible = occupied;
-
-      const detail = state.kind === "reserved" ? `あと${state.remainingSec}秒` : (key ?? "");
-      graphics.nameText.visible = showName;
-      graphics.detail.visible = detail !== "";
-      if (graphics.detail.text !== detail) graphics.detail.text = detail;
-      // 隣の席のラベルを1行挟み、同じ席の2行目が重ならないようにする
-      graphics.detail.y = showName ? 2 * LABEL_LINE : 0;
-      graphics.keyBox.y = graphics.detail.y;
-      graphics.keyBox.visible = key !== undefined;
+      const occupied = seats[joint].state.kind !== "empty";
+      const wasOccupied = (currentSeats?.[joint].state.kind ?? "empty") !== "empty";
+      if (occupied === wasOccupied) return;
+      const { part } = STRING_ANCHORS[joint];
+      paintPart(parts[part].body, part, occupied ? seatGraphics[i].color : undefined);
     });
+    currentSeats = seats;
+    backdrop.setSeats(seats);
+    puppeteer.setSeats(seats);
   }
+
+  const stationCourse = createStationCourseView(label);
+  function placeCourse(): void {
+    course.setCourse(stage === "station" ? [] : courseBlocks);
+    stationCourse.setCourse(stage === "station" ? courseBlocks : []);
+  }
+  world.addChildAt(stationCourse.art, world.getChildIndex(course.art));
+  scenery.addChildAt(stationCourse.signs, scenery.getChildIndex(course.signs));
 
   function rebuildTextsWithLoadedFont(): void {
     const loadedHudFont = hudFontName("loaded");
@@ -557,17 +520,15 @@ export async function createView(
     addRouteLabels();
     for (const label of rulerLabels.values()) label.destroy();
     rulerLabels.clear();
-    SEATS.forEach((joint, i) => {
-      const graphics = seatGraphics[i];
-      graphics.nameText.destroy();
-      graphics.detail.destroy();
-      graphics.nameText = seatCaption(JOINT_DISPLAY[joint].name);
-      graphics.detail = seatCaption("");
-      graphics.captions.addChildAt(graphics.nameText, 0);
-      graphics.captions.addChild(graphics.detail);
-    });
-    if (currentSeats) setSeats(currentSeats);
+    puppeteer.rebuildTexts();
+    support.rebuildTexts();
+    for (const child of startLabel.removeChildren()) child.destroy();
+    addStartLabel();
     howtoLabels.rebuildTexts();
+    moments.rebuildTexts();
+    course.rebuildTexts();
+    stationCourse.rebuildTexts();
+    backdrop.rebuildTexts();
   }
   if (fontState === "timeout") {
     void fontsLoaded.then((loaded) => {
@@ -577,27 +538,53 @@ export async function createView(
 
   const camera = new Camera();
   let playing = false;
-  function setScene(scene: Scene): void {
+  let resultScene = false;
+  const resultLayout = parseResultLayout(location.search);
+  function setScene(scene: Scene, nowMs = performance.now()): void {
     playing = scene === "playing";
+    resultScene = scene === "result";
+    startLabel.visible = !resultScene;
     hud.visible = playing;
     route.visible = playing;
     backdrop.setBuntingVisible(scene === "countdown" || scene === "playing");
-    camera.setScene(scene, performance.now());
+    camera.setScene(scene, nowMs);
   }
   setScene("lobby");
 
-  function render(state: SimState, inputs: JointInputs, dtSec: number): void {
+  function render(state: SimState, inputs: JointInputs, dtSec: number, moment: MomentFrame): void {
     const { width: w, height: h } = app.screen;
     const ui = screenScale(w, h);
-    const groundY = h - SCREEN_LAYOUT.bandHeight * ui;
-    const pxPerM = Math.min(w / LAYOUT.visibleWidthM, groundY / LAYOUT.visibleHeightM);
+    const baseGroundY = h - SCREEN_LAYOUT.bandHeight * ui;
+    const basePxPerM = Math.min(w / LAYOUT.visibleWidthM, baseGroundY / LAYOUT.visibleHeightM);
     // 一時的に描画領域が潰れたときは、目盛りの範囲を計算できない
-    if (pxPerM <= 0) return;
-    const originX = w * CAMERA.followX;
-    const camX = camera.centerM(state.poses.torso.x, w, pxPerM, performance.now());
-    const worldOriginX = originX - camX * pxPerM;
+    if (basePxPerM <= 0) return;
+    const torso = state.poses.torso;
+    const camX = camera.centerM(torso.x, w, basePxPerM, moment.nowMs);
+    const baseOriginX = w * CAMERA.followX - camX * basePxPerM;
+    // ゴールで寄るときは、胴の画面上の位置を動かさずに、地面ごと拡大する
+    const pxPerM = basePxPerM * moment.zoom;
+    const worldOriginX = baseOriginX + torso.x * (basePxPerM - pxPerM);
+    const groundY = baseGroundY + torso.y * (pxPerM - basePxPerM);
     const screenX = (m: number) => worldOriginX + m * pxPerM;
-    backdrop.update({ width: w, height: h, ui, groundY, pxPerM, worldOriginX });
+    const frame = {
+      width: w,
+      height: h,
+      ui,
+      groundY,
+      pxPerM,
+      worldOriginX,
+      nowMs: performance.now(),
+      poses: state.poses,
+      outcome: state.result?.outcome,
+    };
+    backdrop.update(frame);
+    if (stage === "station") {
+      stationCourse.layout({ screenX, groundY, ui });
+      // B の横長の賞状と記録の札を避ける
+      backdrop.noticeLayer.y = resultScene && resultLayout === "b" ? 200 * ui : 0;
+    }
+    const shake = (moment.impact?.shakePx ?? 0) * ui;
+    scenery.x = shake;
 
     world.position.set(worldOriginX, groundY);
     world.scale.set(pxPerM, -pxPerM);
@@ -606,62 +593,97 @@ export async function createView(
       parts[name].node.position.set(pose.x, pose.y);
       parts[name].node.rotation = pose.rot;
     }
-    const torso = state.poses.torso;
     const headOffset = TORSO_SIZE.hh + TORSO_SIZE.headR;
+    const cos = Math.cos(torso.rot);
+    const sin = Math.sin(torso.rot);
+    const headX = screenX(torso.x - headOffset * sin);
+    const headY = groundY - (torso.y + headOffset * cos) * pxPerM;
+    const headRadius = TORSO_SIZE.headR * pxPerM;
+    const anchor = SUPPORT.shoulder;
+    support.update({
+      shoulder: {
+        x: screenX(torso.x + anchor.x * cos - anchor.y * sin),
+        y: groundY - (torso.y + anchor.x * sin + anchor.y * cos) * pxPerM,
+      },
+      topX: w / 2 + SUPPORT.topOffsetX * ui - shake,
+      height: h,
+      ui,
+      dtSec,
+    });
+    sweat.update({
+      head: { x: headX, y: headY, r: headRadius },
+      ui,
+      dtSec,
+      active: sweating && !state.result && !resultScene,
+    });
+    moments.update(
+      moment,
+      frame,
+      torso,
+      // 擬音は胴の左上（吹き出しの反対側）に置く
+      {
+        x: screenX(torso.x - TORSO_SIZE.hw) + shake,
+        y: groundY - (torso.y + TORSO_SIZE.hh) * pxPerM,
+      },
+      screenX(torso.x + TORSO_SIZE.hw),
+      { x: headX + shake, y: headY - headRadius },
+      dtSec,
+    );
     bubble.update({
-      headX: screenX(torso.x - headOffset * Math.sin(torso.rot)),
-      headY: groundY - (torso.y + headOffset * Math.cos(torso.rot)) * pxPerM,
-      headRadius: TORSO_SIZE.headR * pxPerM,
+      headX: headX + shake,
+      headY,
+      headRadius,
       width: w,
       height: h,
       ui,
-      nowMs: performance.now(),
+      nowMs: moment.nowMs,
     });
+    const tapeBehind = scenery.getChildIndex(moments.tape) < scenery.getChildIndex(world);
+    if (tapeBehind !== moments.tapeCut) {
+      scenery.setChildIndex(moments.tape, scenery.getChildIndex(world));
+    }
 
     seatLayer.scale.set(ui);
     seatLayer.x = w / 2;
+    puppeteer.layout(seatLayer.x, ui);
+    // 糸の両端は画面の座標（手は揺れず、糸の先は揺れた脚に付く）。scenery の揺れの分を戻す
+    puppeteer.back.x -= shake;
+    puppeteer.setRetracted(moment.goal || resultScene);
     SEATS.forEach((joint, i) => {
-      const {
-        state: seat,
-        line,
-        marker,
-        tag,
-        captions,
-        color,
-        glowColor,
-        partGlow,
-        stringAt,
-      } = seatGraphics[i];
-      const cx = SEAT_OFFSETS[i];
-      tag.x = cx;
-      captions.position.set(cx, TAG_BOTTOM + 6 + (i % 2) * LABEL_LINE);
-      line.clear();
-
+      const { partGlow, stringAt } = seatGraphics[i];
+      const seat = currentSeats?.[joint];
       const pose = state.poses[STRING_ANCHORS[joint].part];
-      const input = seat.kind === "joined" ? inputs[joint] : undefined;
+      const joined = seat?.state.kind === "joined" ? seat.state : undefined;
+      const input = joined ? inputs[joint] : undefined;
+      const keyboardInput = !joined && seat?.key !== undefined ? inputs[joint] : undefined;
       const glow = tiltGlow.update(joint, input, dtSec);
+      const debugGlow = keyboardGlow.update(joint, keyboardInput, dtSec);
       howtoLabels.update(
         joint,
-        currentSeats?.[joint],
+        seat,
         {
-          x: (screenX(pose.x) - seatLayer.x) / ui,
+          x: (screenX(pose.x) + shake - seatLayer.x) / ui,
           y: (groundY - pose.y * pxPerM) / ui,
         },
         glow,
         dtSec,
       );
       partGlow.visible = glow > 0;
-      partGlow.alpha = glow * line.alpha;
+      partGlow.alpha = glow * (joined?.active ? 1 : 0.4);
 
-      if (seat.kind === "empty") return;
       const cos = Math.cos(pose.rot);
       const sin = Math.sin(pose.rot);
       const wx = pose.x + stringAt.x * cos - stringAt.y * sin;
       const wy = pose.y + stringAt.x * sin + stringAt.y * cos;
-      const x = (screenX(wx) - seatLayer.x) / ui;
+      const x = (screenX(wx) + shake - seatLayer.x) / ui;
       const y = (groundY - wy * pxPerM) / ui;
-      drawString(line, cx, x, y, color, glowColor, stringLook(input ?? 0), glow);
-      marker.position.set(x, y);
+      puppeteer.update(
+        joint,
+        { x, y },
+        input ?? keyboardInput ?? 0,
+        joined ? glow : debugGlow,
+        dtSec,
+      );
     });
     howtoLabels.finishFrame();
 
@@ -690,28 +712,31 @@ export async function createView(
         .fill(BACKDROP_COLORS.face);
     }
 
-    const startX = screenX(0);
-    const startLabel = rulerLabel("start", "スタート", 30, COLORS.text, true);
-    startLabel.visible = true;
     startLabel.scale.set(ui);
-    startLabel.position.set(startX, groundY - pxPerM * 2.6);
+    startLabel.position.set(screenX(0) - 10 * ui, groundY - 6 * ui);
 
-    const goalX = screenX(GOAL_M);
-    const goalLabel = rulerLabel("goal", `ゴール ${GOAL_M}m`, 36, COLORS.text, true);
-    goalLabel.visible = true;
-    goalLabel.scale.set(ui);
-    goalLabel.position.set(goalX, groundY - pxPerM * 2.6);
-    const pad = 8 * ui;
-    ruler
-      .roundRect(
-        goalX - goalLabel.width / 2 - pad,
-        goalLabel.y - pad / 2,
-        goalLabel.width + pad * 2,
-        goalLabel.height + pad,
-        8 * ui,
-      )
-      .fill(COLORS.goalLabelBackground)
-      .stroke({ width: 3 * ui, color: COLORS.goal });
+    course.setHurdles(state.hurdles);
+    course.layout({ screenX, groundY, ui });
+
+    // ゴールしたら看板は消す。上に出る FINISH に重なり、ゴールの場所はテープと竿で分かるため
+    if (!moment.goal) {
+      const goalX = screenX(GOAL_M);
+      const goalLabel = rulerLabel("goal", `ゴール ${GOAL_M}m`, 36, COLORS.text, true);
+      goalLabel.visible = true;
+      goalLabel.scale.set(ui);
+      goalLabel.position.set(goalX, groundY - pxPerM * 2.6);
+      const pad = 8 * ui;
+      ruler
+        .roundRect(
+          goalX - goalLabel.width / 2 - pad,
+          goalLabel.y - pad / 2,
+          goalLabel.width + pad * 2,
+          goalLabel.height + pad,
+          8 * ui,
+        )
+        .fill(COLORS.goalLabelBackground)
+        .stroke({ width: 3 * ui, color: COLORS.goal });
+    }
 
     hud.scale.set(ui);
     hud.position.set(SCREEN_LAYOUT.safeX * ui, SCREEN_LAYOUT.safeY * ui);
@@ -739,18 +764,47 @@ export async function createView(
     },
     render,
     setSeats,
+    setStage(next) {
+      stage = next;
+      backdrop.setStage(next);
+      moments.tape.visible = next !== "station";
+      placeCourse();
+    },
+    setCourse(blocks) {
+      courseBlocks = blocks;
+      placeCourse();
+    },
     setExpression,
-    say(text) {
-      bubble.say(text, performance.now());
+    setSupport(state) {
+      support.setState(state);
+    },
+    get support() {
+      return support.state;
+    },
+    setSweating(on) {
+      sweating = on;
+    },
+    say(text, nowMs = performance.now()) {
+      bubble.say(text, nowMs);
+    },
+    resetMoments() {
+      moments.reset();
+    },
+    get sfx() {
+      return moments.sfx;
     },
     get speech() {
       return bubble.text;
     },
     destroy() {
       observer.disconnect();
+      moments.destroy();
       bubble.destroy();
       backdrop.destroy();
       howtoLabels.destroy();
+      puppeteer.destroy();
+      support.destroy();
+      sweat.destroy();
       app.destroy({ removeView: true }, { children: true });
     },
   };

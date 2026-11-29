@@ -54,10 +54,16 @@ export interface PhoneOptions extends ClientOptions {
   clientId?: string;
   /** connect の shouldReconnect に渡す */
   shouldReconnect?: () => boolean;
+  /**
+   * 野次専門としてつなぐか。つなぐ（つなぎ直す）たびに聞き、true なら URL に spectator=1 を付ける。
+   * 「参加列を抜ける」「参加列に入る」で変わるので、つなぎ直すときはそのときの役でつなぐ
+   */
+  spectator?: () => boolean;
 }
 
 /**
  * GET /api/rooms/<ルームコード>/ws?role=<role>&client=<ID> の URL。clientId を省くと client を付けない。
+ * spectator が true なら spectator=1 を付ける（野次専門）。
  * http と ws は ws に、https と wss は wss にする
  */
 export function roomSocketUrl(
@@ -65,11 +71,13 @@ export function roomSocketUrl(
   roomCode: string,
   role: Role,
   clientId?: string,
+  spectator = false,
 ): URL {
   const url = new URL(`/api/rooms/${encodeURIComponent(roomCode)}/ws`, baseUrl);
   url.protocol = url.protocol === "https:" || url.protocol === "wss:" ? "wss:" : "ws:";
   url.searchParams.set("role", role);
   if (clientId !== undefined) url.searchParams.set("client", clientId);
+  if (spectator) url.searchParams.set("spectator", "1");
   return url;
 }
 
@@ -143,7 +151,15 @@ export function connectPhone(
   options: PhoneOptions,
 ): Connection<PhoneSent> {
   const connection = connect<ServerToPhoneMessage, PhoneSent>({
-    open: openTransport(roomCode, "phone", options, options.clientId),
+    // つなぐたびに、そのときの役（野次専門か）で URL を作る
+    open: (transportHandlers) =>
+      openTransport(
+        roomCode,
+        "phone",
+        options,
+        options.clientId,
+        options.spectator?.() ?? false,
+      )(transportHandlers),
     schema: ServerToPhoneMessage,
     onMessage(message) {
       // 受け取ってすぐ返す。ページには渡さない
@@ -164,7 +180,8 @@ function openTransport(
   role: Role,
   options: ClientOptions,
   clientId?: string,
+  spectator?: boolean,
 ): OpenTransport {
-  const url = roomSocketUrl(options.baseUrl, roomCode, role, clientId);
+  const url = roomSocketUrl(options.baseUrl, roomCode, role, clientId, spectator);
   return (options.transport ?? webSocketTransport)(url);
 }

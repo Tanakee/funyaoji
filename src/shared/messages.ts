@@ -1,6 +1,8 @@
 // メッセージの仕様は docs/api.md
 import * as v from "valibot";
 import { COUNTDOWN_KINDS } from "./countdown.ts";
+import { HECKLE_STAMPS } from "./heckle.ts";
+import { TeamName } from "./team-name.ts";
 
 // 参加順に割り当てる順番
 export const JOINTS = ["rightHip", "leftHip", "rightKnee", "leftKnee"] as const;
@@ -16,11 +18,47 @@ export const JoinedMessage = v.object({
 });
 export type JoinedMessage = v.InferOutput<typeof JoinedMessage>;
 
+/** 断られた。断るのはルームが無いときだけ。満員とプレイ中は、断らずに参加列に並べる（queued） */
 export const RejectedMessage = v.object({
   type: v.literal("rejected"),
-  reason: v.picklist(["full", "playing", "no-room"]),
+  reason: v.picklist(["no-room"]),
 });
 export type RejectedMessage = v.InferOutput<typeof RejectedMessage>;
+
+/**
+ * 参加列に並べた。満員（full）かプレイ中（playing）で、席に入れなかったスマホに送る。接続はつないだまま。
+ * 待っている理由が変わったら送り直す。席が空いたら、同じ接続に joined が届く
+ */
+export const QueuedMessage = v.object({
+  type: v.literal("queued"),
+  reason: v.picklist(["full", "playing"]),
+});
+export type QueuedMessage = v.InferOutput<typeof QueuedMessage>;
+
+/**
+ * 野次専門として受け付けた。接続の URL に spectator=1 を付けてつないだときと、参加列から spectate を送ったときに送る。
+ * 席が空いても joined は届かない
+ */
+export const SpectatingMessage = v.object({ type: v.literal("spectating") });
+export type SpectatingMessage = v.InferOutput<typeof SpectatingMessage>;
+
+/**
+ * 野次のスタンプ。参加列に並んだスマホと野次専門のスマホが、プレイ中に送る。
+ * サーバーはそのままスクリーンに中継する。誰が送ったかは付けない
+ */
+export const HeckleMessage = v.object({
+  type: v.literal("heckle"),
+  stamp: v.picklist(HECKLE_STAMPS),
+});
+export type HeckleMessage = v.InferOutput<typeof HeckleMessage>;
+
+/** 参加列に並んだスマホが、列を抜けて野次専門になる（「参加列を抜ける」） */
+export const SpectateMessage = v.object({ type: v.literal("spectate") });
+export type SpectateMessage = v.InferOutput<typeof SpectateMessage>;
+
+/** 野次専門のスマホが、参加列の後ろにつく（「参加列に入る」） */
+export const JoinQueueMessage = v.object({ type: v.literal("join-queue") });
+export type JoinQueueMessage = v.InferOutput<typeof JoinQueueMessage>;
 
 export const RoomMessage = v.object({
   type: v.literal("room"),
@@ -31,10 +69,10 @@ export const RoomMessage = v.object({
 export type RoomMessage = v.InferOutput<typeof RoomMessage>;
 
 /**
- * 遊び方（モード。docs/game.md の「モード」）。normal はノーマル（前の「10m モード」）、hard は転びやすいハード。
- * スクリーンのロビーで選ぶ
+ * 遊び方（モード。docs/game.md の「モード」）。normal はノーマル（前の「10m モード」）、hard は転びやすいハード、
+ * obstacle はハードルと階段を越える障害物、station は駅のホームで電車に駆け込む。スクリーンのロビーで選ぶ
  */
-export const MODES = ["normal", "hard"] as const;
+export const MODES = ["normal", "hard", "obstacle", "station"] as const;
 export const Mode = v.picklist(MODES);
 export type Mode = v.InferOutput<typeof Mode>;
 
@@ -49,7 +87,7 @@ export type InputMethod = v.InferOutput<typeof InputMethod>;
 export const PlayResult = v.variant("outcome", [
   v.object({ outcome: v.literal("goal"), distanceM: FiniteNumber, timeMs: FiniteNumber }),
   v.object({
-    outcome: v.picklist(["fell", "disconnected"]),
+    outcome: v.picklist(["fell", "sat", "disconnected"]),
     distanceM: FiniteNumber,
   }),
 ]);
@@ -134,6 +172,21 @@ export type ReadyMessage = v.InferOutput<typeof ReadyMessage>;
 export const RelayedReadyMessage = v.object({ ...ReadyMessage.entries, joint: Joint });
 export type RelayedReadyMessage = v.InferOutput<typeof RelayedReadyMessage>;
 
+export const SetTeamNameMessage = v.object({
+  type: v.literal("set-team-name"),
+  name: TeamName,
+});
+export type SetTeamNameMessage = v.InferOutput<typeof SetTeamNameMessage>;
+
+export const RelayedSetTeamNameMessage = v.object({ ...SetTeamNameMessage.entries, joint: Joint });
+export type RelayedSetTeamNameMessage = v.InferOutput<typeof RelayedSetTeamNameMessage>;
+
+export const TeamNameMessage = v.object({
+  type: v.literal("team-name"),
+  name: v.optional(TeamName),
+});
+export type TeamNameMessage = v.InferOutput<typeof TeamNameMessage>;
+
 // 接続が生きていることを知らせる。サーバーは中継せず、同じ文字列をそのまま返す
 export const HeartbeatMessage = v.object({ type: v.literal("heartbeat") });
 export type HeartbeatMessage = v.InferOutput<typeof HeartbeatMessage>;
@@ -162,9 +215,12 @@ export const ServerToPhoneMessage = v.variant("type", [
   JoinedMessage,
   RoomClosedMessage,
   RejectedMessage,
+  QueuedMessage,
+  SpectatingMessage,
   RoomMessage,
   PhaseMessage,
   HowtoMessage,
+  TeamNameMessage,
   StatusMessage,
   PingMessage,
   HeartbeatMessage,
@@ -184,7 +240,9 @@ export const ServerToScreenMessage = v.variant("type", [
   RelayedStartMessage,
   RelayedRetryMessage,
   RelayedReadyMessage,
+  RelayedSetTeamNameMessage,
   HowtoMessage,
+  HeckleMessage,
   HeartbeatMessage,
 ]);
 export type ServerToScreenMessage = v.InferOutput<typeof ServerToScreenMessage>;
@@ -195,8 +253,12 @@ export const PhoneToServerMessage = v.variant("type", [
   StartMessage,
   RetryMessage,
   ReadyMessage,
+  SetTeamNameMessage,
   HeartbeatMessage,
   LeaveMessage,
+  SpectateMessage,
+  JoinQueueMessage,
+  HeckleMessage,
 ]);
 export type PhoneToServerMessage = v.InferOutput<typeof PhoneToServerMessage>;
 
@@ -204,6 +266,7 @@ export const ScreenToServerMessage = v.variant("type", [
   CloseRoomMessage,
   PhaseMessage,
   HowtoMessage,
+  TeamNameMessage,
   StatusMessage,
   PingMessage,
   HeartbeatMessage,

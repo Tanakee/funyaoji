@@ -1,8 +1,9 @@
 // スクリーンのページの React の外側。通信・入力・ゲームをつなぎ、進行（flow.ts）の遷移に合わせて副作用を起こす。
 // React には、画面を変える値（view）だけを渡す。tilt のたびに state は変えない（docs/design.md の「フロントエンド」）
+import { HECKLE_MAX_SHOWN, HECKLE_SHOW_MS, type HeckleStamp } from "../../shared/heckle.ts";
 import * as v from "valibot";
-import { createRoom, submitRanking } from "../../net/api.ts";
-import type { SubmitRankingResponse } from "../../shared/api.ts";
+import { CreateRoomError, createRoom, fetchRankings, submitRanking } from "../../net/api.ts";
+import type { CreateRoomRejected, RankingEntry } from "../../shared/api.ts";
 import { TeamName } from "../../shared/api.ts";
 import {
   connectScreen,
@@ -32,7 +33,11 @@ import {
   PLACEHOLDER_ART,
   type KeyboardHandle,
 } from "../game/index.ts";
+import { parseSfxStyle, parseSlowmoStyle } from "../game/moments.ts";
 import { parseBubbleStyle } from "../game/speech.ts";
+import { parseStringStyle } from "../game/strings.ts";
+import { STATION_DEPARTURE_DELAY_MS } from "../game/station-motion.ts";
+import { SUPPORT } from "../game/support.ts";
 import {
   tiltToInput,
   type Game,
@@ -41,8 +46,38 @@ import {
   type SeatView,
 } from "../game/types.ts";
 import { INITIAL_FLOW, isFull, reduce, type Flow, type FlowEvent } from "./flow.ts";
+import { screenGate } from "./gate.ts";
 import { prepareScreen } from "./roomConnection.ts";
-import { SynthAudio, type AudioState, type ScreenAudio } from "./audio.ts";
+import type { ResultMock } from "./resultMock.ts";
+import {
+  clampVolume,
+  DEFAULT_VOLUME,
+  ScreenAudioPlayer,
+  type AudioState,
+  type ScreenAudio,
+} from "./audio.ts";
+import {
+  COURSES,
+  courseOf,
+  DIFFICULTIES,
+  difficultyOf,
+  step,
+  withCourse,
+  withDifficulty,
+  type Course,
+  type Difficulty,
+} from "./program.ts";
+
+/**
+ * ロビーの「本日の種目」の札を変えるキー（docs/game.md の「操作」）。↑ ↓ は種目、← → は「おじさん」の難しさ。
+ * 種目は上下に、難しさは左右に並べているので、向きのとおりに動く
+ */
+const PROGRAM_KEYS: Record<string, readonly ["course" | "difficulty", 1 | -1]> = {
+  ArrowUp: ["course", -1],
+  ArrowDown: ["course", 1],
+  ArrowLeft: ["difficulty", -1],
+  ArrowRight: ["difficulty", 1],
+};
 
 /** この時間のうちに tilt が届いた関節を、入力が効いている（active）とする（docs/api.md の status） */
 export const ACTIVE_WINDOW_MS = 500;
@@ -61,10 +96,34 @@ export const RECONNECT_WAIT_MS = 60_000;
 export const HOWTO_AUTO_ADVANCE_MS = 30_000;
 /** つなぎ直しを待つあいだ、その関節に書く入力。傾き 0 と同じ */
 const ABSENT_INPUT = tiltToInput(0);
+const AUTO_TEAM_NUMBER_KEY = "funyaoji:auto-team-number";
+const AUTO_TEAM_NUMBER_MAX = 999;
+
+/** 空のチーム名（空白だけを含む）。開始のときに自動で名前を付ける */
+/** チーム名を外したときの値 */
+const NO_TEAM_NAME = {
+  teamNameInput: "",
+  teamNameError: undefined,
+  teamName: undefined,
+  teamNameEditing: false,
+} as const satisfies Partial<ScreenView>;
+
+const isBlankTeamName = (input: string): boolean => input.normalize("NFKC").trim() === "";
+
+/** 自動で付けるチーム名 */
+export function formatAutoTeamName(number: number): string {
+  // 3桁の番号は空白を省き、チーム名の10文字に収める
+  return `町内会チーム${number < 100 ? " " : ""}${number}号`;
+}
 
 export type RoomState =
   | { status: "creating" }
-  | { status: "failed"; message: string }
+  | {
+      status: "failed";
+      message: string;
+      /** サーバーが理由を付けて断ったとき（429）だけ */
+      reason?: CreateRoomRejected["reason"];
+    }
   | {
       status: "ready";
       roomCode: string;
@@ -101,21 +160,40 @@ export interface ScreenView {
   /** room の joints から抜けてから、予約が切れるまでの秒数（切り上げ） */
   reserved: Readonly<Partial<Record<Joint, number>>>;
   game: GameState;
+  /** ゲームの読み込みが終わった割合（0〜1） */
+  loadProgress: number;
+  /** 「はじめる」を押したか。押すまでは、開始・やり直しを受け付けない */
+  started: boolean;
   /** モード（docs/game.md の「モード」）。ロビーでだけ変えられ、プレイを始めるときの phase でスマホに知らせる */
   mode: Mode;
   /** 操作方法（docs/game.md の「操作方法」）。ロビーでだけ変えられ、phase でスマホに知らせる */
   input: InputMethod;
   debug: DebugState;
   audio: AudioState;
-  /** 入力中のチーム名。正規化前の文字列を保ち、日本語の変換を妨げない */
+  /** 転倒・座り込みで、おじさんが吹き出しで言ったセリフ。次の走りかロビーで消す */
+  speech: string | undefined;
   ranking:
     | { status: "idle" | "loading" | "failed" }
-    | { status: "ready"; data: SubmitRankingResponse };
+    | { status: "ready"; rankings: readonly RankingEntry[]; entry?: RankingEntry };
+  /** 入力中のチーム名。正規化前の文字列を保ち、日本語の変換を妨げない */
   teamNameInput: string;
   teamNameError: string | undefined;
-  /** ランキング保存側が読める正規化済みの名前。入力が不正なら undefined */
+  /** ランキングに使う名前。入力を正規化するか、空欄なら開始時に付ける */
   teamName: string | undefined;
+  /** ロビーの「出場チーム」の欄を、運営が開いて打っている間 */
+  teamNameEditing: boolean;
   recreation: { status: "idle" | "creating" | "closing" } | { status: "failed"; message: string };
+  /** 画面に出している野次のスタンプ。古い順。プレイ中だけ持つ */
+  heckles: readonly ShownHeckle[];
+}
+
+/** 画面に出している野次のスタンプ1つ。x・y は画面の幅と高さに対する割合（0〜1）、tilt は傾き（度） */
+export interface ShownHeckle {
+  id: number;
+  stamp: HeckleStamp;
+  x: number;
+  y: number;
+  tilt: number;
 }
 
 /** ゲームの用意ができていて、サーバーにつながっているときだけ、開始・やり直しを受け付ける */
@@ -137,6 +215,7 @@ export function canOperate(view: ScreenView): boolean {
 export function keyboardDrives(view: ScreenView, joint: Joint): boolean {
   const { flow, joints, debug } = view;
   return (
+    debug.enabled &&
     (flow.kind === "countdown" || flow.kind === "playing") &&
     !flow.players.includes(joint) &&
     !joints.includes(joint) &&
@@ -218,20 +297,40 @@ export class ScreenSession {
     absent: {},
     reserved: {},
     game: "loading",
+    loadProgress: 0,
+    started: false,
     mode: "normal",
     input: "tilt",
-    audio: { ready: false, muted: false, unavailable: false },
+    audio: { ready: false, muted: false, unavailable: false, volume: DEFAULT_VOLUME },
     recreation: { status: "idle" },
     debug: { enabled: false, autoplay: false },
+    speech: undefined,
     ranking: { status: "idle" },
     teamNameInput: "",
     teamNameError: undefined,
     teamName: undefined,
+    teamNameEditing: false,
+    heckles: [],
   };
   private readonly listeners = new Set<() => void>();
+  /** 野次のスタンプの番号と、消すタイマー */
+  private nextHeckleId = 0;
+  private readonly heckleTimers = new Map<number, ReturnType<typeof setTimeout>>();
   private game: Game | undefined;
   private seats: Seats | undefined;
   private connection: Connection<ScreenSent> | undefined;
+  /** null は今の接続で未送信。undefined は名前がないと送信済み */
+  private lastSentTeamName: string | undefined | null = null;
+  /**
+   * 「出場チーム」の欄を開く前の名前と、開いている間にスマホから届いた最後の名前。
+   * 欄を取りやめたときに使う（beginTeamNameEdit・endTeamNameEdit）
+   */
+  private teamNameEdit:
+    | {
+        before: Pick<ScreenView, "teamNameInput" | "teamNameError" | "teamName">;
+        received?: string;
+      }
+    | undefined;
   private roomGeneration = 0;
   private roomEnded = false;
   private readonly lifetime = new AbortController();
@@ -244,6 +343,10 @@ export class ScreenSession {
   /** 再接続前の参加者で遊び方を終えないよう、次の room を待つ */
   private waitingForHowtoRoom = false;
   private countdownTimer: ReturnType<typeof setTimeout> | undefined;
+  /** もっとふにゃふにゃのカウントダウンで、支え糸を切る予約（開始の合図の SUPPORT.cut.beforeStartMs 前） */
+  private supportCutTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 駆け込み乗車で、転倒・座り込みのあと電車が出るときに鳴らす発車ベルの予約。すぐやり直したら鳴らさない */
+  private departureBellTimer: ReturnType<typeof setTimeout> | undefined;
   /** カウントダウンの最初の表示（「3」「よーい」）を出す時刻（performance.now()） */
   private countdownStartedAt = 0;
   /**
@@ -257,6 +360,8 @@ export class ScreenSession {
   private statusTimer: ReturnType<typeof setInterval> | undefined;
   private lastStatus = { key: "", at: -Infinity };
   private keyboard: KeyboardHandle | undefined;
+  private autoTeamNumber = 0;
+  private autoTeamStorageAvailable = true;
   private disposed = false;
   /** お手本の今の値。デバッグのときだけ、毎フレーム更新する */
   private demo: JointInputs = { ...NEUTRAL_INPUTS };
@@ -270,15 +375,23 @@ export class ScreenSession {
 
   private readonly stage: HTMLElement;
   private readonly audio: ScreenAudio;
+  private readonly mock: ResultMock | undefined;
 
   constructor(
     stage: HTMLElement,
     debugEnabled = new URLSearchParams(location.search).has("debug"),
     audio?: ScreenAudio,
+    mock?: ResultMock,
   ) {
     this.stage = stage;
-    this.audio = audio ?? new SynthAudio((state) => this.update({ audio: state }));
-    this.view = { ...this.view, debug: { enabled: debugEnabled, autoplay: false } };
+    this.mock = mock;
+    this.audio = audio ?? new ScreenAudioPlayer((state) => this.update({ audio: state }));
+    const query = new URLSearchParams(globalThis.location?.search);
+    this.view = {
+      ...this.view,
+      mode: query.get("stage") === "station" ? "station" : "normal",
+      debug: { enabled: debugEnabled, autoplay: false },
+    };
   }
 
   // useSyncExternalStore に渡す
@@ -291,12 +404,51 @@ export class ScreenSession {
   /** 名前を編集できるのはロビーだけ。プレイ中と結果の名前は書き換えない */
   setTeamName(teamNameInput: string): void {
     if (this.view.flow.kind !== "lobby") return;
+    if (isBlankTeamName(teamNameInput)) {
+      this.update({ teamNameInput, teamNameError: undefined, teamName: undefined });
+      return;
+    }
     const result = v.safeParse(TeamName, teamNameInput);
     this.update({
       teamNameInput,
       teamNameError: result.success ? undefined : result.issues[0].message,
       teamName: result.success ? result.output : undefined,
     });
+  }
+
+  /**
+   * ロビーの「出場チーム」の欄を開く。閉じるまでは、スマホから届いた名前で欄の中身を変えず、
+   * 打っている途中の名前もスマホに送らない
+   */
+  beginTeamNameEdit(): void {
+    if (this.view.flow.kind !== "lobby" || this.teamNameEdit) return;
+    const { teamNameInput, teamNameError, teamName } = this.view;
+    this.teamNameEdit = { before: { teamNameInput, teamNameError, teamName } };
+    this.update({ teamNameEditing: true });
+  }
+
+  /**
+   * 「出場チーム」の欄を閉じる。commit（Enter・欄の外のクリック）は打った名前で確定する。
+   * cancel（Esc）は打った名前を取りやめ、開いている間にスマホから届いた名前があればそれに、無ければ開く前の名前に戻す。
+   * 何も変えずに閉じたときも、届いた名前にする
+   */
+  endTeamNameEdit(how: "commit" | "cancel"): void {
+    const edit = this.teamNameEdit;
+    if (!edit) return;
+    this.teamNameEdit = undefined;
+    const unchanged = this.view.teamNameInput === edit.before.teamNameInput;
+    if (how === "cancel" || unchanged) this.update(edit.before);
+    if ((how === "cancel" || unchanged) && edit.received !== undefined)
+      this.receiveTeamName(edit.received);
+    this.update({ teamNameEditing: false });
+  }
+
+  /** スマホから届いた名前を、スクリーンで入力した名前と同じに扱う */
+  private receiveTeamName(name: string): void {
+    const { teamName, teamNameInput } = this.view;
+    // 自動で付けた名前をそのまま決め直したときは、入力した名前にしない（入力欄は空のまま）
+    if (teamNameInput === "" && name === teamName) return;
+    this.setTeamName(name);
   }
 
   /**
@@ -308,6 +460,16 @@ export class ScreenSession {
     this.update({ mode });
     // 練習もプレイ中と同じ関節のモーターで動かすので、吊ったおじさんを選んだモードで作り直す
     this.game?.practice(mode);
+  }
+
+  /** ロビーの「本日の種目」の札で、種目を変える。難しさは、その種目で選べれば残す（program.ts の withCourse） */
+  setCourse(course: Course): void {
+    this.setMode(withCourse(this.view.mode, course));
+  }
+
+  /** ロビーの「本日の種目」の札の「おじさん」の段で、難しさを変える。障害物競走では、もっとふにゃふにゃを選べない */
+  setDifficulty(difficulty: Difficulty): void {
+    this.setMode(withDifficulty(this.view.mode, difficulty));
   }
 
   /**
@@ -327,17 +489,38 @@ export class ScreenSession {
 
   /** ルームを作ってつなぎ、ゲームを作る。ページに1回だけ呼ぶ */
   open(): void {
-    this.keyboard = attachKeyboard(this.inputs, this.isKeyboardControlled);
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("click", this.unlockAudio, true);
-    this.statusTimer = setInterval(this.checkActive, ACTIVE_CHECK_MS);
     if (this.view.debug.enabled) {
+      this.keyboard = attachKeyboard(this.inputs, this.isKeyboardControlled);
       // CSS が、ゲームの下にデバッグの操作の場所を空ける
       document.documentElement.dataset.debug = "";
       this.frame = requestAnimationFrame(this.onFrame);
     }
+    const mock = this.mock;
+    if (mock) {
+      this.update({
+        started: true,
+        room: { status: "ready", roomCode: "K7Q2", connection: { status: "open" } },
+        joints: mock.joints,
+        mode: mock.mode,
+        teamName: mock.teamName,
+        teamNameInput: mock.teamName,
+        speech: mock.speech,
+        flow: { kind: "result", result: mock.result, players: JOINTS },
+        ranking: { status: "ready", ...mock.ranking },
+      });
+      void this.openGame();
+      return;
+    }
+    this.statusTimer = setInterval(this.checkActive, ACTIVE_CHECK_MS);
     void this.openGame();
     void this.openRoom();
+  }
+
+  /** 「はじめる」。音と全画面は、押した操作の中で呼ぶ必要があるので、画面の側で済ませる */
+  begin(): void {
+    this.update({ started: true });
   }
 
   dispose(): void {
@@ -350,7 +533,10 @@ export class ScreenSession {
     this.audio.dispose();
     clearInterval(this.statusTimer);
     clearTimeout(this.countdownTimer);
+    clearTimeout(this.supportCutTimer);
+    clearTimeout(this.departureBellTimer);
     this.clearAbsent();
+    this.clearHeckles();
     cancelAnimationFrame(this.frame);
     if (this.view.debug.enabled) delete document.documentElement.dataset.debug;
     this.connection?.close();
@@ -362,16 +548,43 @@ export class ScreenSession {
       const query = this.view.debug.enabled ? new URLSearchParams(location.search) : undefined;
       const usePlaceholder = query?.get("art") === "placeholder";
       const bubbleStyle = parseBubbleStyle(query?.get("bubble") ?? null);
+      // 糸の見た目は本番の画面で見比べるため、?debug が無くても ?string= で切り替えられる
+      const stringStyle = parseStringStyle(new URLSearchParams(location.search).get("string"));
+      const slowmoStyle = parseSlowmoStyle(query?.get("slowmo") ?? null);
+      const sfxStyle = parseSfxStyle(query?.get("sfx") ?? null);
       const game = await createGame({
         container: this.stage,
         inputs: this.inputs,
-        onEnd: (result) => this.dispatch({ type: "ended", result }),
+        // 転倒・座り込みの音は、結果に移る前の、終わった瞬間に鳴らす。座り込みは「ドサッ」の音にする
+        onImpact: (outcome) => {
+          this.audio.play(outcome);
+          if (this.view.mode !== "station") return;
+          clearTimeout(this.departureBellTimer);
+          this.departureBellTimer = setTimeout(
+            () => this.audio.play("stationDeparture"),
+            STATION_DEPARTURE_DELAY_MS,
+          );
+        },
+        // ハードルが倒れて地面に当たる音（合成音だけ）
+        onHurdleDown: () => this.audio.play("hurdle"),
+        onEnd: (result, speech) => {
+          if (this.view.flow.kind !== "playing") return;
+          this.update({ speech });
+          this.dispatch({ type: "ended", result });
+        },
         ...(usePlaceholder ? { art: PLACEHOLDER_ART } : {}),
         ...(bubbleStyle === undefined ? {} : { bubbleStyle }),
+        ...(stringStyle === undefined ? {} : { stringStyle }),
+        ...(slowmoStyle === undefined ? {} : { slowmoStyle }),
+        ...(sfxStyle === undefined ? {} : { sfxStyle }),
+        onProgress: (loadProgress) => this.update({ loadProgress }),
       });
       if (this.disposed) return game.destroy();
       this.game = game;
-      if (this.view.flow.kind === "lobby") game.practice(this.view.mode);
+      if (this.mock) {
+        game.reset(this.view.mode);
+        game.stop({ showResult: true });
+      } else if (this.view.flow.kind === "lobby") game.practice(this.view.mode);
       this.update({ game: "ready" });
     } catch (error) {
       console.error("ゲームを作れませんでした", error);
@@ -386,7 +599,11 @@ export class ScreenSession {
     } catch (error) {
       if (this.disposed) return;
       this.update({
-        room: { status: "failed", message: error instanceof Error ? error.message : String(error) },
+        room: {
+          status: "failed",
+          message: error instanceof Error ? error.message : String(error),
+          reason: error instanceof CreateRoomError ? error.reason : undefined,
+        },
       });
       return;
     }
@@ -408,6 +625,7 @@ export class ScreenSession {
           this.waitingForHowtoRoom = true;
         if (connection.status === "closed" && connection.code === ROOM_CLOSED_CODE)
           this.onRoomClosed();
+        if (connection.status === "open") this.lastSentTeamName = null;
         this.updateRoom(
           connection.status === "open" ? { connection, rejected: undefined } : { connection },
         );
@@ -430,6 +648,7 @@ export class ScreenSession {
   /** 作成・接続に失敗したら旧ルームを続ける。終了の受け付けを確かめてから切り替える。 */
   async recreateRoom(): Promise<void> {
     if (
+      this.mock ||
       this.disposed ||
       this.view.room.status !== "ready" ||
       this.view.room.connection.status !== "open" ||
@@ -458,8 +677,11 @@ export class ScreenSession {
       const generation = ++this.roomGeneration;
       this.roomEnded = false;
       this.connection?.close();
-      this.connection = prepared.connection;
+      this.connection = undefined;
+      this.lastSentTeamName = null;
+      this.teamNameEdit = undefined;
       clearTimeout(this.countdownTimer);
+      clearTimeout(this.supportCutTimer);
       this.howtoDeadline = undefined;
       this.waitingForHowtoRoom = false;
       this.clearAbsent();
@@ -477,13 +699,17 @@ export class ScreenSession {
         room: { status: "ready", roomCode, connection: prepared.connection.state },
         flow: INITIAL_FLOW,
         howtoRemainingSec: undefined,
+        speech: undefined,
         joints: [],
         active: [],
         absent: {},
         reserved: {},
+        // 入れた名前も自動で付けた名前も、前のルームのチームのものなので外す
+        ...NO_TEAM_NAME,
         debug: { ...this.view.debug, autoplay: false },
         recreation: { status: "idle" },
       });
+      this.connection = prepared.connection;
       prepared.activate(this.roomHandlers(generation));
       // 新しいルームのスマホは傾きから始める。カメラを選んでいれば知らせる
       this.inputUnsent = this.view.input !== "tilt";
@@ -509,6 +735,7 @@ export class ScreenSession {
     if (!this.roomEnded) {
       this.roomEnded = true;
       clearTimeout(this.countdownTimer);
+      clearTimeout(this.supportCutTimer);
       this.clearAbsent();
       this.game?.stop();
       this.audio.setPlaying(false);
@@ -559,6 +786,12 @@ export class ScreenSession {
       case "start":
         if (this.view.flow.kind === "lobby" && isFull(this.view.joints)) this.start();
         break;
+      case "set-team-name":
+        if (this.mock || this.view.flow.kind !== "lobby") break;
+        // 運営が欄を開いて打っている間は、欄の中身を変えずに覚えておき、取りやめたときに使う
+        if (this.teamNameEdit) this.teamNameEdit.received = message.name;
+        else this.receiveTeamName(message.name);
+        break;
       case "ready":
         this.dispatch({ type: "ready", joint: message.joint });
         this.checkHowto(performance.now());
@@ -569,6 +802,9 @@ export class ScreenSession {
         break;
       case "retry":
         if (this.view.flow.kind === "result" && isFull(this.view.joints)) this.restart();
+        break;
+      case "heckle":
+        this.showHeckle(message.stamp);
         break;
       case "tilt":
         // 待っている関節に古い tilt が遅れて届いても、入力は 0 のまま
@@ -609,7 +845,20 @@ export class ScreenSession {
       this.dispatch({ type: "howto", ready: flow.ready.filter((joint) => joint !== vacated) });
     }
     this.dispatch({ type: "room", joints });
+    this.clearTeamName();
     this.checkActive();
+  }
+
+  /**
+   * チーム名（入れた名前も、自動で付けた名前も）は、ロビーで全員が抜けたら外し、次のチームに次の番号を付ける。
+   * 開いている「出場チーム」の欄も閉じる。1人の交代では結果からロビーに戻っても、同じ名前を使い続ける
+   */
+  private clearTeamName(): void {
+    if (this.view.flow.kind !== "lobby" || this.view.joints.length > 0) return;
+    this.teamNameEdit = undefined;
+    const { teamNameInput, teamName, teamNameEditing } = this.view;
+    if (teamNameInput !== "" || teamName !== undefined || teamNameEditing)
+      this.update({ ...NO_TEAM_NAME });
   }
 
   /**
@@ -637,20 +886,12 @@ export class ScreenSession {
     this.unlockAudio();
     if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey)
       return;
-    if (
-      event.target instanceof HTMLElement &&
-      event.target.closest("input, textarea, select, dialog, [role=menu]")
-    ) {
-      return;
-    }
+    const { flow, debug } = this.view;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    // 入力欄（ロビーの「出場チーム」など）とメニューのキーは、開始・やり直しに使わない
+    if (target?.closest("input, textarea, select, dialog, [role=dialog]")) return;
     // ボタンの Space / Enter はブラウザのクリックに任せ、開始・やり直しを二重に起こさない。
-    if (
-      event.target instanceof HTMLElement &&
-      event.target.closest("button") &&
-      (event.code === "Space" || event.code === "Enter")
-    )
-      return;
-    const { flow } = this.view;
+    if (target?.closest("button") && (event.code === "Space" || event.code === "Enter")) return;
     if (event.code === "KeyM") {
       this.toggleMute();
     } else if (event.code === "Space") {
@@ -658,9 +899,19 @@ export class ScreenSession {
       if (flow.kind === "lobby") this.start();
       else if (flow.kind === "howto") this.skipHowto();
       else this.restart();
-    } else if (event.code === "Enter" && flow.kind === "lobby") {
+    } else if (
+      flow.kind === "lobby" &&
+      // 「はじめる」や待つ画面でロビーが隠れている間は、見えない札を変えない
+      screenGate(this.view) === undefined &&
+      Object.hasOwn(PROGRAM_KEYS, event.code)
+    ) {
+      event.preventDefault();
+      const [row, delta] = PROGRAM_KEYS[event.code];
+      if (row === "course") this.setCourse(step(COURSES, courseOf(this.view.mode), delta));
+      else this.setDifficulty(step(DIFFICULTIES, difficultyOf(this.view.mode), delta));
+    } else if (debug.enabled && event.code === "Enter" && flow.kind === "lobby") {
       this.startDebug();
-    } else if (event.code === "KeyR") {
+    } else if (debug.enabled && event.code === "KeyR") {
       this.restart();
     }
   };
@@ -675,6 +926,22 @@ export class ScreenSession {
     const muted = !this.view.audio.muted;
     this.audio.setMuted(muted);
     this.update({ audio: { ...this.view.audio, muted } });
+  }
+
+  /** 音量（0〜1）を変える。消していたら音を戻す。ページを開いている間だけ保つ */
+  setVolume(volume: number): void {
+    this.unlockAudio();
+    const level = clampVolume(volume);
+    this.audio.setVolume(level);
+    const { muted } = this.view.audio;
+    if (muted && level > 0) this.audio.setMuted(false);
+    this.update({ audio: { ...this.view.audio, volume: level, muted: muted && level === 0 } });
+  }
+
+  /** 音量のつまみを離したときに、参加の音を1回鳴らす。操作の中で呼ぶので、はじめる前でも鳴る */
+  previewVolume(): void {
+    this.unlockAudio();
+    this.audio.play("join");
   }
 
   /** 4人そろっているときの開始 */
@@ -796,13 +1063,94 @@ export class ScreenSession {
   };
 
   private operate(event: FlowEvent): void {
-    if (this.game === undefined || !canOperate(this.view)) return;
+    // ルームは「はじめる」の前に作るので、キーだけでなく、スマホからの開始もここで止める
+    if (this.mock || this.game === undefined || !this.view.started || !canOperate(this.view))
+      return;
     if (event.type === "start" && this.view.flow.kind === "lobby") {
-      // キーとボタン、デバッグ開始のどの経路でも、未入力・不正な名前では始めない。
-      this.setTeamName(this.view.teamNameInput);
-      if (this.view.teamName === undefined) return;
+      // 欄を開いたまま始めたら、打った名前で確定してから検証する
+      this.endTeamNameEdit("commit");
+      // 開始の操作がどこから届いても、不正な名前では始めない。
+      // 空の欄は検証し直さない（交代のあとも使い続けている、自動で付けた名前を消さない）
+      if (!isBlankTeamName(this.view.teamNameInput)) {
+        this.setTeamName(this.view.teamNameInput);
+        if (this.view.teamNameError !== undefined) return;
+      }
     }
     this.dispatch(event);
+  }
+
+  /** 保存した番号を読み直す。ほかのタブで進んだ番号に合わせる */
+  private readAutoTeamNumber(): number {
+    if (this.autoTeamStorageAvailable) {
+      try {
+        const stored = Number(localStorage.getItem(AUTO_TEAM_NUMBER_KEY));
+        if (Number.isInteger(stored) && stored >= 0 && stored <= AUTO_TEAM_NUMBER_MAX) {
+          this.autoTeamNumber = stored;
+        }
+      } catch {
+        this.autoTeamStorageAvailable = false;
+      }
+    }
+    return this.autoTeamNumber;
+  }
+
+  /**
+   * いまのチームに付ける名前。入れた名前か、前の走りで付けた名前。どちらも無ければ、開始したときに付く自動の名前を、
+   * 番号を使わずに返す（ロビーの「出場チーム」に出す）
+   */
+  displayTeamName(): string {
+    return (
+      this.view.teamName ??
+      formatAutoTeamName((this.readAutoTeamNumber() % AUTO_TEAM_NUMBER_MAX) + 1)
+    );
+  }
+
+  private takeAutoTeamNumber(): number {
+    this.autoTeamNumber = (this.readAutoTeamNumber() % AUTO_TEAM_NUMBER_MAX) + 1;
+    if (this.autoTeamStorageAvailable) {
+      try {
+        localStorage.setItem(AUTO_TEAM_NUMBER_KEY, String(this.autoTeamNumber));
+      } catch {
+        this.autoTeamStorageAvailable = false;
+      }
+    }
+    return this.autoTeamNumber;
+  }
+
+  /**
+   * 野次のスタンプを、画面の中心のまわりのランダムな位置に出し、HECKLE_SHOW_MS で消す。
+   * 出すのはプレイ中だけ。HECKLE_MAX_SHOWN を超えたら、古いものから消す
+   */
+  private showHeckle(stamp: HeckleStamp): void {
+    if (this.view.flow.kind !== "playing") return;
+    const id = this.nextHeckleId++;
+    const heckle: ShownHeckle = {
+      id,
+      stamp,
+      x: 0.2 + Math.random() * 0.6,
+      y: 0.2 + Math.random() * 0.5,
+      tilt: Math.random() * 16 - 8,
+    };
+    const shown = [...this.view.heckles, heckle];
+    for (const old of shown.splice(0, Math.max(0, shown.length - HECKLE_MAX_SHOWN))) {
+      clearTimeout(this.heckleTimers.get(old.id));
+      this.heckleTimers.delete(old.id);
+    }
+    this.heckleTimers.set(
+      id,
+      setTimeout(() => {
+        this.heckleTimers.delete(id);
+        this.update({ heckles: this.view.heckles.filter((h) => h.id !== id) });
+      }, HECKLE_SHOW_MS),
+    );
+    this.update({ heckles: shown });
+  }
+
+  /** 画面に出している野次を全部消す */
+  private clearHeckles(): void {
+    for (const timer of this.heckleTimers.values()) clearTimeout(timer);
+    this.heckleTimers.clear();
+    if (this.view.heckles.length > 0) this.update({ heckles: [] });
   }
 
   private dispatch(event: FlowEvent): void {
@@ -820,7 +1168,20 @@ export class ScreenSession {
           ? HOWTO_AUTO_ADVANCE_MS / 1000
           : this.view.howtoRemainingSec
         : undefined;
-    this.update({ flow: next, startLabel, howtoRemainingSec });
+    // 人数不足などでロビーを出なかったときは、チーム番号を使わない。
+    // デバッグ開始は名前を付けず、ランキングに載せない（試しの走りで番号を進めない）
+    const autoTeam =
+      event.type === "start" &&
+      !event.debug &&
+      prev.kind === "lobby" &&
+      this.view.teamName === undefined
+        ? { teamName: formatAutoTeamName(this.takeAutoTeamNumber()), teamNameInput: "" }
+        : {};
+    const speech =
+      next.kind === "countdown" || next.kind === "lobby" ? undefined : this.view.speech;
+    this.update({ flow: next, startLabel, howtoRemainingSec, speech, ...autoTeam });
+    // 野次はプレイ中だけ出す。ゴールや転倒の瞬間は見せたいので、プレイ中でなくなったら消す
+    if (next.kind !== "playing") this.clearHeckles();
     this.runEffects(next, event);
     this.syncAbsent();
     this.checkSeatTimers(performance.now());
@@ -908,11 +1269,16 @@ export class ScreenSession {
         break;
       case "countdown":
         // 最初の表示の前（遅いスマホに届くのを待つあいだ）は鳴らさない
-        if (next.step.label !== "") this.audio.play("countdown");
+        if (next.step.label !== "") {
+          const last = COUNTDOWNS[next.countdownKind].steps.at(-1);
+          this.audio.play(next.step.label === last?.label ? "countdownLast" : "countdown");
+        }
         if (event.type === "start" || event.type === "restart" || event.type === "begin") {
           // 始めに phase を送り、スマホの画面を切り替えて、途中参加を断る
           // 前の走りのキーボードの入力を持ち越さない。スマホの関節は、次の tilt で上書きされる
           clearTimeout(this.countdownTimer);
+          clearTimeout(this.supportCutTimer);
+          clearTimeout(this.departureBellTimer);
           // 待ちは数え直す。いま抜けている関節は、syncAbsent が改めて待ち始める
           this.clearAbsent();
           Object.assign(this.inputs, NEUTRAL_INPUTS);
@@ -933,6 +1299,11 @@ export class ScreenSession {
             countdown: { kind, durationMs, remainingMs: leadMs + durationMs, delayMs },
           });
           this.scheduleCountdown();
+          // 切るのはゲームが決める（もっとふにゃふにゃのカウントダウンだけ）。どのモードでも予約する
+          this.supportCutTimer = setTimeout(
+            () => this.game?.cutSupport(),
+            Math.max(0, leadMs + durationMs - SUPPORT.cut.beforeStartMs),
+          );
         }
         break;
       case "playing":
@@ -947,38 +1318,20 @@ export class ScreenSession {
       case "finish":
         // ゴールの音は FINISH と一緒に鳴らす
         clearTimeout(this.countdownTimer);
-        this.audio.play("goal");
+        this.audio.play(this.view.mode === "station" ? "stationGoal" : "goal");
         this.countdownTimer = setTimeout(() => {
           this.game?.stop({ showResult: true });
           this.dispatch({ type: "finished" });
         }, FINISH_MS);
         break;
       case "result":
-        if (next.result.outcome === "goal" && this.view.teamName) {
-          this.update({ ranking: { status: "loading" } });
-          void submitRanking({
-            mode: this.view.mode,
-            input: this.view.input,
-            teamName: this.view.teamName,
-            timeMs: next.result.timeMs,
-          })
-            .then((data) => {
-              if (this.view.flow === next) this.update({ ranking: { status: "ready", data } });
-            })
-            .catch(() => {
-              if (this.view.flow === next) this.update({ ranking: { status: "failed" } });
-            });
-        } else {
-          this.update({ ranking: { status: "idle" } });
-        }
+        void this.loadRanking(next);
         clearTimeout(this.countdownTimer);
-        if (next.result.outcome === "fell") {
-          this.audio.play(next.result.outcome);
-        }
         this.send({ type: "phase", phase: "result", result: next.result });
         break;
       case "lobby":
         clearTimeout(this.countdownTimer);
+        this.clearTeamName();
         // ロビーではつまみが消え、つかんだまま消えると離したことが届かない。次のプレイに持ち越さない
         this.grabbed.clear();
         // 待ちが残ると、checkActive がその関節の入力を 0 に戻し、吊った脚が後ろに振れたままになる
@@ -990,6 +1343,20 @@ export class ScreenSession {
         this.game?.practice(this.view.mode);
         this.inputUnsent = !this.sendLobby();
         break;
+    }
+  }
+
+  private async loadRanking(next: Extract<Flow, { kind: "result" }>): Promise<void> {
+    const { mode, input, teamName } = this.view;
+    this.update({ ranking: { status: "loading" } });
+    try {
+      const data =
+        next.result.outcome === "goal" && teamName
+          ? await submitRanking({ mode, input, teamName, timeMs: next.result.timeMs })
+          : { rankings: await fetchRankings(mode, input) };
+      if (this.view.flow === next) this.update({ ranking: { status: "ready", ...data } });
+    } catch {
+      if (this.view.flow === next) this.update({ ranking: { status: "failed" } });
     }
   }
 
@@ -1046,6 +1413,18 @@ export class ScreenSession {
 
   private update(patch: Partial<ScreenView>): void {
     this.view = { ...this.view, ...patch };
+    const { teamName } = this.view;
+    if (
+      this.connection !== undefined &&
+      // 打っている途中の名前は送らない。欄を閉じたときに送る
+      !this.view.teamNameEditing &&
+      this.lastSentTeamName !== teamName &&
+      this.send(
+        teamName === undefined ? { type: "team-name" } : { type: "team-name", name: teamName },
+      )
+    ) {
+      this.lastSentTeamName = teamName;
+    }
     if (this.game) {
       const seats = seatsOf(this.view);
       const previous = this.seats;

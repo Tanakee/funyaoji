@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { STATION_SPEECH_LINES } from "../../shared/speech-lines.ts";
 import { SIT_MS } from "./sim.ts";
 import {
   parseBubbleStyle,
@@ -27,7 +28,7 @@ describe("台詞", () => {
   const triggers = ["fell", "sat", "goal"] as const;
 
   it.each(triggers)("%s の台詞は2行・1行20字以内", (trigger) => {
-    for (const text of SPEECH.lines[trigger]) {
+    for (const text of [...SPEECH.lines[trigger], ...STATION_SPEECH_LINES[trigger]]) {
       const lines = text.split("\n");
       expect(lines.length).toBeLessThanOrEqual(SPEECH.maxLines);
       for (const line of lines)
@@ -37,7 +38,9 @@ describe("台詞", () => {
 
   it("フォントの読み込みには全表の非ASCII文字を重複なく渡す", () => {
     const chars = Array.from(SPEECH_CHARS);
-    const lines = Object.values(SPEECH.lines).flat().join("");
+    const lines = [...Object.values(SPEECH.lines), ...Object.values(STATION_SPEECH_LINES)]
+      .flat()
+      .join("");
     expect(chars).toHaveLength(new Set(chars).size);
     expect(new Set(chars)).toEqual(new Set(Array.from(lines).filter((char) => char > "\x7f")));
   });
@@ -60,6 +63,16 @@ describe("台詞", () => {
         expect(new Set(picked.slice(i, i + lines.length))).toEqual(new Set(lines));
       }
       for (let i = 1; i < picked.length; i++) expect(picked[i]).not.toBe(picked[i - 1]);
+    }
+  });
+
+  it("駅の表を渡すと終わり方ごとに駅のセリフだけを選ぶ", () => {
+    const picker = new SpeechPicker(() => 0.99, STATION_SPEECH_LINES);
+    for (const trigger of triggers) {
+      const lines = STATION_SPEECH_LINES[trigger];
+      const picked = Array.from({ length: lines.length }, () => picker.next(trigger));
+      expect(picked[0]).toBe(lines[0]);
+      expect(new Set(picked)).toEqual(new Set(lines));
     }
   });
 

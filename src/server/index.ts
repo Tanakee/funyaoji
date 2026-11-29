@@ -9,7 +9,9 @@ import {
   type SubmitRankingResponse,
   type TooManyRequests,
 } from "../shared/api.ts";
-import { InputMethod, Mode, type RejectedMessage } from "../shared/messages.ts";
+import { audioKey } from "../shared/audio.ts";
+import { serveAudio } from "./audio.ts";
+import { InputMethod, MODES, Mode, type RejectedMessage } from "../shared/messages.ts";
 import {
   isRoomCode,
   normalizeRoomCode,
@@ -52,6 +54,12 @@ let roomGateClosedUntil = 0;
 const ROOM_LOCATION_HINT = "apac";
 
 const app = new Hono<{ Bindings: Env }>();
+
+app.get("/audio/*", async (c) => {
+  const key = audioKey(new URL(c.req.url).pathname);
+  const response = key && (await serveAudio(c.env.AUDIO, key, c.req.raw));
+  return response || c.notFound();
+});
 
 app.get("/api/ping", async (c) => {
   const count = await c.executionCtx.exports.Room.getByName(PING_OBJECT_NAME).countCall();
@@ -100,7 +108,7 @@ app.get("/api/rooms/:roomCode/ws", (c) => {
 
 app.get("/api/rankings", async (c) => {
   const mode = v.safeParse(Mode, c.req.query("mode"));
-  if (!mode.success) return c.text("mode には normal か hard を指定してください", 400);
+  if (!mode.success) return c.text(`mode には ${MODES.join("・")} のどれかを指定してください`, 400);
   const input = v.safeParse(InputMethod, c.req.query("input"));
   if (!input.success) return c.text("input には tilt か camera を指定してください", 400);
   const rankings = await c.executionCtx.exports.Ranking.getByName(RANKING_OBJECT_NAME).getTop(

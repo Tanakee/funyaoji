@@ -11,8 +11,15 @@ export class UncleExpression {
   private straining = false;
   private belowSinceMs: number | undefined;
 
+  private readonly alwaysStrain: boolean;
+
+  constructor({ alwaysStrain = false }: { alwaysStrain?: boolean } = {}) {
+    this.alwaysStrain = alwaysStrain;
+  }
+
   update(inputs: JointInputs, nowMs: number, outcome?: GameResult["outcome"]): Expression {
     if (outcome === "fell" || outcome === "goal") return outcome;
+    if (this.alwaysStrain) return "strain";
     const effort = JOINTS.reduce(
       (sum, joint) => sum + Math.abs(inputs[joint] - NEUTRAL_INPUTS[joint]),
       0,

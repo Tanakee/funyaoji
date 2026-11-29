@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { createRoom, submitRanking } from "../../net/api.ts";
+import { createRoom, fetchRankings, submitRanking } from "../../net/api.ts";
 import type { ConnectionState, Latency, ScreenReceived, ScreenSent } from "../../net/client.ts";
 import { GO_DISPLAY_MS } from "../../shared/countdown.ts";
 import type { Joint, Mode } from "../../shared/messages.ts";
 import type { Game, GameOptions, JointInputs } from "../game/types.ts";
-import type { ScreenAudio } from "./audio.ts";
+import { DEFAULT_VOLUME, type ScreenAudio } from "./audio.ts";
+import { STATION_DEPARTURE_DELAY_MS } from "../game/station-motion.ts";
+import { parseResultMock } from "./resultMock.ts";
 import {
+  formatAutoTeamName,
   HOWTO_AUTO_ADVANCE_MS,
   RECONNECT_WAIT_MS,
   ScreenSession,
@@ -36,6 +39,7 @@ const resetModes: Mode[] = [];
 /** game.practice() に渡したモード */
 const practiceModes: Mode[] = [];
 const setSeats = vi.fn<Game["setSeats"]>();
+const cutSupport = vi.fn<Game["cutSupport"]>();
 let stopDistance = 3.2;
 /** game.stop() に渡したもの。結果の画面にするかを見る */
 const stopOptions: unknown[] = [];
@@ -43,13 +47,15 @@ type Listener = (e: Partial<KeyboardEvent>) => void;
 /** window に付いたリスナー。セッションのキー操作と、キーボード操作（keyboard.ts）の両方が付く */
 const listeners: Record<string, Listener[]> = {};
 let keyboardControls: (joint: Joint) => boolean = () => false;
-/** キーボード操作の次のフレーム */
-let nextFrame: FrameRequestCallback | undefined;
+const pendingFrames = new Map<number, FrameRequestCallback>();
+let frameId = 0;
 let frameTime = 0;
 
-vi.mock("../../net/api.ts", () => ({
+vi.mock("../../net/api.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../net/api.ts")>()),
   createRoom: vi.fn(async () => "ABCD"),
   submitRanking: vi.fn(),
+  fetchRankings: vi.fn(),
 }));
 vi.mock("../../net/client.ts", () => ({
   connectScreen: (roomCode: string, h: typeof handlers) => {
@@ -94,6 +100,7 @@ vi.mock("../game/index.ts", async () => {
           resetModes.push(mode);
         },
         start() {},
+        cutSupport,
         practice: (mode: Mode) => {
           calls.push("practice");
           practiceModes.push(mode);
@@ -115,6 +122,7 @@ beforeEach(() => {
   stopOptions.length = 0;
   connections.length = 0;
   vi.mocked(createRoom).mockReset().mockResolvedValue("ABCD");
+  vi.mocked(fetchRankings).mockReset().mockResolvedValue([]);
   vi.mocked(submitRanking)
     .mockReset()
     .mockResolvedValue({
@@ -125,17 +133,24 @@ beforeEach(() => {
   resetModes.length = 0;
   practiceModes.length = 0;
   setSeats.mockClear();
+  cutSupport.mockClear();
   connectionOpen = true;
+  keyboardControls = () => false;
+  pendingFrames.clear();
+  frameId = 0;
+  frameTime = 0;
   for (const type of Object.keys(listeners)) delete listeners[type];
   vi.stubGlobal("window", {
     addEventListener: (type: string, f: Listener) => (listeners[type] ??= []).push(f),
     removeEventListener() {},
   });
   vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => {
-    nextFrame = f;
-    return 1;
+    pendingFrames.set(++frameId, f);
+    return frameId;
   });
-  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => pendingFrames.delete(id));
+  vi.stubGlobal("document", { documentElement: { dataset: {} } });
+  vi.stubGlobal("localStorage", undefined);
   vi.stubGlobal("location", { href: "http://localhost/screen" });
   vi.stubGlobal("HTMLElement", class {});
 });
@@ -157,21 +172,36 @@ const press = (code: string) => {
 const frames = (n: number) => {
   for (let i = 0; i < n; i++) {
     frameTime = Math.max(frameTime, performance.now()) + 100;
-    nextFrame?.(frameTime);
+    const callbacks = [...pendingFrames.values()];
+    pendingFrames.clear();
+    for (const callback of callbacks) callback(frameTime);
   }
 };
 const room = (joints: Joint[]) => handlers.onMessage({ type: "room", roomCode: "ABCD", joints });
 const inputs = (): JointInputs => game.inputs;
 const ready = (joint: Joint) => handlers.onMessage({ type: "ready", joint });
 
-async function open(audio?: ScreenAudio, teamName = "テスト") {
-  const session = new ScreenSession({} as HTMLElement, false, audio);
+async function open(audio?: ScreenAudio, teamName = "テスト", debugEnabled = true) {
+  const session = new ScreenSession({} as HTMLElement, debugEnabled, audio);
   if (teamName) session.setTeamName(teamName);
   session.open();
+  session.begin();
   await vi.advanceTimersByTimeAsync(10);
   handlers.onStateChange?.({ status: "open" });
   return session;
 }
+
+it("stage=station で開くと、デバッグなしでも駅で練習を始める", async () => {
+  vi.stubGlobal("location", {
+    href: "http://localhost/screen?stage=station",
+    search: "?stage=station",
+  });
+  const session = await open(undefined, "テスト", false);
+  expect(session.getSnapshot().mode).toBe("station");
+  expect(practiceModes).toEqual(["station"]);
+  session.setMode("normal");
+  expect(practiceModes).toEqual(["station", "normal"]);
+});
 
 describe("seatsOf", () => {
   const lobby: ScreenView = {
@@ -183,13 +213,18 @@ describe("seatsOf", () => {
     absent: {},
     reserved: {},
     game: "ready",
+    loadProgress: 1,
+    started: true,
     debug: { enabled: false, autoplay: false },
-    audio: { ready: false, muted: false, unavailable: false },
+    audio: { ready: false, muted: false, unavailable: false, volume: DEFAULT_VOLUME },
+    heckles: [],
     recreation: { status: "idle" },
+    speech: undefined,
     ranking: { status: "idle" },
     teamNameInput: "",
     teamNameError: undefined,
     teamName: undefined,
+    teamNameEditing: false,
     mode: "normal",
     input: "tilt",
   };
@@ -230,6 +265,7 @@ describe("seatsOf", () => {
       seatsOf({
         ...lobby,
         flow: { kind: "playing", players: ["leftHip", "rightHip"] },
+        debug: { enabled: true, autoplay: false },
         joints: ["rightHip", "rightKnee"],
         active: ["rightHip"],
         absent: { leftHip: 58 },
@@ -286,6 +322,36 @@ describe("seatsOf", () => {
 });
 
 describe("ScreenSession", () => {
+  it("結果モックでは通信せず、スタートラインで結果の絵を出す", async () => {
+    const mock = parseResultMock("?outcome=sat&mode=hard")!;
+    const session = new ScreenSession({} as HTMLElement, false, undefined, mock);
+    session.open();
+    await vi.advanceTimersByTimeAsync(10);
+    press("Space");
+    press("KeyR");
+    await session.recreateRoom();
+    expect(session.getSnapshot()).toMatchObject({
+      started: true,
+      game: "ready",
+      room: { status: "ready", roomCode: "K7Q2", connection: { status: "open" } },
+      flow: { kind: "result", result: mock.result, players: FOUR },
+      mode: "hard",
+      joints: FOUR,
+      teamName: mock.teamName,
+      teamNameInput: mock.teamName,
+      speech: mock.speech,
+      ranking: { status: "ready", rankings: mock.ranking.rankings },
+    });
+    expect(calls).toEqual(["reset", "stop"]);
+    expect(resetModes).toEqual(["hard"]);
+    expect(stopOptions).toEqual([{ showResult: true }]);
+    expect(createRoom).not.toHaveBeenCalled();
+    expect(connections).toHaveLength(0);
+    expect(submitRanking).not.toHaveBeenCalled();
+    expect(fetchRankings).not.toHaveBeenCalled();
+    session.dispose();
+  });
+
   describe("遊び方", () => {
     it("通常のスタートで練習のまま遊び方に入り、空の howto を送る", async () => {
       const session = await open();
@@ -412,7 +478,10 @@ describe("ScreenSession", () => {
       sent.length = 0;
       connectionOpen = true;
       handlers.onStateChange?.({ status: "open" });
-      expect(sent).toEqual([{ type: "howto", ready: [] }]);
+      expect(sent).toEqual([
+        { type: "team-name", name: "テスト" },
+        { type: "howto", ready: [] },
+      ]);
       expect(session.getSnapshot().flow).toEqual({ kind: "howto", ready: [] });
       await vi.advanceTimersByTimeAsync(100);
       expect(session.getSnapshot().flow.kind).toBe("howto");
@@ -500,6 +569,38 @@ describe("ScreenSession", () => {
         countdownKind: "readyGo",
       });
       expect(sent.some((message) => message.type === "howto")).toBe(false);
+      session.dispose();
+    });
+
+    it("支え糸は、開始の合図の1秒前（「1」を出す時）に切りに行く。もう一度のよーいドンでも同じ", async () => {
+      const session = await open();
+      room(FOUR);
+      press("Enter");
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect(cutSupport).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(cutSupport).toHaveBeenCalledTimes(1);
+      expect(session.getSnapshot().flow).toMatchObject({ kind: "countdown", step: { label: "1" } });
+      await vi.advanceTimersByTimeAsync(1_000);
+      game.onEnd({ outcome: "fell", distanceM: 1 });
+      session.restart();
+      await vi.advanceTimersByTimeAsync(499);
+      expect(cutSupport).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(cutSupport).toHaveBeenCalledTimes(2);
+      session.dispose();
+    });
+
+    it("カウントダウンをやり直すと、前の支え糸を切る予約を残さない", async () => {
+      const session = await open();
+      room(FOUR);
+      press("Enter");
+      await vi.advanceTimersByTimeAsync(1_500);
+      press("KeyR");
+      await vi.advanceTimersByTimeAsync(499);
+      expect(cutSupport).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(cutSupport).toHaveBeenCalledTimes(1);
       session.dispose();
     });
   });
@@ -604,6 +705,108 @@ describe("ScreenSession", () => {
     // 結果でも変えられない
     session.setMode("normal");
     expect(session.getSnapshot().mode).toBe("hard");
+    session.dispose();
+  });
+
+  it("ロビーの ↑ ↓ で種目、← → で難しさを変え、端では止まる。ロビーのほかでは変わらない", async () => {
+    const session = await open();
+    press("ArrowRight");
+    expect(session.getSnapshot().mode).toBe("hard");
+    press("ArrowRight");
+    expect(session.getSnapshot().mode).toBe("hard");
+    press("ArrowUp");
+    expect(session.getSnapshot().mode).toBe("hard");
+    // 障害物競走はノーマルだけ。もっとふにゃふにゃには移らない
+    press("ArrowDown");
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    press("ArrowRight");
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    // 番外の駆け込み乗車が下の端。ノーマルだけ
+    press("ArrowDown");
+    expect(session.getSnapshot().mode).toBe("station");
+    press("ArrowRight");
+    expect(session.getSnapshot().mode).toBe("station");
+    press("ArrowDown");
+    expect(session.getSnapshot().mode).toBe("station");
+    press("ArrowUp");
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    // 10m走に戻ると、札に出ていたノーマルのまま
+    press("ArrowUp");
+    expect(session.getSnapshot().mode).toBe("normal");
+    press("ArrowRight");
+    press("ArrowLeft");
+    expect(session.getSnapshot().mode).toBe("normal");
+    press("ArrowDown");
+    press("Enter");
+    expect(session.getSnapshot().flow.kind).toBe("countdown");
+    for (const code of ["ArrowUp", "ArrowLeft", "ArrowRight"]) press(code);
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    session.dispose();
+  });
+
+  it("札のクリックの種目と難しさ。同じ種目を選び直しても難しさは変えず、障害物競走ではもっとふにゃふにゃを選べない", async () => {
+    const session = await open();
+    session.setDifficulty("floppy");
+    expect(session.getSnapshot().mode).toBe("hard");
+    session.setCourse("dash");
+    expect(session.getSnapshot().mode).toBe("hard");
+    session.setCourse("obstacle");
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    session.setDifficulty("floppy");
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    session.setCourse("station");
+    expect(session.getSnapshot().mode).toBe("station");
+    session.setDifficulty("floppy");
+    expect(session.getSnapshot().mode).toBe("station");
+    session.setCourse("dash");
+    expect(session.getSnapshot().mode).toBe("normal");
+    session.dispose();
+  });
+
+  it("「はじめる」を押す前は、↑ ↓ ← → で種目と難しさを変えない", async () => {
+    const session = new ScreenSession({} as HTMLElement, true);
+    session.open();
+    await vi.advanceTimersByTimeAsync(10);
+    handlers.onStateChange?.({ status: "open" });
+    press("ArrowRight");
+    press("ArrowDown");
+    expect(session.getSnapshot().mode).toBe("normal");
+    const slider = Object.assign(new HTMLElement(), {
+      closest: (selector: string) => (selector.includes("input") ? slider : null),
+    });
+    const mute = Object.assign(new HTMLElement(), {
+      closest: (selector: string) => (selector === "button" ? mute : null),
+    });
+    const start = vi.spyOn(session, "start");
+    const preventDefault = vi.fn();
+    fire("keydown", "ArrowRight", { target: slider, preventDefault });
+    fire("keydown", "Space", { target: mute, preventDefault });
+    expect(session.getSnapshot().mode).toBe("normal");
+    expect(start).not.toHaveBeenCalled();
+    expect(preventDefault).not.toHaveBeenCalled();
+    session.begin();
+    press("ArrowRight");
+    expect(session.getSnapshot().mode).toBe("hard");
+    press("ArrowDown");
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    session.dispose();
+  });
+
+  it("「出場チーム」の欄で ↑ ↓ ← → を押しても、種目と難しさを変えず、カーソルの移動を止めない", async () => {
+    const session = await open();
+    room(["rightHip"]);
+    session.beginTeamNameEdit();
+    const target = Object.assign(new HTMLElement(), {
+      id: "team-name",
+      tagName: "INPUT",
+      closest: (selector: string) => (selector.includes("input") ? target : null),
+    });
+    const preventDefault = vi.fn();
+    for (const code of ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"]) {
+      fire("keydown", code, { target, preventDefault });
+      expect(session.getSnapshot().mode).toBe("normal");
+    }
+    expect(preventDefault).not.toHaveBeenCalled();
     session.dispose();
   });
 
@@ -778,11 +981,11 @@ describe("ScreenSession", () => {
     });
   });
 
-  it("未入力・空白だけ・不正な名前では、Space と Enter とボタンから開始できない", async () => {
+  it("不正な名前では、Space と Enter とボタンから開始できない", async () => {
     const session = await open(undefined, "");
     room(["rightHip", "leftHip", "rightKnee", "leftKnee"]);
     expect(session.getSnapshot().teamNameError).toBeUndefined();
-    for (const name of ["", "　 ", "あ".repeat(11), "名前\n改行"]) {
+    for (const name of ["\u200b", "あ".repeat(11), "名前\n改行"]) {
       session.setTeamName(name);
       press("Space");
       press("Enter");
@@ -797,6 +1000,110 @@ describe("ScreenSession", () => {
     expect(session.getSnapshot().teamNameError).toBeUndefined();
     expect(session.getSnapshot().teamName).toBe("ABC");
     session.dispose();
+  });
+
+  it("空白だけの名前では、開始が成立したときだけ番号を使い、ロビーに戻ると次の番号を使う", async () => {
+    const session = await open(undefined, "");
+    session.setTeamName("　 ");
+    expect(session.getSnapshot().teamNameError).toBeUndefined();
+    press("Space");
+    expect(session.getSnapshot().flow.kind).toBe("lobby");
+    expect(session.getSnapshot().teamName).toBeUndefined();
+
+    room(FOUR);
+    handlers.onMessage({ type: "start", joint: "leftHip" });
+    expect(session.getSnapshot()).toMatchObject({
+      flow: { kind: "howto" },
+      teamName: "町内会チーム 1号",
+      teamNameInput: "",
+    });
+    press("Space");
+    press("KeyR");
+    expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
+
+    // スクリーンがつなぎ直してロビーに戻っても、1人が交代しても、同じチームとして名前を残す
+    handlers.onMessage({ type: "phase", phase: "playing", mode: "normal", input: "tilt" });
+    expect(session.getSnapshot().flow.kind).toBe("lobby");
+    expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
+    handlers.onMessage({
+      type: "room",
+      roomCode: "ABCD",
+      joints: ["rightHip", "leftHip", "rightKnee"],
+      vacated: "leftKnee",
+    });
+    room(FOUR);
+    press("Space");
+    expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
+
+    // 全員が抜けたら次のチーム
+    handlers.onMessage({ type: "phase", phase: "playing", mode: "normal", input: "tilt" });
+    for (const joint of FOUR) {
+      const rest = session.getSnapshot().joints.filter((j) => j !== joint);
+      handlers.onMessage({ type: "room", roomCode: "ABCD", joints: rest, vacated: joint });
+    }
+    expect(session.getSnapshot().teamName).toBeUndefined();
+    room(FOUR);
+    press("Space");
+    expect(session.getSnapshot().teamName).toBe("町内会チーム 2号");
+    session.dispose();
+  });
+
+  it("ロビーに出す自動の名前は、番号を使わずに、開始したときに付く名前を返す", async () => {
+    const storage = { getItem: vi.fn(() => "4"), setItem: vi.fn() };
+    vi.stubGlobal("localStorage", storage);
+    const session = await open(undefined, "");
+    expect(session.displayTeamName()).toBe("町内会チーム 5号");
+    expect(storage.setItem).not.toHaveBeenCalled();
+    session.setTeamName("ふにゃ組");
+    expect(session.displayTeamName()).toBe("ふにゃ組");
+    session.setTeamName("");
+    room(FOUR);
+    press("Space");
+    expect(session.getSnapshot().teamName).toBe("町内会チーム 5号");
+    expect(session.displayTeamName()).toBe("町内会チーム 5号");
+    session.dispose();
+  });
+
+  it("デバッグ開始では、空の名前に番号を付けず、ランキングにも載せない", async () => {
+    const storage = { getItem: vi.fn(() => "4"), setItem: vi.fn() };
+    vi.stubGlobal("localStorage", storage);
+    const session = await open(undefined, "");
+    press("Enter");
+    expect(session.getSnapshot().flow.kind).toBe("countdown");
+    expect(session.getSnapshot().teamName).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(3000);
+    game.onEnd({ outcome: "goal", distanceM: 10, timeMs: 4000 });
+    await vi.advanceTimersByTimeAsync(FINISH_MS);
+    expect(submitRanking).not.toHaveBeenCalled();
+    expect(storage.setItem).not.toHaveBeenCalled();
+    session.dispose();
+  });
+
+  it("空欄の名前は999号の次に1号に戻り、番号を保存する", async () => {
+    const storage = {
+      getItem: vi.fn(() => "999"),
+      setItem: vi.fn(),
+    };
+    vi.stubGlobal("localStorage", storage);
+    const session = await open(undefined, "");
+    press("Space");
+    expect(storage.setItem).not.toHaveBeenCalled();
+    room(FOUR);
+    press("Space");
+    expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
+    expect(sent).toContainEqual({ type: "team-name", name: "町内会チーム 1号" });
+    expect(storage.getItem).toHaveBeenCalledWith("funyaoji:auto-team-number");
+    expect(storage.setItem).toHaveBeenCalledExactlyOnceWith("funyaoji:auto-team-number", "1");
+    session.dispose();
+  });
+
+  it.each([
+    [99, "町内会チーム 99号"],
+    [100, "町内会チーム100号"],
+    [999, "町内会チーム999号"],
+  ])("番号 %i の自動チーム名は10文字に収まる", (number, name) => {
+    expect(formatAutoTeamName(number)).toBe(name);
+    expect(name).toHaveLength(10);
   });
 
   it("ゴールすると FINISH を出してから、止めたゲームを結果にして result を送る", async () => {
@@ -835,12 +1142,238 @@ describe("ScreenSession", () => {
       teamName: "ABC",
       timeMs: 4000,
     });
+    expect(session.getSnapshot().ranking).toEqual({
+      status: "ready",
+      entry: { rank: 1, teamName: "テスト", timeMs: 4000, createdAt: 1 },
+      rankings: [],
+    });
     session.setTeamName("結果での変更");
     expect(session.getSnapshot().teamName).toBe("ABC");
     press("KeyR");
     expect(session.getSnapshot().flow.kind).toBe("countdown");
     expect(session.getSnapshot().teamName).toBe("ABC");
     expect(session.getSnapshot().teamNameInput).toBe("  ＡＢＣ  ");
+    session.dispose();
+  });
+
+  it("転倒すると台詞を残し、モードと操作方法に対応するランキングを取得する", async () => {
+    const session = await open();
+    const rankings = [{ rank: 1, teamName: "テスト", timeMs: 4000, createdAt: 1 }];
+    vi.mocked(fetchRankings).mockResolvedValue(rankings);
+    session.setMode("hard");
+    session.setInputMethod("camera");
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    game.onEnd({ outcome: "fell", distanceM: 1 }, "あいたたた…");
+    expect(session.getSnapshot().speech).toBe("あいたたた…");
+    expect(session.getSnapshot().ranking).toEqual({ status: "loading" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchRankings).toHaveBeenCalledExactlyOnceWith("hard", "camera");
+    expect(submitRanking).not.toHaveBeenCalled();
+    expect(session.getSnapshot().ranking).toEqual({ status: "ready", rankings });
+    press("KeyR");
+    expect(session.getSnapshot().speech).toBeUndefined();
+    session.dispose();
+  });
+
+  it("スマホからのチーム名はロビーで上書きでき、プレイ中と結果では無視する", async () => {
+    const session = await open();
+    handlers.onMessage({ type: "set-team-name", name: "最初の名前", joint: "rightHip" });
+    expect(session.getSnapshot().teamName).toBe("最初の名前");
+    handlers.onMessage({ type: "set-team-name", name: "次の名前", joint: "leftKnee" });
+    expect(session.getSnapshot().teamName).toBe("次の名前");
+
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(session.getSnapshot().flow.kind).toBe("playing");
+    handlers.onMessage({ type: "set-team-name", name: "プレイ中", joint: "rightHip" });
+    expect(session.getSnapshot().teamName).toBe("次の名前");
+
+    game.onEnd({ outcome: "fell", distanceM: 1 });
+    await vi.advanceTimersByTimeAsync(FINISH_MS);
+    expect(session.getSnapshot().flow.kind).toBe("result");
+    handlers.onMessage({ type: "set-team-name", name: "結果", joint: "rightHip" });
+    expect(session.getSnapshot().teamName).toBe("次の名前");
+    session.dispose();
+  });
+
+  it("スマホが自動の名前をそのまま決め直しても、全員が抜けたら次の番号にする", async () => {
+    const session = await open(undefined, "");
+    room(FOUR);
+    handlers.onMessage({ type: "start", joint: "leftHip" });
+    expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
+    handlers.onMessage({ type: "phase", phase: "playing", mode: "normal", input: "tilt" });
+    expect(session.getSnapshot().flow.kind).toBe("lobby");
+    handlers.onMessage({ type: "set-team-name", name: "町内会チーム 1号", joint: "rightHip" });
+    expect(session.getSnapshot().teamNameInput).toBe("");
+    for (const joint of FOUR) {
+      const rest = session.getSnapshot().joints.filter((j) => j !== joint);
+      handlers.onMessage({ type: "room", roomCode: "ABCD", joints: rest, vacated: joint });
+    }
+    expect(session.getSnapshot().teamName).toBeUndefined();
+    session.dispose();
+  });
+
+  it("出場チームの欄を開いている間は、スマホからの名前で欄を上書きせず、閉じると打った名前で確定する", async () => {
+    const session = await open(undefined, "前の名前");
+    room(["rightHip", "leftHip"]);
+    const teamNames = () => sent.filter((message) => message.type === "team-name");
+    const before = teamNames().length;
+    session.beginTeamNameEdit();
+    expect(session.getSnapshot().teamNameEditing).toBe(true);
+    session.setTeamName("ふにゃ");
+    handlers.onMessage({ type: "set-team-name", name: "スマホの名前", joint: "rightHip" });
+    expect(session.getSnapshot().teamNameInput).toBe("ふにゃ");
+    expect(session.getSnapshot().teamName).toBe("ふにゃ");
+    // 打っている途中の名前はスマホに送らない
+    expect(teamNames()).toHaveLength(before);
+    session.endTeamNameEdit("commit");
+    expect(session.getSnapshot().teamNameEditing).toBe(false);
+    expect(session.getSnapshot().teamName).toBe("ふにゃ");
+    expect(teamNames().slice(before)).toEqual([{ type: "team-name", name: "ふにゃ" }]);
+    session.dispose();
+  });
+
+  it("出場チームの欄を取りやめると、開いている間にスマホから届いた名前にし、届いていなければ開く前に戻す", async () => {
+    const session = await open(undefined, "前の名前");
+    room(["rightHip", "leftHip"]);
+    session.beginTeamNameEdit();
+    session.setTeamName("途中");
+    session.endTeamNameEdit("cancel");
+    expect(session.getSnapshot()).toMatchObject({
+      teamNameInput: "前の名前",
+      teamName: "前の名前",
+      teamNameEditing: false,
+    });
+
+    session.beginTeamNameEdit();
+    session.setTeamName("あ".repeat(11));
+    handlers.onMessage({ type: "set-team-name", name: "スマホ1", joint: "rightHip" });
+    handlers.onMessage({ type: "set-team-name", name: "スマホ2", joint: "leftHip" });
+    expect(session.getSnapshot().teamNameInput).toBe("あ".repeat(11));
+    session.endTeamNameEdit("cancel");
+    expect(session.getSnapshot()).toMatchObject({
+      teamNameInput: "スマホ2",
+      teamNameError: undefined,
+      teamName: "スマホ2",
+    });
+    expect(sent.filter((message) => message.type === "team-name").at(-1)).toEqual({
+      type: "team-name",
+      name: "スマホ2",
+    });
+    session.dispose();
+  });
+
+  it("出場チームの欄を開いて何も変えずに閉じたときは、開いている間にスマホから届いた名前にする", async () => {
+    const session = await open(undefined, "前の名前");
+    room(["rightHip"]);
+    session.beginTeamNameEdit();
+    handlers.onMessage({ type: "set-team-name", name: "スマホの名前", joint: "rightHip" });
+    expect(session.getSnapshot().teamNameInput).toBe("前の名前");
+    session.endTeamNameEdit("commit");
+    expect(session.getSnapshot().teamName).toBe("スマホの名前");
+    session.dispose();
+  });
+
+  it("出場チームの欄を開いたままスマホから開始すると、欄を閉じ、打った名前で始める", async () => {
+    const session = await open(undefined, "");
+    room(FOUR);
+    session.beginTeamNameEdit();
+    session.setTeamName("ふにゃ組");
+    handlers.onMessage({ type: "set-team-name", name: "スマホの名前", joint: "rightHip" });
+    handlers.onMessage({ type: "start", joint: "leftHip" });
+    expect(session.getSnapshot().flow.kind).toBe("howto");
+    expect(session.getSnapshot().teamNameEditing).toBe(false);
+    expect(session.getSnapshot().teamName).toBe("ふにゃ組");
+    expect(sent).toContainEqual({ type: "team-name", name: "ふにゃ組" });
+    session.dispose();
+  });
+
+  it.each([
+    ["スクリーン", (session: ScreenSession) => session.setTeamName("ふにゃ組")],
+    [
+      "スマホ",
+      () => handlers.onMessage({ type: "set-team-name", name: "ふにゃ組", joint: "rightHip" }),
+    ],
+  ])(
+    "%sで入れた名前は、1人の交代では残し、ロビーで全員が抜けたら外して名前なしを送る",
+    async (_, name) => {
+      const session = await open(undefined, "");
+      room(FOUR);
+      name(session);
+      expect(session.getSnapshot().teamName).toBe("ふにゃ組");
+      handlers.onMessage({ type: "start", joint: "leftHip" });
+      handlers.onMessage({ type: "phase", phase: "playing", mode: "normal", input: "tilt" });
+      expect(session.getSnapshot().flow.kind).toBe("lobby");
+      handlers.onMessage({
+        type: "room",
+        roomCode: "ABCD",
+        joints: FOUR.slice(1),
+        vacated: "rightHip",
+      });
+      room(FOUR);
+      expect(session.getSnapshot().teamName).toBe("ふにゃ組");
+
+      for (const joint of FOUR) {
+        const rest = session.getSnapshot().joints.filter((j) => j !== joint);
+        handlers.onMessage({ type: "room", roomCode: "ABCD", joints: rest, vacated: joint });
+      }
+      expect(session.getSnapshot()).toMatchObject({
+        teamName: undefined,
+        teamNameInput: "",
+        teamNameError: undefined,
+      });
+      expect(sent.filter((message) => message.type === "team-name").at(-1)).toEqual({
+        type: "team-name",
+      });
+      room(FOUR);
+      handlers.onMessage({ type: "start", joint: "leftHip" });
+      expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
+      session.dispose();
+    },
+  );
+
+  it("出場チームの欄を開いたまま全員が抜けたら、欄を閉じて打っていた名前も外す", async () => {
+    const session = await open(undefined, "");
+    room(["rightHip"]);
+    session.beginTeamNameEdit();
+    session.setTeamName("ふにゃ組");
+    handlers.onMessage({ type: "set-team-name", name: "スマホの名前", joint: "rightHip" });
+    handlers.onMessage({ type: "room", roomCode: "ABCD", joints: [], vacated: "rightHip" });
+    expect(session.getSnapshot()).toMatchObject({
+      teamName: undefined,
+      teamNameInput: "",
+      teamNameEditing: false,
+    });
+    // 閉じたあとで取りやめても、前の名前やスマホの名前に戻さない
+    session.endTeamNameEdit("cancel");
+    expect(session.getSnapshot().teamName).toBeUndefined();
+    session.dispose();
+  });
+
+  it("チーム名が変わったときに送り、再接続で現在の名前を送り直す", async () => {
+    const session = await open(undefined, "");
+    const teamNames = () => sent.filter((message) => message.type === "team-name");
+    expect(teamNames()).toEqual([{ type: "team-name" }]);
+    handlers.onMessage({ type: "set-team-name", name: "新しい名前", joint: "rightHip" });
+    session.setTeamName(" 新しい名前 ");
+    room(FOUR);
+    const named = { type: "team-name", name: "新しい名前" };
+    expect(teamNames()).toEqual([{ type: "team-name" }, named]);
+
+    connectionOpen = false;
+    handlers.onStateChange?.({ status: "reconnecting", attempt: 1 });
+    connectionOpen = true;
+    handlers.onStateChange?.({ status: "open" });
+    expect(teamNames()).toEqual([{ type: "team-name" }, named, named]);
+
+    connectionOpen = false;
+    handlers.onStateChange?.({ status: "reconnecting", attempt: 1 });
+    session.setTeamName("");
+    expect(teamNames()).toEqual([{ type: "team-name" }, named, named]);
+    connectionOpen = true;
+    handlers.onStateChange?.({ status: "open" });
+    expect(teamNames()).toEqual([{ type: "team-name" }, named, named, { type: "team-name" }]);
     session.dispose();
   });
 
@@ -862,19 +1395,67 @@ describe("ScreenSession", () => {
     session.dispose();
   });
 
-  it("チーム名の入力欄で Space・Enter・R を押しても開始せず、文字を入力できる", async () => {
+  it("チーム名の入力欄で Space・R を押しても開始しない", async () => {
     const session = await open();
     room(["rightHip", "leftHip", "rightKnee", "leftKnee"]);
     const target = Object.assign(new HTMLElement(), {
+      id: "team-name",
       tagName: "INPUT",
       closest: (selector: string) => (selector.includes("input") ? target : null),
     });
     const preventDefault = vi.fn();
-    for (const code of ["Space", "Enter", "KeyR"]) {
+    for (const code of ["Space", "KeyR"]) {
       fire("keydown", code, { target, preventDefault });
     }
     expect(session.getSnapshot().flow.kind).toBe("lobby");
     expect(preventDefault).not.toHaveBeenCalled();
+    session.dispose();
+  });
+
+  it.each([true, false])(
+    "「出場チーム」の入力欄の Enter では開始しない（debug=%s）",
+    async (debugEnabled) => {
+      const session = await open(undefined, "テスト", debugEnabled);
+      const target = Object.assign(new HTMLElement(), {
+        id: "team-name",
+        tagName: "INPUT",
+        closest: (selector: string) => (selector.includes("input") ? target : null),
+      });
+      const preventDefault = vi.fn();
+      fire("keydown", "Enter", { target, preventDefault });
+      expect(session.getSnapshot().flow.kind).toBe("lobby");
+      expect(preventDefault).not.toHaveBeenCalled();
+      session.dispose();
+    },
+  );
+
+  it("デバッグなしでは Enter・R・Q/W/O/P は効かず、Space と M は効く", async () => {
+    const session = await open(undefined, "テスト", false);
+    room(FOUR);
+    press("Enter");
+    expect(session.getSnapshot().flow.kind).toBe("lobby");
+    expect(listeners.keyup).toBeUndefined();
+    press("KeyM");
+    expect(session.getSnapshot().audio.muted).toBe(true);
+    press("Space");
+    expect(session.getSnapshot().flow.kind).toBe("howto");
+    press("Space");
+    await vi.advanceTimersByTimeAsync(3000);
+    press("KeyR");
+    expect(session.getSnapshot().flow.kind).toBe("playing");
+    const before = { ...inputs() };
+    for (const code of ["KeyQ", "KeyW", "KeyO", "KeyP"]) fire("keydown", code);
+    frames(5);
+    expect(inputs()).toEqual(before);
+    // 空きがあるときも、観客の画面にキーの案内を出さない
+    const seats = seatsOf({
+      ...session.getSnapshot(),
+      joints: [],
+      flow: { kind: "playing", players: [] },
+    });
+    for (const seat of Object.values(seats)) expect(seat.key).toBeUndefined();
+    press("Space");
+    expect(session.getSnapshot().flow.kind).toBe("countdown");
     session.dispose();
   });
 
@@ -909,13 +1490,14 @@ describe("ScreenSession", () => {
     session.dispose();
   });
 
-  it("遊び方でルームを作り直すと、残り時間と旧ルームの席の予約を消す", async () => {
-    const session = await open();
+  it("遊び方でルームを作り直すと、残り時間、席の予約、自動で付けた名前を消す", async () => {
+    const session = await open(undefined, "");
     room(FOUR);
     session.start();
     room(FOUR.filter((joint) => joint !== "leftKnee"));
     expect(session.getSnapshot().reserved).toEqual({ leftKnee: 60 });
     expect(session.getSnapshot().howtoRemainingSec).toBe(30);
+    expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
     vi.mocked(createRoom).mockResolvedValueOnce("WXYZ");
     const pending = session.recreateRoom();
     await vi.advanceTimersByTimeAsync(0);
@@ -926,6 +1508,7 @@ describe("ScreenSession", () => {
     expect(session.getSnapshot().flow.kind).toBe("lobby");
     expect(session.getSnapshot().howtoRemainingSec).toBeUndefined();
     expect(session.getSnapshot().reserved).toEqual({});
+    expect(session.getSnapshot().teamName).toBeUndefined();
     expect(setSeats.mock.lastCall?.[0].leftKnee.state).toEqual({ kind: "empty" });
     session.dispose();
   });
@@ -950,6 +1533,10 @@ describe("ScreenSession", () => {
     old.handlers.onMessage({ type: "room-closed" });
     await pending;
     expect(old.closed).toBe(true);
+    // 入れた名前も外し、新しいルームのスマホには名前なしを送る
+    expect(next.sent.filter((message) => message.type === "team-name")).toEqual([
+      { type: "team-name" },
+    ]);
     expect(calls).toEqual(["practice", "reset", "stop", "practice"]);
     // ルームを閉じて止めるときは、結果の画面にしない
     expect(stopOptions).toEqual([undefined]);
@@ -959,6 +1546,8 @@ describe("ScreenSession", () => {
       joints: [],
       active: [],
       recreation: { status: "idle" },
+      teamName: undefined,
+      teamNameInput: "",
     });
     old.handlers.onMessage({ type: "room", roomCode: "ABCD", joints: ["leftHip"] });
     old.handlers.onStateChange?.({ status: "reconnecting", attempt: 1 });
@@ -1056,7 +1645,7 @@ describe("ScreenSession", () => {
     const menu = Object.assign(new HTMLElement(), {
       tagName: "BUTTON",
       closest: (selector: string): HTMLElement | null =>
-        selector.includes("[role=menu]") ? menu : null,
+        selector.includes("[role=dialog]") ? menu : null,
     });
     fire("keydown", "Enter", { target: menu });
     fire("keyup", "Enter", { target: menu });
@@ -1081,6 +1670,7 @@ describe("ScreenSession", () => {
       play: vi.fn(),
       setPlaying: vi.fn(),
       setMuted: vi.fn(),
+      setVolume: vi.fn(),
       dispose: vi.fn(),
     };
     const session = await open(audio);
@@ -1094,12 +1684,61 @@ describe("ScreenSession", () => {
     session.dispose();
   });
 
+  it("「はじめる」の前に音量を変えられ、正の音量にするとミュートを解除する", () => {
+    const audio = {
+      unlock: vi.fn(),
+      play: vi.fn(),
+      setPlaying: vi.fn(),
+      setMuted: vi.fn(),
+      setVolume: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const session = new ScreenSession({} as HTMLElement, false, audio);
+    expect(session.getSnapshot().audio.volume).toBe(DEFAULT_VOLUME);
+    session.toggleMute();
+    audio.unlock.mockClear();
+    session.setVolume(-0.5);
+    expect(audio.unlock).toHaveBeenCalledBefore(audio.setVolume);
+    expect(audio.setVolume).toHaveBeenLastCalledWith(0);
+    expect(audio.setMuted.mock.calls).toEqual([[true]]);
+    expect(session.getSnapshot().audio).toMatchObject({ muted: true, volume: 0 });
+    session.setVolume(1.5);
+    expect(audio.setVolume).toHaveBeenLastCalledWith(1);
+    expect(audio.setMuted.mock.calls).toEqual([[true], [false]]);
+    session.setVolume(0.3);
+    session.setInputMethod("camera");
+    session.begin();
+    expect(session.getSnapshot()).toMatchObject({
+      started: true,
+      input: "camera",
+      audio: { muted: false, volume: 0.3 },
+    });
+    expect(audio.play).not.toHaveBeenCalled();
+  });
+
+  it("試聴では音を有効にして参加音を鳴らす", () => {
+    const audio = {
+      unlock: vi.fn(),
+      play: vi.fn(),
+      setPlaying: vi.fn(),
+      setMuted: vi.fn(),
+      setVolume: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const session = new ScreenSession({} as HTMLElement, false, audio);
+    session.previewVolume();
+    expect(audio.unlock).toHaveBeenCalledOnce();
+    expect(audio.unlock).toHaveBeenCalledBefore(audio.play);
+    expect(audio.play.mock.calls).toEqual([["join"]]);
+  });
+
   it("参加状態の再通知で参加音を重複させず、戻った関節では鳴らす", async () => {
     const audio = {
       unlock: vi.fn(),
       play: vi.fn(),
       setPlaying: vi.fn(),
       setMuted: vi.fn(),
+      setVolume: vi.fn(),
       dispose: vi.fn(),
     };
     const session = await open(audio);
@@ -1119,6 +1758,7 @@ describe("ScreenSession", () => {
       play: vi.fn(),
       setPlaying: vi.fn(),
       setMuted: vi.fn(),
+      setVolume: vi.fn(),
       dispose: vi.fn(),
     };
     const session = await open(audio);
@@ -1126,20 +1766,98 @@ describe("ScreenSession", () => {
     expect(audio.unlock).toHaveBeenCalledOnce();
     expect(audio.play.mock.calls).toEqual([["countdown"]]);
     await vi.advanceTimersByTimeAsync(3000);
-    expect(audio.play.mock.calls).toEqual([["countdown"], ["countdown"], ["countdown"], ["start"]]);
+    expect(audio.play.mock.calls).toEqual([
+      ["countdown"],
+      ["countdown"],
+      ["countdownLast"],
+      ["start"],
+    ]);
     expect(audio.setPlaying).toHaveBeenLastCalledWith(true);
     press("KeyR");
     expect(audio.setPlaying).toHaveBeenLastCalledWith(false);
     await vi.advanceTimersByTimeAsync(1500);
-    expect(audio.play.mock.calls.slice(-2)).toEqual([["countdown"], ["start"]]);
+    expect(audio.play.mock.calls.slice(-2)).toEqual([["countdownLast"], ["start"]]);
     game.onEnd({ outcome: "goal", distanceM: 10, timeMs: 4000 });
     expect(audio.play).toHaveBeenLastCalledWith("goal");
     expect(audio.setPlaying).toHaveBeenLastCalledWith(false);
     await vi.advanceTimersByTimeAsync(FINISH_MS);
     press("KeyR");
     await vi.advanceTimersByTimeAsync(1500);
-    game.onEnd({ outcome: "fell", distanceM: 1 });
-    expect(audio.play).toHaveBeenLastCalledWith("fell");
+    game.onImpact?.("sat");
+    expect(audio.play).toHaveBeenLastCalledWith("sat");
+    expect(audio.setPlaying).toHaveBeenLastCalledWith(true);
+    const sounds = audio.play.mock.calls.length;
+    game.onEnd({ outcome: "sat", distanceM: 1 });
+    expect(audio.play).toHaveBeenCalledTimes(sounds);
+    expect(audio.setPlaying).toHaveBeenLastCalledWith(false);
+    session.dispose();
+  });
+
+  it.each([
+    { outcome: "sat", effect: "sat" },
+    { outcome: "fell", effect: "fell" },
+  ] as const)(
+    "$outcome で終わった瞬間に $effect を鳴らし、結果に移っても重ねない",
+    async ({ outcome, effect }) => {
+      const audio = {
+        unlock: vi.fn(),
+        play: vi.fn(),
+        setPlaying: vi.fn(),
+        setMuted: vi.fn(),
+        setVolume: vi.fn(),
+        dispose: vi.fn(),
+      };
+      const session = await open(audio);
+      press("Enter");
+      await vi.advanceTimersByTimeAsync(3000);
+      game.onImpact?.(outcome);
+      expect(audio.play).toHaveBeenLastCalledWith(effect);
+      const sounds = audio.play.mock.calls.length;
+      game.onEnd({ outcome, distanceM: 1 });
+      expect(audio.play).toHaveBeenCalledTimes(sounds);
+      session.dispose();
+    },
+  );
+
+  it("駅ではゴール音を差し替え、転倒と座り込みの音に発車ベルを重ねる", async () => {
+    const audio = {
+      unlock: vi.fn(),
+      play: vi.fn(),
+      setPlaying: vi.fn(),
+      setMuted: vi.fn(),
+      setVolume: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const session = await open(audio);
+    session.setMode("station");
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    game.onEnd({ outcome: "goal", distanceM: 10, timeMs: 4000 });
+    expect(audio.play).toHaveBeenLastCalledWith("stationGoal");
+    expect(audio.play).not.toHaveBeenCalledWith("goal");
+    await vi.advanceTimersByTimeAsync(FINISH_MS);
+    for (const outcome of ["fell", "sat"] as const) {
+      press("KeyR");
+      await vi.advanceTimersByTimeAsync(1500);
+      game.onImpact?.(outcome);
+      expect(audio.play).toHaveBeenLastCalledWith(outcome);
+      // 発車ベルは、電車が出る 0.8 秒後に鳴らす
+      await vi.advanceTimersByTimeAsync(STATION_DEPARTURE_DELAY_MS);
+      expect(audio.play).toHaveBeenLastCalledWith("stationDeparture");
+      const sounds = audio.play.mock.calls.length;
+      game.onEnd({ outcome, distanceM: 1 });
+      expect(audio.play).toHaveBeenCalledTimes(sounds);
+    }
+    // 電車が出る前にやり直したら、発車ベルは鳴らさない
+    press("KeyR");
+    await vi.advanceTimersByTimeAsync(1500);
+    game.onImpact?.("fell");
+    press("KeyR");
+    const departures = audio.play.mock.calls.filter(([e]) => e === "stationDeparture").length;
+    await vi.advanceTimersByTimeAsync(STATION_DEPARTURE_DELAY_MS * 2);
+    expect(audio.play.mock.calls.filter(([e]) => e === "stationDeparture")).toHaveLength(
+      departures,
+    );
     session.dispose();
   });
 
@@ -1149,6 +1867,7 @@ describe("ScreenSession", () => {
       play: vi.fn(),
       setPlaying: vi.fn(),
       setMuted: vi.fn(),
+      setVolume: vi.fn(),
       dispose: vi.fn(),
     };
     const session = await open(audio);
@@ -1463,6 +2182,7 @@ describe("ScreenSession", () => {
       play: vi.fn(),
       setPlaying: vi.fn(),
       setMuted: vi.fn(),
+      setVolume: vi.fn(),
       dispose: vi.fn(),
     };
     const session = await open(audio);
@@ -1518,5 +2238,56 @@ describe("ScreenSession", () => {
     } finally {
       clock.mockRestore();
     }
+  });
+});
+
+describe("「はじめる」の前", () => {
+  it("4人そろっていても、スマホとキーからの開始を受け付けない", async () => {
+    const session = new ScreenSession({} as HTMLElement, false);
+    session.setTeamName("テスト");
+    session.open();
+    await vi.advanceTimersByTimeAsync(10);
+    handlers.onStateChange?.({ status: "open" });
+    room(FOUR);
+
+    handlers.onMessage({ type: "start", joint: "leftHip" });
+    press("Space");
+    press("Enter");
+    expect(session.getSnapshot().flow.kind).toBe("lobby");
+
+    session.begin();
+    press("Space");
+    expect(session.getSnapshot().flow.kind).not.toBe("lobby");
+    session.dispose();
+  });
+});
+
+describe("野次のスタンプ", () => {
+  it("プレイ中だけ出し、3秒で消す。多すぎたら古いものから消し、プレイが終わったら全部消す", async () => {
+    const session = await open();
+    handlers.onMessage({ type: "heckle", stamp: "cheer" });
+    expect(session.getSnapshot().heckles).toEqual([]);
+
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(session.getSnapshot().flow.kind).toBe("playing");
+    handlers.onMessage({ type: "heckle", stamp: "fall" });
+    const [first] = session.getSnapshot().heckles;
+    expect(first).toMatchObject({ stamp: "fall" });
+    expect(first!.x).toBeGreaterThanOrEqual(0.2);
+    expect(first!.x).toBeLessThanOrEqual(0.8);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(session.getSnapshot().heckles).toEqual([]);
+
+    for (let i = 0; i < 14; i++) handlers.onMessage({ type: "heckle", stamp: "go" });
+    const shown = session.getSnapshot().heckles;
+    expect(shown).toHaveLength(12);
+    expect(shown[0]!.id).toBeGreaterThan(first!.id + 2);
+
+    game.onEnd({ outcome: "fell", distanceM: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.getSnapshot().flow.kind).not.toBe("playing");
+    expect(session.getSnapshot().heckles).toEqual([]);
+    session.dispose();
   });
 });

@@ -6,7 +6,6 @@
   --fg: #1f3a68;
   --muted: #3f5275;
   --surface: #fbf8f0;
-  --border: #b3b5b6;
   --accent: #1f3a68;
   --accent-fg: #fbf8f0;
   --active: #1f3a68;
@@ -17,9 +16,6 @@
   --gauge-track: #e6dcc4;
   --figure: #f2cfae;
   --figure-line: #1f3a68;
-  --font:
-    "Zen Kaku Gothic New", system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
-  --font-display: "Zen Old Mincho", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
 }
 
 *,
@@ -46,7 +42,7 @@ body {
 body {
   background: var(--bg);
   color: var(--fg);
-  font-family: var(--font);
+  font-family: var(--font-body);
   font-weight: 700;
   font-size: 18px;
   line-height: 1.5;
@@ -61,15 +57,22 @@ body {
   height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
-    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  overflow: hidden;
+  padding: 0 max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
   gap: 16px;
 }
 
 .top {
-  width: 100%;
-  max-width: 480px;
-  margin-inline: auto;
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin-inline: calc(-1 * max(16px, env(safe-area-inset-left)))
+    calc(-1 * max(16px, env(safe-area-inset-right)));
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px
+    max(16px, env(safe-area-inset-left));
+  border-bottom: 2px solid var(--fg);
+  background: var(--bg);
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -102,7 +105,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: clamp(12px, 2.5dvh, 24px);
-  padding-block: clamp(0px, 2dvh, 20px) clamp(16px, 5dvh, 44px);
+  padding-bottom: clamp(16px, 5dvh, 44px);
   padding-inline: 8px;
 }
 
@@ -183,65 +186,18 @@ body {
   background: var(--inactive-soft);
 }
 
-/* 待つ型とお知らせ型の絵。灰色の形だけ（おじさんの絵ができるまで） */
-.figure {
-  display: flex;
-  justify-content: center;
-}
-.figure-svg {
-  width: 120px;
-  height: 170px;
-  overflow: visible;
-}
-.figure-sitting {
-  width: 200px;
-  height: 120px;
-}
-.figure-body {
-  fill: var(--figure);
-  stroke: var(--figure-line);
-  stroke-width: 3;
-}
-.figure-string,
-.figure-limb,
-.figure-slack,
-.figure-ground {
-  fill: none;
-  stroke: var(--figure-line);
-  stroke-linecap: round;
-}
-.figure-string {
-  stroke-width: 2;
-}
-.figure-limb {
-  stroke: var(--figure);
-  stroke-width: 12;
-}
-.figure-ground {
-  stroke: var(--border);
-  stroke-width: 3;
-}
-.figure-handle {
-  fill: var(--surface);
-  stroke: var(--figure-line);
-  stroke-width: 3;
-  stroke-dasharray: 8 6;
-}
-.figure-slack {
-  stroke-width: 3;
-  stroke-dasharray: 6 6;
-}
-
-/* 待つ型。絵が揺れ続けて、固まっていないことを見せる。上の糸の付け根を軸に回す */
-/* 横向きなどで高さが足りないときは、上から並べる（上が切れて見えなくならないように） */
 .waiting {
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: safe center;
   align-items: center;
-  gap: 24px;
+  gap: clamp(8px, 4dvh, 24px);
   text-align: center;
+}
+.waiting-figure {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
 }
 .seat-waiting {
   flex: 1;
@@ -249,37 +205,40 @@ body {
   flex-direction: column;
   gap: 16px;
 }
-.seat-waiting .waiting {
-  min-height: 0;
-  gap: clamp(8px, 4dvh, 24px);
-}
-.seat-waiting .figure {
-  height: 170px;
-  min-height: 0;
-}
-.seat-waiting .figure-svg {
-  height: 100%;
-}
 .seat-waiting-hint {
   margin: 0;
   color: var(--muted);
   font-size: 20px;
   font-weight: 700;
 }
+.heckle-pad {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.heckle-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+}
+.heckle-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.heckle-button {
+  min-height: 56px;
+  font-size: 22px;
+}
+/* 押せないとき（プレイ中でない・押したあとの1秒）は薄くする。押せるかが色で分かるように */
+.heckle-button:disabled {
+  opacity: 0.35;
+}
 .seat-waiting .big-button {
   flex-shrink: 0;
-}
-.figure-swing {
-  transform-origin: 50% 0;
-  animation: swing 2.4s ease-in-out infinite alternate;
-}
-@keyframes swing {
-  from {
-    transform: rotate(-8deg);
-  }
-  to {
-    transform: rotate(8deg);
-  }
 }
 .waiting-title {
   margin: 0;
@@ -309,11 +268,15 @@ body {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  justify-content: safe center;
-  gap: 12px;
+  min-height: 0;
+  gap: clamp(6px, 1.7dvh, 12px);
 }
-.notice .figure {
-  margin-bottom: 12px;
+.notice-figure {
+  flex: 1;
+  min-height: 120px;
+}
+.notice > :not(.notice-figure) {
+  flex: none;
 }
 .notice-title {
   margin: 0;
@@ -343,6 +306,9 @@ body {
   background: var(--bg);
 }
 .joint-band {
+  position: relative;
+  z-index: 1;
+  flex: none;
   margin: 0 calc(-1 * max(16px, env(safe-area-inset-right))) 0
     calc(-1 * max(16px, env(safe-area-inset-left)));
   padding: max(16px, env(safe-area-inset-top)) 16px 16px;
@@ -358,11 +324,6 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 0;
-}
-
-.joined > .joint-band,
-.app > .joint-band:first-child {
-  margin-top: calc(-1 * max(16px, env(safe-area-inset-top)));
 }
 
 .phone-countdown {
@@ -393,68 +354,26 @@ body {
   flex-direction: column;
   align-items: center;
   gap: clamp(6px, 1.1dvh, 10px);
-  padding-top: clamp(8px, 4dvh, 40px);
   text-align: center;
+  overflow-y: auto;
 }
 
 .lobby-room {
-  margin: 0 0 2px;
-  color: var(--muted);
-}
-
-.lobby-caption {
   margin: 0;
-  font-size: 16px;
-  font-weight: 700;
+  color: var(--muted);
+  font-size: 14px;
 }
 
-.joint-card {
-  display: flex;
-  flex-direction: column;
-  width: min(100%, 280px);
-  height: clamp(140px, 36dvh, 300px);
-  min-height: 140px;
-  overflow: hidden;
-  border: 4px solid var(--fg);
-  border-radius: 28px;
-  background: var(--joint);
-  color: var(--joint-fg);
-}
-
-.lobby-leg {
+.lobby-figure {
   flex: 1;
   min-height: 0;
   width: 100%;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
-.lobby-leg path {
-  fill: none;
-}
-
-.lobby-leg-faint {
-  stroke: var(--surface);
-  opacity: 0.36;
-}
-
-.lobby-leg-outline,
-.lobby-knot {
-  stroke: var(--fg);
-}
-
-.lobby-leg-white {
-  stroke: var(--surface);
-}
-
-.lobby-knot {
-  fill: var(--joint);
-  stroke-width: 2.5;
-}
-
-.joint-card h1 {
+.joint-name {
   margin: 0;
-  padding-block: 4px 12px;
+  padding-bottom: 4px;
+  border-bottom: 8px solid var(--joint);
   font-size: 56px;
   font-weight: 900;
   line-height: 1;
@@ -596,7 +515,59 @@ body {
   width: 100%;
   display: grid;
   gap: clamp(6px, 1.1dvh, 10px);
-  margin-top: auto;
+}
+
+.lobby-team-name {
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.lobby-team-name-form {
+  display: grid;
+  gap: 6px;
+}
+
+.lobby-team-name-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 2px solid var(--muted);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  user-select: text;
+}
+
+.lobby-team-name-form p {
+  margin: 0;
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.lobby-team-name-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.team-name-button {
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 2px solid var(--muted);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 16px;
+}
+
+.team-name-button:disabled {
+  background: var(--surface);
+  opacity: 0.55;
+}
+
+.team-name-button:enabled:active {
+  background: var(--inactive-soft);
 }
 
 .start-button {
@@ -713,7 +684,48 @@ body {
 }
 
 .result {
-  padding: clamp(36px, 12dvh, 100px) 8px clamp(52px, 12dvh, 100px);
+  padding: clamp(8px, 4dvh, 36px) 8px clamp(8px, 5dvh, 44px);
+  gap: 8px;
+}
+
+.result-figure {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.result-head {
+  width: clamp(80px, 16dvh, 100px);
+  flex-shrink: 0;
+  height: auto;
+}
+
+.result-speech {
+  position: relative;
+  margin: 0;
+  padding: 8px 10px;
+  border: 3px solid var(--fg);
+  background: var(--surface);
+  box-shadow: 5px 5px color-mix(in srgb, var(--fg) 25%, transparent);
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: var(--font-display-weight);
+  line-height: 1.25;
+  white-space: pre-line;
+  word-break: auto-phrase;
+}
+
+.result-speech::before {
+  position: absolute;
+  top: calc(50% - 8px);
+  left: -10px;
+  width: 14px;
+  height: 14px;
+  border-bottom: 3px solid var(--fg);
+  border-left: 3px solid var(--fg);
+  background: var(--surface);
+  content: "";
+  transform: rotate(45deg);
 }
 
 .result-outcome,
@@ -746,7 +758,7 @@ body {
 }
 
 .retry-actions .leave-button {
-  margin-top: 20px;
+  margin-top: clamp(8px, 3dvh, 20px);
 }
 
 .retry-hint {
@@ -759,12 +771,13 @@ body {
 
 /* ルームコードの入力。ボタンは入力欄の近くに置き、キーボード表示中も使える */
 .room-entry {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 .room-entry h1 {
-  margin: 1em 0 0.5em;
+  margin: 0;
   font-size: 28px;
 }
 .room-entry label {
@@ -775,7 +788,7 @@ body {
   padding: 12px;
   border: 2px solid var(--fg);
   border-radius: 12px;
-  background: white;
+  background: var(--surface);
   color: var(--fg);
   font: inherit;
   font-size: 32px;
@@ -785,8 +798,12 @@ body {
 }
 .room-entry p {
   margin: 0;
-  color: #a82d23;
+  color: var(--danger);
   font-weight: 700;
+}
+.room-entry input,
+.room-entry-submit {
+  flex: none;
 }
 .room-entry-submit {
   min-height: 64px;
@@ -817,4 +834,11 @@ body {
   padding: 14px;
   text-align: center;
   text-decoration: none;
+}
+
+@media (max-height: 520px) {
+  .notice,
+  .room-entry {
+    overflow-y: auto;
+  }
 }

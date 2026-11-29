@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  canHeckle,
   initialState,
   isHowtoReady,
   parseRoom,
@@ -75,6 +76,25 @@ describe("JumpFilter", () => {
 });
 
 describe("reduce", () => {
+  it("チーム名は team-name で更新し、つなぎ直しても次の通知まで残す", () => {
+    const joined = run(joinedEvents);
+    expect(joined).toMatchObject({ kind: "joined", teamName: undefined });
+    const named = reduce(joined, message({ type: "team-name", name: "チームABC" }));
+    expect(named).toMatchObject({ teamName: "チームABC" });
+    const rejoined = run(
+      [
+        connection({ status: "reconnecting", attempt: 1 }),
+        message({ type: "joined", joint: "leftKnee" }),
+        message({ type: "room", roomCode: "K7Q2", joints: ["leftKnee"] }),
+      ],
+      named,
+    );
+    expect(rejoined).toMatchObject({ link: "open", teamName: "チームABC" });
+    expect(reduce(rejoined, message({ type: "team-name" }))).toMatchObject({
+      teamName: undefined,
+    });
+  });
+
   const playing = { type: "phase", phase: "playing", mode: "normal", input: "tilt" } as const;
   const countdown = { kind: "count", durationMs: 3_000, remainingMs: 2_000 } as const;
 
@@ -234,16 +254,24 @@ describe("reduce", () => {
     expect(run([message(playing)], result)).toMatchObject({ input: "tilt" });
   });
 
-  it("参加していたスマホがつなぎ直して playing で断られたら、順番待ちになる", () => {
+  it("参加していたスマホがつなぎ直して playing で列に並べられたら、順番待ちになる", () => {
     const state = run([
       ...joinedEvents,
       message({ type: "phase", phase: "playing", mode: "normal", input: "tilt" }),
       connection({ status: "reconnecting", attempt: 1 }),
       connection({ status: "open" }),
-      message({ type: "rejected", reason: "playing" }),
+      message({ type: "queued", reason: "playing" }),
     ]);
-    expect(state).toEqual({ kind: "waiting" });
+    expect(state).toEqual({ kind: "waiting", reason: "playing" });
   });
+  it("順番待ちのあいだに待つ理由が変わったら、reason を置き換える", () => {
+    const waiting = run([...grantedEvents, message({ type: "queued", reason: "playing" })]);
+    expect(reduce(waiting, message({ type: "queued", reason: "full" }))).toEqual({
+      kind: "waiting",
+      reason: "full",
+    });
+  });
+
   it("ルームコードが無ければ invalid-room", () => {
     expect(initialState(undefined)).toEqual({ kind: "invalid-room" });
   });
@@ -284,15 +312,15 @@ describe("reduce", () => {
   });
 
   it.each(["full", "playing"] as const)(
-    "%s で順番待ちになり、参加できたら phase を反映する",
+    "queued（%s）で順番待ちになり、同じ接続に joined が届いたら phase を反映する",
     (reason) => {
-      const rejection = message({ type: "rejected", reason });
+      const rejection = message({ type: "queued", reason });
       const waiting = run([
         ...grantedEvents,
         rejection,
         connection({ status: "reconnecting", attempt: 1 }),
       ]);
-      expect(waiting).toEqual({ kind: "waiting" });
+      expect(waiting).toEqual({ kind: "waiting", reason });
       expect(reduce(waiting, rejection)).toBe(waiting);
       const joined = reduce(waiting, message({ type: "joined", joint: "rightHip" }));
       expect(joined).toMatchObject({ kind: "joined", joint: "rightHip", phase: { kind: "lobby" } });
@@ -305,7 +333,7 @@ describe("reduce", () => {
   it("順番待ちをやめると、接続終了の通知が来ても参加前の画面に戻り、もう一度参加できる", () => {
     const ready = run([
       ...grantedEvents,
-      message({ type: "rejected", reason: "full" }),
+      message({ type: "queued", reason: "full" }),
       { type: "cancel-wait" },
       connection({ status: "closed", code: 1000, reason: "" }),
     ]);
@@ -317,7 +345,7 @@ describe("reduce", () => {
   it("やめるを押したのと同時に joined が届いても、参加前の画面に戻る", () => {
     const ready = run([
       ...grantedEvents,
-      message({ type: "rejected", reason: "full" }),
+      message({ type: "queued", reason: "full" }),
       message({ type: "joined", joint: "rightHip" }),
       { type: "cancel-wait" },
       connection({ status: "closed", code: 1000, reason: "" }),
@@ -326,7 +354,7 @@ describe("reduce", () => {
   });
 
   it("順番待ちのあと、接続を終了した理由に合う画面に進む", () => {
-    const waiting = run([...grantedEvents, message({ type: "rejected", reason: "full" })]);
+    const waiting = run([...grantedEvents, message({ type: "queued", reason: "full" })]);
     const close = (code: number) => connection({ status: "closed", code, reason: "" });
     expect(reduce(waiting, close(4000))).toEqual({ kind: "closed", replaced: true });
     expect(reduce(waiting, close(1000))).toEqual({ kind: "closed", replaced: false });
@@ -489,7 +517,7 @@ describe("抜ける", () => {
   it.each([
     message({ type: "left" }),
     connection({ status: "closed", code: 4004, reason: "left" }),
-    message({ type: "rejected", reason: "playing" }),
+    message({ type: "queued", reason: "playing" }),
     connection({ status: "closed", code: 1000, reason: "" }),
   ])("$type を受け取ったら担当の関節を残しておわりにする", (event) => {
     expect(run([...joinedEvents, tap, event])).toEqual({
@@ -508,5 +536,98 @@ describe("抜ける", () => {
         message({ type: "joined", joint: "leftKnee" }),
       ]),
     ).toMatchObject({ kind: "joined", link: "rejoining", leaving: true });
+  });
+});
+
+describe("野次専門", () => {
+  const watching = () => run([{ type: "tap-watch" }, message({ type: "spectating" })]);
+
+  it("野次で見るを押すと、許可を求めずにつなぎ、spectating で野次専門の画面になる", () => {
+    expect(reduce(initialState("K7Q2"), { type: "tap-watch" })).toEqual({ kind: "connecting" });
+    expect(watching()).toEqual({ kind: "spectating", joiningQueue: false });
+  });
+
+  it("参加列を抜けると、返事を待たずに野次専門の画面になる", () => {
+    const waiting = run([...grantedEvents, message({ type: "queued", reason: "full" })]);
+    expect(reduce(waiting, { type: "tap-spectate" })).toEqual({
+      kind: "spectating",
+      joiningQueue: false,
+    });
+  });
+
+  it("参加列に入るを押すと、queued で順番待ちに、joined で参加中になる", () => {
+    const joining = reduce(watching(), { type: "tap-join-queue" });
+    expect(joining).toEqual({ kind: "spectating", joiningQueue: true });
+    expect(reduce(joining, { type: "tap-join-queue" })).toBe(joining);
+    expect(reduce(joining, message({ type: "queued", reason: "playing" }))).toEqual({
+      kind: "waiting",
+      reason: "playing",
+    });
+    expect(reduce(joining, message({ type: "joined", joint: "leftHip" }))).toMatchObject({
+      kind: "joined",
+      joint: "leftHip",
+    });
+  });
+
+  it("参加列に入るときに傾きを使えなければ、その理由の画面にする", () => {
+    const joining = reduce(watching(), { type: "tap-join-queue" });
+    expect(reduce(joining, { type: "queue-blocked", reason: "permission-denied" })).toEqual({
+      kind: "permission-denied",
+    });
+    expect(reduce(joining, { type: "queue-blocked", reason: "unsupported" })).toEqual({
+      kind: "unsupported",
+    });
+  });
+
+  it("やめると参加前の画面に戻り、置き換えられたら別のタブの画面になる", () => {
+    expect(reduce(watching(), { type: "cancel-wait" })).toEqual({ kind: "ready" });
+    expect(reduce(watching(), connection({ status: "closed", code: 4000, reason: "" }))).toEqual({
+      kind: "closed",
+      replaced: true,
+    });
+  });
+});
+
+describe("野次", () => {
+  const playing = message(
+    {
+      type: "phase",
+      phase: "playing",
+      mode: "normal",
+      input: "tilt",
+      countdown: { kind: "count", durationMs: 3000, remainingMs: 3000, delayMs: {} },
+    },
+    100,
+  );
+
+  it("順番待ちと野次専門も phase を覚え、行き来しても引き継ぐ", () => {
+    const waiting = run([
+      ...grantedEvents,
+      message({ type: "queued", reason: "playing" }),
+      playing,
+    ]);
+    expect(waiting).toMatchObject({
+      kind: "waiting",
+      phase: { kind: "playing", countdown: { endsAt: 3100 } },
+    });
+    const spectating = reduce(waiting, { type: "tap-spectate" });
+    expect(spectating).toMatchObject({ kind: "spectating", phase: { kind: "playing" } });
+    expect(reduce(spectating, message({ type: "queued", reason: "full" }))).toMatchObject({
+      kind: "waiting",
+      phase: { kind: "playing" },
+    });
+  });
+
+  it("送れるのは、プレイ中でカウントダウンが終わってから", () => {
+    expect(canHeckle(undefined, 0)).toBe(false);
+    expect(canHeckle({ kind: "lobby" }, 0)).toBe(false);
+    expect(canHeckle({ kind: "result", result: { outcome: "fell", distanceM: 1 } }, 0)).toBe(false);
+    expect(canHeckle({ kind: "playing" }, 0)).toBe(true);
+    const counting = {
+      kind: "playing",
+      countdown: { kind: "count", durationMs: 3000, endsAt: 3100 },
+    } as const;
+    expect(canHeckle(counting, 3099)).toBe(false);
+    expect(canHeckle(counting, 3100)).toBe(true);
   });
 });

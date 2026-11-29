@@ -6,7 +6,8 @@ import { replay } from "./ai/record.ts";
 import { BODY_MASS, HARD_MOTOR, MOTOR, NEUTRAL_INPUTS, STEP_S } from "./body.ts";
 import { demoGait as gait } from "./demo.ts";
 import { moveInputs } from "./keyboard.ts";
-import { SIT_MS, Sim, initPhysics } from "./sim.ts";
+import { OBSTACLE_COURSE, floorHeightAt, type Block } from "./course.ts";
+import { GOAL_M, SIT_HEIGHT_M, SIT_MS, Sim, initPhysics } from "./sim.ts";
 import type { JointInputs } from "./types.ts";
 
 const NEUTRAL: JointInputs = { ...NEUTRAL_INPUTS };
@@ -123,6 +124,103 @@ describe("Sim", () => {
       return s.distanceM;
     };
     expect(at(1 / 30)).toBeCloseTo(at(1 / 120), 1);
+  });
+});
+
+describe("障害物のある Sim", () => {
+  test("障害物に当たり判定があり、越えられない高さの壁の手前で止まる", () => {
+    const sim = new Sim({ course: [{ kind: "step", x: 2, width: 0.5, height: 0.5 }] });
+    run(sim, gait, 30);
+    expect(sim.state().distanceM).toBeLessThan(2);
+    sim.free();
+  });
+
+  test("お手本の歩き方で、障害物モードのハードルと階段を越えてゴールする", () => {
+    const sim = new Sim({ course: OBSTACLE_COURSE });
+    const s = run(sim, gait, 90);
+    expect(s.result).toMatchObject({ outcome: "goal" });
+    expect(s.result?.distanceM).toBeGreaterThanOrEqual(GOAL_M);
+    sim.free();
+  });
+
+  test("お手本の歩き方で、ハードルを2本とも蹴って倒し、倒れたハードルは地面に残る", () => {
+    const sim = new Sim({ course: OBSTACLE_COURSE });
+    const standing = sim.state().hurdles;
+    expect(standing?.map((h) => h.knocked)).toEqual([false, false]);
+    const s = run(sim, gait, 90);
+    expect(s.result).toMatchObject({ outcome: "goal" });
+    expect(s.hurdles?.map((h) => h.knocked)).toEqual([true, true]);
+    for (const h of s.hurdles ?? []) {
+      // 寝ている（傾きが約90度）。台の上の、支柱の根元は地面の近くにある
+      expect(Math.abs(Math.cos(h.rot))).toBeLessThan(0.5);
+      expect(h.y).toBeLessThan(0.1);
+    }
+    sim.free();
+  });
+
+  test("ハードルは物理で動いても、同じ入力なら同じ結果になり、作り直すと元の位置に立って戻る", () => {
+    const play = () => {
+      const sim = new Sim({ course: OBSTACLE_COURSE });
+      const s = run(sim, gait, 12);
+      sim.free();
+      return s;
+    };
+    const a = play();
+    expect(play()).toEqual(a);
+    expect(a.hurdles?.[0]?.knocked).toBe(true);
+    const fresh = new Sim({ course: OBSTACLE_COURSE });
+    expect(fresh.state().hurdles?.map((h) => [h.rot, h.knocked])).toEqual([
+      [0, false],
+      [0, false],
+    ]);
+    fresh.free();
+  });
+
+  test("ハードルの無いコースでは、state に hurdles を入れない（物理の指紋が state をそのまま読む）", () => {
+    const sim = new Sim();
+    expect("hurdles" in sim.state()).toBe(false);
+    sim.free();
+  });
+
+  test("脚を上げずにハードルの手前で止まっても、脚を上げる歩き方に変えれば、越えるか転ぶかで先に進む", () => {
+    const sim = new Sim({ course: OBSTACLE_COURSE });
+    const hurdle = OBSTACLE_COURSE[0] as Block;
+    // ひざを曲げない歩き方では、1つ目のハードルを越えられず、立ったまま手前で止まる
+    const stopped = run(sim, (t) => ({ ...gait(t), rightKnee: 0, leftKnee: 0 }), 20);
+    expect(stopped.status).toBe("running");
+    expect(stopped.distanceM).toBeLessThan(hurdle.x);
+    // 止まったままにはならず、ゴールか転倒（やり直し）で終わる
+    const s = run(sim, (t) => gait(t + 20), 90);
+    expect(s.status).toBe("ended");
+    expect(s.result?.distanceM).toBeGreaterThan(hurdle.x);
+    sim.free();
+  });
+
+  test("階段の上で座り込むと、上の面の高さから測って、転倒と同じに終わる", () => {
+    // 2段上った先に、広い上の面（高さ 0.15m）がある
+    const top = 0.15;
+    const course: Block[] = [
+      { kind: "step", x: 2, width: 0.6, height: 0.05 },
+      { kind: "step", x: 2.6, width: 0.6, height: 0.1 },
+      { kind: "step", x: 3.2, width: 5, height: top },
+    ];
+    const sim = new Sim({ course });
+    // 上の面に上がったら、ひざを曲げて座り込む
+    let crouching = false;
+    const s = run(
+      sim,
+      (t) => {
+        if (sim.state().poses.torso.x >= 4) crouching = true;
+        return crouching ? { ...NEUTRAL, rightKnee: 1, leftKnee: 1 } : gait(t);
+      },
+      90,
+    );
+    expect(crouching).toBe(true);
+    expect(s.result?.outcome).toBe("fell");
+    // 座り込んだのは上の面の上。地面（高さ 0）から測ると、胴は座り込みの高さより上にある
+    expect(floorHeightAt(course, s.poses.torso.x)).toBe(top);
+    expect(s.poses.torso.y).toBeGreaterThan(SIT_HEIGHT_M);
+    sim.free();
   });
 });
 

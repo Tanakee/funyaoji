@@ -1,0 +1,145 @@
+{
+  "frames": {
+    "school": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 1334,
+        "h": 512
+      },
+      "sourceSize": {
+        "w": 1334,
+        "h": 512
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 1334,
+        "h": 512
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9957
+      }
+    },
+    "tree": {
+      "frame": {
+        "x": 1336,
+        "y": 0,
+        "w": 355,
+        "h": 374
+      },
+      "sourceSize": {
+        "w": 355,
+        "h": 374
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 355,
+        "h": 374
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9988
+      }
+    },
+    "tent": {
+      "frame": {
+        "x": 0,
+        "y": 514,
+        "w": 547,
+        "h": 341
+      },
+      "sourceSize": {
+        "w": 547,
+        "h": 341
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 547,
+        "h": 341
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9979
+      }
+    },
+    "crowdB": {
+      "frame": {
+        "x": 549,
+        "y": 514,
+        "w": 746,
+        "h": 178
+      },
+      "sourceSize": {
+        "w": 746,
+        "h": 178
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 746,
+        "h": 178
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9944
+      }
+    },
+    "crowdA": {
+      "frame": {
+        "x": 1297,
+        "y": 514,
+        "w": 750,
+        "h": 150
+      },
+      "sourceSize": {
+        "w": 750,
+        "h": 150
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 750,
+        "h": 150
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9933
+      }
+    },
+    "podium": {
+      "frame": {
+        "x": 0,
+        "y": 857,
+        "w": 294,
+        "h": 98
+      },
+      "sourceSize": {
+        "w": 294,
+        "h": 98
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 294,
+        "h": 98
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9959
+      }
+    }
+  },
+  "meta": {
+    "image": "scenery.webp",
+    "format": "RGBA8888",
+    "size": {
+      "w": 2048,
+      "h": 955
+    },
+    "scale": 2
+  }
+}
