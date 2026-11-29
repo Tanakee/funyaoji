@@ -4,7 +4,6 @@ import type { UncleArt } from "./art.ts";
 import type { ImpactOutcome, SfxStyle, SlowmoStyle } from "./moments.ts";
 import type { BubbleStyle } from "./speech.ts";
 import type { StringStyle } from "./strings.ts";
-import type { SupportStyle } from "./support.ts";
 
 /**
  * 関節ごとの入力。0〜1 の目標の位置。
@@ -58,8 +57,6 @@ export interface GameOptions {
   bubbleStyle?: BubbleStyle;
   /** 糸の見た目（?string= で切り替える）。省略時は DEFAULT_STRING_STYLE */
   stringStyle?: StringStyle;
-  /** 支え糸の見た目（?support= で切り替える）。省略時は DEFAULT_SUPPORT_STYLE */
-  supportStyle?: SupportStyle;
   /** 読み込みの段階が終わるたびに、終わった割合（0〜1）を渡す */
   onProgress?: (progress: number) => void;
 }
@@ -71,6 +68,11 @@ export interface Game {
   reset(mode: Mode): void;
   /** 物理演算とタイムを進め始める。reset() のあとに呼ぶ */
   start(): void;
+  /**
+   * もっとふにゃふにゃ（hard）のカウントダウンで、胴を吊っていた支え糸を切って落とす。
+   * 開始の合図の SUPPORT.cut.beforeStartMs 前に呼ぶ。ほかのモードと、カウントダウンの外では何もしない
+   */
+  cutSupport(): void;
   /**
    * おじさんを空中に吊り直して関節を動かす。距離とタイムは進めず、ゴールと転倒は判定しない。
    * mode は選んでいるモード。プレイ中と同じ関節のモーターで動かす

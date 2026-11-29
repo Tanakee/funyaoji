@@ -2,21 +2,15 @@ import { expect, it } from "vite-plus/test";
 import {
   createFallingString,
   hasSupport,
-  parseSupportStyle,
   stepFallingString,
   SUPPORT,
   SweatDrops,
 } from "./support.ts";
 
-it("支え糸の見た目は a・b・c だけを受け付ける", () => {
-  for (const style of ["a", "b", "c"]) expect(parseSupportStyle(style)).toBe(style);
-  for (const value of [null, "", "d", "A"]) expect(parseSupportStyle(value)).toBeUndefined();
-});
-
-it("ハードだけプレイ中の支え糸が無い", () => {
-  expect(hasSupport("normal")).toBe(true);
-  expect(hasSupport("hard")).toBe(false);
-  expect(hasSupport("obstacle")).toBe(true);
+it("支え糸を出すのは、もっとふにゃふにゃ（hard）だけ", () => {
+  expect(hasSupport("normal")).toBe(false);
+  expect(hasSupport("hard")).toBe(true);
+  expect(hasSupport("obstacle")).toBe(false);
 });
 
 it("切れた糸は長さをおおむね保ち、両端とも落ちる", () => {

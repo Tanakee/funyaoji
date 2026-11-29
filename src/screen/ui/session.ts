@@ -35,7 +35,7 @@ import {
 import { parseSfxStyle, parseSlowmoStyle } from "../game/moments.ts";
 import { parseBubbleStyle } from "../game/speech.ts";
 import { parseStringStyle } from "../game/strings.ts";
-import { parseSupportStyle } from "../game/support.ts";
+import { SUPPORT } from "../game/support.ts";
 import {
   tiltToInput,
   type Game,
@@ -320,6 +320,8 @@ export class ScreenSession {
   /** 再接続前の参加者で遊び方を終えないよう、次の room を待つ */
   private waitingForHowtoRoom = false;
   private countdownTimer: ReturnType<typeof setTimeout> | undefined;
+  /** もっとふにゃふにゃのカウントダウンで、支え糸を切る予約（開始の合図の SUPPORT.cut.beforeStartMs 前） */
+  private supportCutTimer: ReturnType<typeof setTimeout> | undefined;
   /** カウントダウンの最初の表示（「3」「よーい」）を出す時刻（performance.now()） */
   private countdownStartedAt = 0;
   /**
@@ -501,6 +503,7 @@ export class ScreenSession {
     this.audio.dispose();
     clearInterval(this.statusTimer);
     clearTimeout(this.countdownTimer);
+    clearTimeout(this.supportCutTimer);
     this.clearAbsent();
     cancelAnimationFrame(this.frame);
     if (this.view.debug.enabled) delete document.documentElement.dataset.debug;
@@ -515,7 +518,6 @@ export class ScreenSession {
       const bubbleStyle = parseBubbleStyle(query?.get("bubble") ?? null);
       // 糸の見た目は本番の画面で見比べるため、?debug が無くても ?string= で切り替えられる
       const stringStyle = parseStringStyle(new URLSearchParams(location.search).get("string"));
-      const supportStyle = parseSupportStyle(new URLSearchParams(location.search).get("support"));
       const slowmoStyle = parseSlowmoStyle(query?.get("slowmo") ?? null);
       const sfxStyle = parseSfxStyle(query?.get("sfx") ?? null);
       const game = await createGame({
@@ -531,7 +533,6 @@ export class ScreenSession {
         ...(usePlaceholder ? { art: PLACEHOLDER_ART } : {}),
         ...(bubbleStyle === undefined ? {} : { bubbleStyle }),
         ...(stringStyle === undefined ? {} : { stringStyle }),
-        ...(supportStyle === undefined ? {} : { supportStyle }),
         ...(slowmoStyle === undefined ? {} : { slowmoStyle }),
         ...(sfxStyle === undefined ? {} : { sfxStyle }),
         onProgress: (loadProgress) => this.update({ loadProgress }),
@@ -638,6 +639,7 @@ export class ScreenSession {
       this.lastSentTeamName = null;
       this.teamNameEdit = undefined;
       clearTimeout(this.countdownTimer);
+      clearTimeout(this.supportCutTimer);
       this.howtoDeadline = undefined;
       this.waitingForHowtoRoom = false;
       this.clearAbsent();
@@ -691,6 +693,7 @@ export class ScreenSession {
     if (!this.roomEnded) {
       this.roomEnded = true;
       clearTimeout(this.countdownTimer);
+      clearTimeout(this.supportCutTimer);
       this.clearAbsent();
       this.game?.stop();
       this.audio.setPlaying(false);
@@ -1175,6 +1178,7 @@ export class ScreenSession {
           // 始めに phase を送り、スマホの画面を切り替えて、途中参加を断る
           // 前の走りのキーボードの入力を持ち越さない。スマホの関節は、次の tilt で上書きされる
           clearTimeout(this.countdownTimer);
+          clearTimeout(this.supportCutTimer);
           // 待ちは数え直す。いま抜けている関節は、syncAbsent が改めて待ち始める
           this.clearAbsent();
           Object.assign(this.inputs, NEUTRAL_INPUTS);
@@ -1195,6 +1199,11 @@ export class ScreenSession {
             countdown: { kind, durationMs, remainingMs: leadMs + durationMs, delayMs },
           });
           this.scheduleCountdown();
+          // 切るのはゲームが決める（もっとふにゃふにゃのカウントダウンだけ）。どのモードでも予約する
+          this.supportCutTimer = setTimeout(
+            () => this.game?.cutSupport(),
+            Math.max(0, leadMs + durationMs - SUPPORT.cut.beforeStartMs),
+          );
         }
         break;
       case "playing":

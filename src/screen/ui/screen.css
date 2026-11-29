@@ -1170,11 +1170,11 @@ html[data-debug] .result-screen {
   padding-block-start: 0;
   padding-inline-start: 1em;
 }
+/* 縦中横の2桁は、表示用のフォントでは 1em に縮まらず約 1.45em の幅になる。列の幅（line-height）を字の幅に合わせ、隣の列に重ねない */
 .certificate--vertical .certificate-time {
-  margin-block: calc(10 * var(--u)) calc(6 * var(--u));
   padding-inline-start: calc(24 * var(--u));
   font-size: calc(92 * var(--u));
-  line-height: 1.1;
+  line-height: 1.45;
 }
 .tcy {
   text-combine-upright: all;

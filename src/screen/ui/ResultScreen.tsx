@@ -3,7 +3,7 @@ import { JOINTS, type Mode, type PlayResult } from "../../shared/messages.ts";
 import { GOAL_M } from "../game/index.ts";
 import { isFull } from "./flow.ts";
 import { INPUT_LABELS } from "./Lobby.tsx";
-import { MODE_LABELS } from "./program.ts";
+import { DIFFICULTY_LABELS, difficultyOf, MODE_LABELS } from "./program.ts";
 import { QrCode } from "./QrCode.tsx";
 import { rankingRows, theoryTimeMs, type RankingRow } from "./resultRows.ts";
 import type { ScreenSession, ScreenView } from "./session.ts";
@@ -20,7 +20,11 @@ export function parseResultLayout(search: string): ResultLayout {
 
 const resultLayout = parseResultLayout(location.search);
 
-const DIVISIONS: Partial<Record<Mode, string>> = { hard: "もっとふにゃふにゃの部" };
+/** 賞状の「賞状」の次の一言。もっとふにゃふにゃだけ、ロビーの札の「おじさん」の段の呼び名で「〜の部」と書く */
+function divisionOf(mode: Mode): string | undefined {
+  const difficulty = difficultyOf(mode);
+  return difficulty === "normal" ? undefined : `${DIFFICULTY_LABELS[difficulty].name}の部`;
+}
 
 const HEADINGS: Record<Exclude<PlayResult["outcome"], "goal">, string> = {
   fell: "転んだ！",
@@ -71,7 +75,7 @@ export function ResultScreen({
           teamName={view.teamName}
           timeMs={result.timeMs}
           rank={rank}
-          division={DIVISIONS[view.mode]}
+          division={divisionOf(view.mode)}
         />
       ) : (
         <Record

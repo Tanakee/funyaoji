@@ -43,7 +43,7 @@ import { GOAL_M, type SimState } from "./sim.ts";
 import { SPEECH, SPEECH_CHARS, type BubbleStyle } from "./speech.ts";
 import { createSpeechBubble } from "./speech-bubble.ts";
 import { mixRgb, TiltGlow, type StringStyle } from "./strings.ts";
-import { SUPPORT, type SupportState, type SupportStyle } from "./support.ts";
+import { SUPPORT, type SupportState } from "./support.ts";
 import { createSupportString } from "./support-view.ts";
 import { createSweat } from "./sweat-view.ts";
 import type { JointInputs, Seats } from "./types.ts";
@@ -265,7 +265,6 @@ export async function createView(
   options: {
     bubbleStyle?: BubbleStyle;
     stringStyle?: StringStyle;
-    supportStyle?: SupportStyle;
     sfxStyle?: SfxStyle;
     onStep?: () => void;
   } = {},
@@ -437,7 +436,7 @@ export async function createView(
 
   const bubble = createSpeechBubble(options.bubbleStyle ?? SPEECH.defaultStyle);
   const moments = createMomentsView(app.renderer, options.sfxStyle);
-  const support = createSupportString(label, options.supportStyle);
+  const support = createSupportString(label);
   const sweat = createSweat();
   let sweating = false;
   // 転倒・座り込みの横揺れで、背景からおじさん・砂ぼこり・テープまでをまとめて揺らす。手・札・HUD は揺らさない。
@@ -564,8 +563,6 @@ export async function createView(
     const headY = groundY - (torso.y + headOffset * cos) * pxPerM;
     const headRadius = TORSO_SIZE.headR * pxPerM;
     const anchor = SUPPORT.shoulder;
-    const retracted = moment.goal || resultScene;
-    support.setRetracted(retracted);
     support.update({
       shoulder: {
         x: screenX(torso.x + anchor.x * cos - anchor.y * sin),
@@ -614,7 +611,7 @@ export async function createView(
     puppeteer.layout(seatLayer.x, ui);
     // 糸の両端は画面の座標（手は揺れず、糸の先は揺れた脚に付く）。scenery の揺れの分を戻す
     puppeteer.back.x -= shake;
-    puppeteer.setRetracted(retracted);
+    puppeteer.setRetracted(moment.goal || resultScene);
     SEATS.forEach((joint, i) => {
       const { partGlow, stringAt } = seatGraphics[i];
       const seat = currentSeats?.[joint];

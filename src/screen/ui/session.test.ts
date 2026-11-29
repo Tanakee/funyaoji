@@ -38,6 +38,7 @@ const resetModes: Mode[] = [];
 /** game.practice() に渡したモード */
 const practiceModes: Mode[] = [];
 const setSeats = vi.fn<Game["setSeats"]>();
+const cutSupport = vi.fn<Game["cutSupport"]>();
 let stopDistance = 3.2;
 /** game.stop() に渡したもの。結果の画面にするかを見る */
 const stopOptions: unknown[] = [];
@@ -98,6 +99,7 @@ vi.mock("../game/index.ts", async () => {
           resetModes.push(mode);
         },
         start() {},
+        cutSupport,
         practice: (mode: Mode) => {
           calls.push("practice");
           practiceModes.push(mode);
@@ -130,6 +132,7 @@ beforeEach(() => {
   resetModes.length = 0;
   practiceModes.length = 0;
   setSeats.mockClear();
+  cutSupport.mockClear();
   connectionOpen = true;
   keyboardControls = () => false;
   pendingFrames.clear();
@@ -552,6 +555,38 @@ describe("ScreenSession", () => {
         countdownKind: "readyGo",
       });
       expect(sent.some((message) => message.type === "howto")).toBe(false);
+      session.dispose();
+    });
+
+    it("支え糸は、開始の合図の1秒前（「1」を出す時）に切りに行く。もう一度のよーいドンでも同じ", async () => {
+      const session = await open();
+      room(FOUR);
+      press("Enter");
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect(cutSupport).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(cutSupport).toHaveBeenCalledTimes(1);
+      expect(session.getSnapshot().flow).toMatchObject({ kind: "countdown", step: { label: "1" } });
+      await vi.advanceTimersByTimeAsync(1_000);
+      game.onEnd({ outcome: "fell", distanceM: 1 });
+      session.restart();
+      await vi.advanceTimersByTimeAsync(499);
+      expect(cutSupport).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(cutSupport).toHaveBeenCalledTimes(2);
+      session.dispose();
+    });
+
+    it("カウントダウンをやり直すと、前の支え糸を切る予約を残さない", async () => {
+      const session = await open();
+      room(FOUR);
+      press("Enter");
+      await vi.advanceTimersByTimeAsync(1_500);
+      press("KeyR");
+      await vi.advanceTimersByTimeAsync(499);
+      expect(cutSupport).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(cutSupport).toHaveBeenCalledTimes(1);
       session.dispose();
     });
   });

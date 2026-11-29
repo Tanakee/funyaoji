@@ -82,10 +82,13 @@ test("ロビーの練習のあとにハードで始め、もう一度でも、�
     expect(window.__funyaojiGame?.support).toBe("none");
     game.reset("hard");
     expect(window.__funyaojiGame?.support).toBe("attached");
+    // カウントダウンの「1」で切る
+    game.cutSupport();
+    expect(window.__funyaojiGame?.support).toBe("cut");
     game.start();
     expect(window.__funyaojiGame?.support).toBe("cut");
     frame?.(1 / 60);
-    // もう一度
+    // もう一度。切りそこねても、始めたら切る
     game.reset("hard");
     expect(window.__funyaojiGame?.support).toBe("attached");
     game.start();
@@ -97,6 +100,29 @@ test("ロビーの練習のあとにハードで始め、もう一度でも、�
       { hard: true },
       { hard: true },
     ]);
+  } finally {
+    game.destroy();
+  }
+});
+
+test("ノーマルと障害物には、支え糸を出さない", async () => {
+  const game = await createGame({
+    container: {} as HTMLElement,
+    inputs: { ...NEUTRAL_INPUTS },
+    onEnd() {},
+  });
+  try {
+    for (const mode of ["normal", "obstacle"] as const) {
+      game.practice(mode);
+      frame?.(1 / 60);
+      expect(window.__funyaojiGame?.support).toBe("none");
+      game.reset(mode);
+      game.cutSupport();
+      expect(window.__funyaojiGame?.support).toBe("none");
+      game.start();
+      frame?.(1 / 60);
+      expect(window.__funyaojiGame?.support).toBe("none");
+    }
   } finally {
     game.destroy();
   }

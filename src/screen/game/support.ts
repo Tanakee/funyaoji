@@ -1,17 +1,11 @@
 import type { Mode } from "../../shared/messages.ts";
 import { TORSO_SIZE } from "./body.ts";
 
-export type SupportStyle = "a" | "b" | "c";
 export type SupportState = "attached" | "none" | "cut";
 
-export const DEFAULT_SUPPORT_STYLE: SupportStyle = "a";
-
-export function parseSupportStyle(value: string | null): SupportStyle | undefined {
-  return value === "a" || value === "b" || value === "c" ? value : undefined;
-}
-
+/** 支え糸を出すのは、もっとふにゃふにゃ（hard）のカウントダウンだけ。切れて落ち、プレイ中は胴を吊らない */
 export function hasSupport(mode: Mode): boolean {
-  return mode !== "hard";
+  return mode === "hard";
 }
 
 const ink = 0x1f3a68;
@@ -22,11 +16,8 @@ export const SUPPORT = {
   paper,
   // 頭と後ろ髪に重ならないよう、背中側の肩に付ける
   shoulder: { x: -0.19, y: TORSO_SIZE.hh - 0.05 },
-  styles: {
-    a: { color: ink, width: 3, alpha: 0.95, ringR: 5.5 },
-    b: { color: 0x3f5275, width: 2.4, alpha: 0.85, ringR: 4.5, dash: 12, gap: 7 },
-    c: { color: paper, width: 3, alpha: 1, ringR: 5.5, outlineWidth: 6, outlineAlpha: 0.95 },
-  },
+  line: { width: 3, alpha: 0.95 },
+  ringR: 5.5,
   ringStroke: 2,
   // 上の端の x。画面の中央からの px（1280×720）。左手の2本と右手の2本のあいだにし、4人の手と糸に重ねない
   topOffsetX: -92,
@@ -34,6 +25,9 @@ export const SUPPORT = {
   show: { durationS: 0.5, overshoot: 1.4 },
   hideS: 0.3,
   cut: {
+    // 開始の合図（GO!・ドン！）の何 ms 前に切るか。「3・2・1」の「1」を出す時。
+    // 画面の中央に大きく出る GO! に隠れないよう、合図より前に切って落とし終える
+    beforeStartMs: 1_000,
     snapAt: 0.6,
     recoilY: -20,
     recoilS: 0.25,

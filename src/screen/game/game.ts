@@ -59,7 +59,6 @@ export async function createGame({
   art,
   bubbleStyle,
   stringStyle,
-  supportStyle,
   slowmoStyle,
   sfxStyle,
   onProgress,
@@ -71,7 +70,6 @@ export async function createGame({
   const view = await createView(container, art ?? UNCLE_ART, {
     bubbleStyle,
     stringStyle,
-    supportStyle,
     sfxStyle,
     onStep: step,
   });
@@ -97,6 +95,8 @@ export async function createGame({
 
   function setScene(next: Scene, nowMs = performance.now()): void {
     scene = next;
+    // 切らずにカウントダウンを出たとき（結果のモック、ルームを閉じたとき）は、支え糸を上へ引き上げる
+    if (scene !== "countdown" && view.support === "attached") view.setSupport("none");
     if (scene === "result") moments.showResult(nowMs);
     view.setScene(scene, moments.visualTime(nowMs));
     // 自動の確認が、次のフレームを待たずに読めるように
@@ -218,15 +218,19 @@ export async function createGame({
       stopped = false;
       resetExpression();
       resetMoments();
-      view.setSupport("attached");
+      view.setSupport(hasSupport(mode) ? "attached" : "none");
       view.setSweating(mode === "hard");
       setScene("countdown");
     },
     start() {
       sim.start();
       running = !stopped && sim.state().status === "running";
-      if (!hasSupport(mode)) view.setSupport("cut");
+      // 合図の前に切りそこねても（タイマーの遅れ）、プレイ中に吊ったままにしない
+      if (hasSupport(mode)) view.setSupport("cut");
       setScene("playing");
+    },
+    cutSupport() {
+      if (scene === "countdown" && hasSupport(mode)) view.setSupport("cut");
     },
     practice(nextMode) {
       mode = nextMode;
@@ -239,8 +243,8 @@ export async function createGame({
       stopped = false;
       resetExpression();
       resetMoments();
-      view.setSupport(hasSupport(mode) ? "attached" : "none");
-      view.setSweating(!hasSupport(mode));
+      view.setSupport("none");
+      view.setSweating(mode === "hard");
       setScene("lobby");
     },
     stop(options) {

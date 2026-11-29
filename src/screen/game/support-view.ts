@@ -1,12 +1,5 @@
 import { Container, Graphics, type ColorSource, type PointData, type Text } from "pixi.js";
-import {
-  createFallingString,
-  DEFAULT_SUPPORT_STYLE,
-  stepFallingString,
-  SUPPORT,
-  type SupportState,
-  type SupportStyle,
-} from "./support.ts";
+import { createFallingString, stepFallingString, SUPPORT, type SupportState } from "./support.ts";
 
 type MakeLabel = (text: string, size: number, color: ColorSource, bold?: boolean) => Text;
 
@@ -24,39 +17,11 @@ function trace(graphics: Graphics, points: readonly PointData[]): void {
   for (let i = 1; i < points.length; i++) graphics.lineTo(points[i]!.x, points[i]!.y);
 }
 
-function traceDashes(graphics: Graphics, points: readonly PointData[], dash: number, gap: number) {
-  let remaining = dash;
-  let drawing = true;
-  graphics.moveTo(points[0]!.x, points[0]!.y);
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!;
-    const b = points[i]!;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const length = Math.hypot(dx, dy);
-    // 折れ目を越えても、破線の間隔はそのままにする
-    for (let along = 0; along < length;) {
-      const step = Math.min(remaining, length - along);
-      along += step;
-      const x = a.x + dx * (along / length);
-      const y = a.y + dy * (along / length);
-      if (drawing) graphics.lineTo(x, y);
-      else graphics.moveTo(x, y);
-      remaining -= step;
-      if (remaining === 0) {
-        drawing = !drawing;
-        remaining = drawing ? dash : gap;
-      }
-    }
-  }
-}
-
-export function createSupportString(label: MakeLabel, style: SupportStyle = DEFAULT_SUPPORT_STYLE) {
+export function createSupportString(label: MakeLabel) {
   const container = new Container();
   const upper = new Graphics();
   const falling = new Graphics();
-  const { cut, ink, paper, ringStroke, topY, show, hideS } = SUPPORT;
-  const settings = SUPPORT.styles[style];
+  const { cut, ink, paper, line: lineStyle, ringR, ringStroke, topY, show, hideS } = SUPPORT;
 
   function makeSnapText(): Text {
     const text = label(cut.text, cut.fontSize, ink, true);
@@ -71,7 +36,6 @@ export function createSupportString(label: MakeLabel, style: SupportStyle = DEFA
   container.addChild(upper, falling, snapText);
 
   let state: SupportState = "none";
-  let retracted = false;
   let shown = false;
   let progress = 0;
   let transitionFrom = 0;
@@ -85,7 +49,7 @@ export function createSupportString(label: MakeLabel, style: SupportStyle = DEFA
   let pendingS = 0;
 
   function updateShown(): void {
-    const nextShown = state === "attached" && !retracted;
+    const nextShown = state === "attached";
     if (shown === nextShown) return;
     transitionFrom = progress;
     transitionS = 0;
@@ -93,33 +57,12 @@ export function createSupportString(label: MakeLabel, style: SupportStyle = DEFA
   }
 
   function drawLine(graphics: Graphics, points: readonly PointData[]): void {
-    if ("outlineWidth" in settings) {
-      trace(graphics, points);
-      graphics.stroke({
-        color: ink,
-        width: settings.outlineWidth,
-        alpha: settings.outlineAlpha,
-        cap: "round",
-        join: "round",
-      });
-    }
-
-    if ("dash" in settings) traceDashes(graphics, points, settings.dash, settings.gap);
-    else trace(graphics, points);
-    graphics.stroke({
-      color: settings.color,
-      width: settings.width,
-      alpha: settings.alpha,
-      cap: "round",
-      join: "round",
-    });
+    trace(graphics, points);
+    graphics.stroke({ color: ink, ...lineStyle, cap: "round", join: "round" });
   }
 
   function drawRing(graphics: Graphics, point: PointData): void {
-    graphics
-      .circle(point.x, point.y, settings.ringR)
-      .fill(paper)
-      .stroke({ color: ink, width: ringStroke });
+    graphics.circle(point.x, point.y, ringR).fill(paper).stroke({ color: ink, width: ringStroke });
   }
 
   function updateCut(shoulderX: number, shoulderY: number, height: number, dtSec: number): void {
@@ -170,11 +113,6 @@ export function createSupportString(label: MakeLabel, style: SupportStyle = DEFA
         progress = 0;
       }
       state = next;
-      updateShown();
-    },
-    setRetracted(next: boolean) {
-      if (retracted === next) return;
-      retracted = next;
       updateShown();
     },
     update({ shoulder, topX, height, ui, dtSec }: SupportFrame) {
