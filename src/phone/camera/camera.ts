@@ -48,8 +48,8 @@ export function getCameraSnapshot(): CameraSnapshot {
 }
 
 /**
- * 手のモデル。読み込みに数秒かかるので、一度作ったら、カメラを止めても持っておく。
- * ロビーで傾きとカメラを切り替えても、読み込み直さない
+ * 手のモデル。読み込みに数秒かかるので、QR コードから開いた直後に読み込み始め（preloadHandModel）、
+ * 一度作ったら、カメラを止めても持っておく。ロビーで傾きとカメラを切り替えても、読み込み直さない
  */
 let landmarker: Promise<HandLandmarker> | undefined;
 
@@ -69,6 +69,16 @@ function loadLandmarker(): Promise<HandLandmarker> {
     landmarker = undefined;
   });
   return landmarker;
+}
+
+/**
+ * 手のモデルを先に読み込んでおく。QR コードから開いた直後に呼び、途中参加でカメラに切り替えたときに待たせない。
+ * 失敗しても何もしない（カメラを始めるときに読み込み直す）
+ */
+export function preloadHandModel(): void {
+  loadLandmarker().catch((error: unknown) => {
+    console.warn("手のモデルを先に読み込めませんでした", error);
+  });
 }
 
 /**
