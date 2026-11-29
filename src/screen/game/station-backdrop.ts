@@ -17,6 +17,7 @@ import {
   type Backdrop,
   type BackdropFrame,
 } from "./backdrop.ts";
+import { COURSE_ART } from "./course-view.ts";
 import { GOAL_M } from "./sim.ts";
 import { loadStationArt, type StationArt } from "./station-load.ts";
 import { stationMotion } from "./station-motion.ts";
@@ -33,6 +34,30 @@ const TRAIN_SILL_Y = 418;
 const TRAIN_LEFT_M = TRAIN_DOOR_CENTER_M - TRAIN_DOOR_CENTER_PX / TRAIN_PX_PER_M;
 const GATE_PX_PER_M = 160;
 const WHITE_LINE_Y = 78;
+/**
+ * 縦長の画面（sceneryUi を渡されたとき）だけ、ホームが広く見えるので、白線の手前に点字ブロックを敷く。
+ * 値は ui が 1 のときの px。top はブロックの上の端の、地面の線からの深さ。白線の上の「段差」「階段」の札より下に置く
+ */
+const TACTILE = { top: 104, size: 30, dots: 5, dotRadius: 2.4, lineGap: 7, lineWidth: 4 };
+
+/** 点字ブロック1枚。継ぎ目と点の列は、段差の札や縁石と同じ傾きで、手前に来るほど右にずらす */
+function tactileTile(): Graphics {
+  const { size, dots, dotRadius } = TACTILE;
+  const { lean } = COURSE_ART;
+  const tile = new Graphics().rect(0, 0, size, size).fill(camel);
+  const pitch = size / dots;
+  // 右の端からはみ出す分は、左の端に回して隣の1枚と繋げる
+  for (let row = 0; row < dots; row++) {
+    const y = pitch * (row + 0.5);
+    for (let col = 0; col < dots; col++) {
+      const x = pitch * (col + 0.5) + y * lean;
+      tile.circle(x, y, dotRadius).circle(x - size, y, dotRadius);
+    }
+  }
+  tile.fill({ color: face, alpha: 0.85 });
+  for (const x of [0, size]) tile.moveTo(x, 0).lineTo(x + size * lean, size);
+  return tile.stroke({ color: paper, width: 1.5 });
+}
 
 function addPiece(
   root: Container,
@@ -167,9 +192,11 @@ export function createStationBackdrop(
   back.addChild(sky, roof, commuters, trainPlacement, gate);
 
   const platform = new TilingSprite({ texture: platformTexture });
+  const tactileTexture = bakeTile(renderer, tactileTile(), TACTILE.size, TACTILE.size);
+  const tactile = new TilingSprite({ texture: tactileTexture, visible: false });
   const lines = new Graphics();
   const marks = new Graphics();
-  ground.addChild(platform, lines, marks);
+  ground.addChild(platform, tactile, lines, marks);
 
   let drawnKey = "";
   let releaseArt: (() => void) | undefined;
@@ -210,13 +237,15 @@ export function createStationBackdrop(
     notice,
     update(frame) {
       const { width, height, ui, groundY, pxPerM, worldOriginX, outcome, nowMs } = frame;
+      // 縦長の画面では、遠景と、駅の白線・乗車位置の印・放送の札を寄せる。ホームの縁・杭・スタートは校庭と同じ ui
+      const sceneryUi = frame.sceneryUi ?? ui;
       if (outcome !== lastOutcome) {
         lastOutcome = outcome;
         outcomeAt = nowMs;
       }
       const motion = stationMotion(outcome, nowMs - outcomeAt);
       train.update(motion.close, outcome === "goal", motion.trainX, frame);
-      notice.update(motion, width, ui);
+      notice.update(motion, { x: width / 2, y: frame.noticeY ?? 110 * ui, scale: sceneryUi });
       if (import.meta.env.DEV) {
         window.__funyaojiStation = {
           door: motion.door,
@@ -224,25 +253,26 @@ export function createStationBackdrop(
           notice: motion.notice,
         };
       }
-      const key = `${width}|${height}|${ui}|${groundY}|${pxPerM}`;
+      const framed = frame.sceneryUi !== undefined;
+      const key = `${width}|${height}|${ui}|${frame.sceneryUi}|${groundY}|${pxPerM}`;
       if (key !== drawnKey) {
         drawnKey = key;
         sky.setSize(width, height);
-        sky.tileScale.set(ui);
+        sky.tileScale.set(sceneryUi);
         platform.y = groundY;
         platform.setSize(width, Math.max(0, height - groundY));
         platform.tileScale.set(ui);
         for (const [sprite] of layers) {
-          const tileHeight = sprite.texture.height * ui;
+          const tileHeight = sprite.texture.height * sceneryUi;
           sprite.setSize(width, tileHeight);
           sprite.y = groundY - tileHeight;
-          sprite.tileScale.set(ui);
+          sprite.tileScale.set(sceneryUi);
         }
         gate.scale.set(pxPerM / GATE_PX_PER_M);
         trainPlacement.scale.set(pxPerM / TRAIN_PX_PER_M);
 
         const edgeY = groundY + 1.5 * ui;
-        const whiteY = groundY + WHITE_LINE_Y * ui;
+        const whiteY = groundY + WHITE_LINE_Y * sceneryUi;
         lines
           .clear()
           .moveTo(0, edgeY)
@@ -250,7 +280,20 @@ export function createStationBackdrop(
           .stroke({ color: ink, width: 3 * ui })
           .moveTo(0, whiteY)
           .lineTo(width, whiteY)
-          .stroke({ color: face, width: 5 * ui });
+          .stroke({ color: face, width: 5 * sceneryUi });
+        tactile.visible = framed;
+        if (framed) {
+          const { top, size, lineGap, lineWidth } = TACTILE;
+          tactile.y = groundY + top * sceneryUi;
+          tactile.setSize(width, size * sceneryUi);
+          tactile.tileScale.set(sceneryUi);
+          // ホームの内側の線（内方線）
+          const innerY = tactile.y + (size + lineGap + lineWidth / 2) * sceneryUi;
+          lines
+            .moveTo(0, innerY)
+            .lineTo(width, innerY)
+            .stroke({ color: camel, width: lineWidth * sceneryUi });
+        }
 
         marks.clear();
         drawChalkMark(marks, 0, groundY, 12 * ui, Math.max(0, height - groundY));
@@ -260,23 +303,25 @@ export function createStationBackdrop(
         const goalX = GOAL_M * pxPerM;
         marks
           .poly([
-            goalX - 8 * ui,
-            whiteY - 6 * ui,
+            goalX - 8 * sceneryUi,
+            whiteY - 6 * sceneryUi,
             goalX,
-            whiteY - 17 * ui,
-            goalX + 8 * ui,
-            whiteY - 6 * ui,
+            whiteY - 17 * sceneryUi,
+            goalX + 8 * sceneryUi,
+            whiteY - 6 * sceneryUi,
           ])
           .fill(face)
-          .moveTo(goalX - 14 * ui, whiteY + 5 * ui)
-          .lineTo(goalX + 14 * ui, whiteY + 5 * ui)
-          .stroke({ color: face, width: 3 * ui });
+          .moveTo(goalX - 14 * sceneryUi, whiteY + 5 * sceneryUi)
+          .lineTo(goalX + 14 * sceneryUi, whiteY + 5 * sceneryUi)
+          .stroke({ color: face, width: 3 * sceneryUi });
       }
 
       for (const [sprite, parallax, center] of layers) {
-        sprite.tilePosition.x = width / 2 - center * ui + (worldOriginX - width / 2) * parallax;
+        sprite.tilePosition.x =
+          width / 2 - center * sceneryUi + (worldOriginX - width / 2) * parallax;
       }
       platform.tilePosition.x = worldOriginX;
+      tactile.tilePosition.x = worldOriginX;
       marks.x = worldOriginX;
       gate.position.set(worldOriginX - 0.7 * pxPerM, groundY);
       trainPlacement.position.set(worldOriginX + TRAIN_DOOR_CENTER_M * pxPerM, groundY);
@@ -293,6 +338,7 @@ export function createStationBackdrop(
       ground.destroy({ children: true });
       skyTexture.destroy(true);
       platformTexture.destroy(true);
+      tactileTexture.destroy(true);
       releaseArt?.();
     },
   };

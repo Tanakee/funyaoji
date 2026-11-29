@@ -87,6 +87,11 @@ const LAYOUT = {
   pegNumbers: { from: 2, to: 6 },
   /** 右上の道のり。値は 1280×720 でのもの（画面設計の S6）。fromRight は線の左端の、画面の右端からの距離 */
   route: { fromRight: 380, y: 80, length: 300 },
+  /**
+   * 切り取り方を変えた画面（ひとりで遊ぶページの縦向き）での、駅の放送の札の上の端（ui が 1 のときの px）。
+   * 上の手が出ている間は指先の下に、手を引っ込めたら（ゴールと結果）画面の上に出す
+   */
+  framedNoticeY: { belowHands: 172, top: 18 },
 };
 
 type FontState = "loaded" | "fallback";
@@ -582,11 +587,21 @@ export async function createView(
       poses: state.poses,
       outcome: state.result?.outcome,
     };
+    const handsRetracted = moment.goal || resultScene;
+    const { belowHands, top } = LAYOUT.framedNoticeY;
     backdrop.update(
-      shot ? { ...frame, sceneryUi, buntingY: groundY - BUNTING_ABOVE_GROUND * sceneryUi } : frame,
+      shot
+        ? {
+            ...frame,
+            sceneryUi,
+            buntingY: groundY - BUNTING_ABOVE_GROUND * sceneryUi,
+            noticeY: (handsRetracted ? top : belowHands) * ui,
+          }
+        : frame,
     );
     if (stage === "station") {
-      stationCourse.layout({ screenX, groundY, ui });
+      // 「段差」「階段」の札は、駅の白線と同じに、縦長の画面では寄せた大きさで出す
+      stationCourse.layout({ screenX, groundY, ui: sceneryUi });
       // B の横長の賞状と記録の札を避ける
       backdrop.noticeLayer.y = resultScene && resultLayout === "b" ? 200 * ui : 0;
     }
@@ -656,7 +671,7 @@ export async function createView(
     puppeteer.layout(seatLayer.x, ui);
     // 糸の両端は画面の座標（手は揺れず、糸の先は揺れた脚に付く）。scenery の揺れの分を戻す
     puppeteer.back.x -= shake;
-    puppeteer.setRetracted(moment.goal || resultScene);
+    puppeteer.setRetracted(handsRetracted);
     SEATS.forEach((joint, i) => {
       const { partGlow, stringAt } = seatGraphics[i];
       const seat = currentSeats?.[joint];

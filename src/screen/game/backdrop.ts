@@ -64,10 +64,15 @@ export type BackdropFrame = {
   /** おじさんの部位の位置（m、上が +y） */
   poses: Record<PartName, Pose>;
   outcome: GameResult["outcome"] | undefined;
-  /** 遠景（空の網点・校舎・観客・万国旗）の大きさ。無ければ ui。地面の線・目盛り・ゴールは ui で描く */
+  /**
+   * 遠景（空の網点・校舎・観客・万国旗）の大きさ。無ければ ui。地面の線・目盛り・ゴールは ui で描く。
+   * 駅は、遠景（屋根・通勤客）に加えて、白線・乗車位置の印・放送の札もこの大きさで描く
+   */
   sceneryUi?: number;
   /** 万国旗の上の端の高さ（px）。無ければ、画面の上から決まった高さに吊る */
   buntingY?: number;
+  /** 駅の放送の札の上の端の高さ（px）。無ければ、画面の上から決まった高さに出す */
+  noticeY?: number;
 };
 
 export type Backdrop = {
