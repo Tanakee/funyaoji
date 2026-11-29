@@ -953,12 +953,14 @@ export class ScreenSession {
       else if (flow.kind === "howto") this.skipHowto();
       else this.restart();
     } else if (
-      flow.kind === "lobby" &&
+      (flow.kind === "lobby" || flow.kind === "result") &&
       // 「はじめる」や待つ画面でロビーが隠れている間は、見えない札を変えない
       screenGate(this.view) === undefined &&
       Object.hasOwn(PROGRAM_KEYS, event.code)
     ) {
       event.preventDefault();
+      // 結果の画面では、同じ4人のままロビーに戻してから札を変える（続けて別の種目で遊ぶため）
+      this.backToLobby();
       const [row, delta] = PROGRAM_KEYS[event.code];
       if (row === "course") this.setCourse(step(COURSES, courseOf(this.view.mode), delta));
       else this.setDifficulty(step(DIFFICULTIES, difficultyOf(this.view.mode), delta));
@@ -1040,6 +1042,12 @@ export class ScreenSession {
       debug: true,
       delayMs: this.measuredDelays(),
     });
+  }
+
+  /** 結果の画面から、参加している人とチーム名はそのままでロビーに戻す。種目や難しさを変えて続けて遊ぶため */
+  backToLobby(): void {
+    if (this.view.flow.kind !== "result") return;
+    this.dispatch({ type: "toLobby" });
   }
 
   /** 同じ担当でもう一度。結果の画面からも、動けなくなったプレイ中・カウントダウン中からも */
