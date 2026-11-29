@@ -1,5 +1,6 @@
 import {
   connectScreen,
+  type ClientOptions,
   type Connection,
   type ScreenHandlers,
   type ScreenReceived,
@@ -13,7 +14,11 @@ export interface PreparedScreen {
   discard(): void;
 }
 
-export function prepareScreen(roomCode: string, signal: AbortSignal): Promise<PreparedScreen> {
+export function prepareScreen(
+  roomCode: string,
+  signal: AbortSignal,
+  transport?: ClientOptions["transport"],
+): Promise<PreparedScreen> {
   return new Promise((resolve, reject) => {
     let delegate: ScreenHandlers | undefined;
     const messages: ScreenReceived[] = [];
@@ -77,7 +82,7 @@ export function prepareScreen(roomCode: string, signal: AbortSignal): Promise<Pr
           }
         },
       },
-      { baseUrl: location.href },
+      { baseUrl: location.href, transport },
     );
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) abort();

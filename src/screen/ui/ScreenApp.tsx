@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { COUNTDOWN_GUIDANCE } from "../../shared/countdown.ts";
 import { DebugControls } from "./DebugControls.tsx";
-import { DebugPanel } from "./DebugPanel.tsx";
 import { parseGateLayout, screenGate } from "./gate.ts";
 import { GateScreen } from "./GateScreen.tsx";
 import { Heckles } from "./Heckles.tsx";
@@ -9,6 +8,7 @@ import { HowTo } from "./HowTo.tsx";
 import { RestartHint } from "./Hud.tsx";
 import { Lobby } from "./Lobby.tsx";
 import { OperatorControls } from "./OperatorControls.tsx";
+import { OpsOverlay } from "./OpsOverlay.tsx";
 import { ResultScreen } from "./ResultScreen.tsx";
 import type { ScreenSession } from "./session.ts";
 import { StartSettings } from "./StartSettings.tsx";
@@ -64,10 +64,10 @@ export function ScreenApp({ session }: { session: ScreenSession }) {
           {flow.kind === "result" && (
             <ResultScreen session={session} view={view} result={flow.result} />
           )}
-          <DebugPanel session={session} view={view} />
         </>
       )}
       <OperatorControls session={session} view={view} gateLayout={gateLayout} />
+      {view.opsOpen && <OpsOverlay session={session} view={view} />}
     </>
   );
 }
