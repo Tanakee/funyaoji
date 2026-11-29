@@ -26,6 +26,7 @@ import {
   floorHeightAt,
   hurdleOrigin,
   hurdleParts,
+  stepOutline,
 } from "./course.ts";
 import type { GameResult, JointInputs } from "./types.ts";
 
@@ -214,7 +215,7 @@ export class Sim {
       ground,
     );
     // 障害物は地面と同じ組（体とだけ当たる）。無いコースでは何も足さず、物理は今までと同じ。
-    // 段は固定した箱、ハードルは物理で動く体（蹴ると倒れる。docs/game.md の「障害物モード」）
+    // 段は固定し、ハードルは物理で動く体にする（蹴ると倒れる。docs/game.md の「障害物モード」）
     for (const b of this.course) {
       if (b.kind === "hurdle") {
         const origin = hurdleOrigin(b);
@@ -235,12 +236,10 @@ export class Sim {
         this.hurdles.push({ body, parts, knocked: false });
         continue;
       }
-      world.createCollider(
-        RAPIER.ColliderDesc.cuboid(b.width / 2, b.height / 2)
-          .setTranslation(b.x + b.width / 2, b.height / 2)
-          .setFriction(1)
-          .setCollisionGroups(GROUP_GROUND),
-      );
+      const points = new Float32Array(stepOutline(this.course, b).flat());
+      const collider = RAPIER.ColliderDesc.convexHull(points);
+      if (!collider) throw new Error(`x=${b.x} m の段の当たり判定を作れない`);
+      world.createCollider(collider.setFriction(1).setCollisionGroups(GROUP_GROUND));
     }
 
     for (const name of PART_NAMES) {
