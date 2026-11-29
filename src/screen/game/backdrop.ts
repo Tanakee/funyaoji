@@ -21,6 +21,7 @@ import {
   TENT_LABEL,
   type SceneryPiece,
 } from "./scenery.ts";
+import { drawFlag, FLAG_HEIGHT, FLAG_PATTERNS, FLAG_WIDTH, parseFlagStyle } from "./flags.ts";
 import { loadSceneryArt, type CrowdArt } from "./scenery-load.ts";
 import {
   CrowdReaction,
@@ -95,10 +96,7 @@ const BUNTING_HEIGHT = 60;
 const BUNTING_PARALLAX = 0.35;
 /** 左上のタイムの下に張る */
 const BUNTING_Y = 172;
-const FLAG_WIDTH = 26;
-const FLAG_HEIGHT = 20;
 const FLAG_PAD = 2;
-const FLAG_PATTERNS = 6;
 const FLAGS_PER_TILE = 12;
 const FLAG_HANGERS = Array.from({ length: FLAGS_PER_TILE }, (_, i) => {
   const x = 17 + 34 * i;
@@ -164,49 +162,6 @@ function dotTile(): Texture {
     }
   }
   return new Texture({ source: new CanvasSource({ resource: canvas, resolution }) });
-}
-
-/** 旗の柄。刷りの3色（藍・土・らくだ色）と、藍の網点だけで描く。紅は使わない */
-function drawFlag(g: Graphics, x: number, y: number, pattern: number, dots: FillPattern): void {
-  const { face, ink, soil, camel } = BACKDROP_COLORS;
-  const left = x - FLAG_WIDTH / 2;
-  const right = x + FLAG_WIDTH / 2;
-  const midY = y + FLAG_HEIGHT / 2;
-  g.rect(left, y, FLAG_WIDTH, FLAG_HEIGHT).fill(face);
-  switch (pattern) {
-    case 0:
-      // 藍の地に白の丸
-      g.rect(left, y, FLAG_WIDTH, FLAG_HEIGHT).fill(ink);
-      g.circle(x, midY, 5.5).fill(face);
-      break;
-    case 1:
-      // 土とらくだ色の縦の二色
-      g.rect(left, y, FLAG_WIDTH / 2, FLAG_HEIGHT).fill(soil);
-      g.rect(x, y, FLAG_WIDTH / 2, FLAG_HEIGHT).fill(camel);
-      break;
-    case 2:
-      // 白の地に藍の網点の丸
-      g.circle(x, midY, 6.5).fill({ fill: dots, alpha: 1 });
-      g.circle(x, midY, 6.5).stroke({ color: ink, width: 1.5 });
-      break;
-    case 3:
-      // らくだ色の地に藍の横帯
-      g.rect(left, y, FLAG_WIDTH, FLAG_HEIGHT).fill(camel);
-      g.rect(left, midY - 3, FLAG_WIDTH, 6).fill(ink);
-      break;
-    case 4:
-      // 藍の網点の地に土の十字
-      g.rect(left, y, FLAG_WIDTH, FLAG_HEIGHT).fill({ fill: dots, alpha: 1 });
-      g.rect(x - 2.5, y, 5, FLAG_HEIGHT).fill(soil);
-      g.rect(left, midY - 2.5, FLAG_WIDTH, 5).fill(soil);
-      break;
-    case 5:
-      // 土の地に白の斜めの帯
-      g.rect(left, y, FLAG_WIDTH, FLAG_HEIGHT).fill(soil);
-      g.poly([left, y + FLAG_HEIGHT, left + 8, y + FLAG_HEIGHT, right, y + 6, right, y]).fill(face);
-      break;
-  }
-  g.rect(left, y, FLAG_WIDTH, FLAG_HEIGHT).stroke({ color: ink, width: 1.5 });
 }
 
 function drawBuntingRope(): Graphics {
@@ -309,9 +264,10 @@ export function createBackdrop(renderer: Renderer): Backdrop {
   const dotTexture = dotTile();
   const dots = new FillPattern({ texture: dotTexture, repetition: "repeat" });
   const buntingTexture = bakeTile(renderer, drawBuntingRope(), BUNTING_WIDTH, BUNTING_HEIGHT);
+  const flagStyle = parseFlagStyle(window.location.search);
   const flagTextures = Array.from({ length: FLAG_PATTERNS }, (_, pattern) => {
     const flag = new Graphics();
-    drawFlag(flag, FLAG_WIDTH / 2 + FLAG_PAD, FLAG_PAD, pattern, dots);
+    drawFlag(flag, FLAG_WIDTH / 2 + FLAG_PAD, FLAG_PAD, pattern, flagStyle, BACKDROP_COLORS, dots);
     return bakeTile(renderer, flag, FLAG_WIDTH + 2 * FLAG_PAD, FLAG_HEIGHT + 2 * FLAG_PAD);
   });
   const dustArt = dustTexture();
