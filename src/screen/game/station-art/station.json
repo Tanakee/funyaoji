@@ -1,0 +1,211 @@
+{
+  "frames": {
+    "train": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 1514,
+        "h": 524
+      },
+      "sourceSize": {
+        "w": 1514,
+        "h": 524
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 1514,
+        "h": 524
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.7977
+      }
+    },
+    "roof": {
+      "frame": {
+        "x": 0,
+        "y": 526,
+        "w": 832,
+        "h": 478
+      },
+      "sourceSize": {
+        "w": 832,
+        "h": 478
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 832,
+        "h": 478
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9933
+      }
+    },
+    "ticketGate": {
+      "frame": {
+        "x": 834,
+        "y": 526,
+        "w": 559,
+        "h": 383
+      },
+      "sourceSize": {
+        "w": 559,
+        "h": 383
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 559,
+        "h": 383
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9941
+      }
+    },
+    "doorLeafLeft": {
+      "frame": {
+        "x": 1395,
+        "y": 526,
+        "w": 55,
+        "h": 220
+      },
+      "sourceSize": {
+        "w": 55,
+        "h": 220
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 55,
+        "h": 220
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9773
+      }
+    },
+    "doorLeafRight": {
+      "frame": {
+        "x": 1452,
+        "y": 526,
+        "w": 55,
+        "h": 220
+      },
+      "sourceSize": {
+        "w": 55,
+        "h": 220
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 55,
+        "h": 220
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9773
+      }
+    },
+    "commutersA": {
+      "frame": {
+        "x": 1509,
+        "y": 526,
+        "w": 414,
+        "h": 179
+      },
+      "sourceSize": {
+        "w": 414,
+        "h": 179
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 414,
+        "h": 179
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.995
+      }
+    },
+    "commutersB": {
+      "frame": {
+        "x": 0,
+        "y": 1006,
+        "w": 445,
+        "h": 172
+      },
+      "sourceSize": {
+        "w": 445,
+        "h": 172
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 445,
+        "h": 172
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.9948
+      }
+    },
+    "sign": {
+      "frame": {
+        "x": 447,
+        "y": 1006,
+        "w": 329,
+        "h": 103
+      },
+      "sourceSize": {
+        "w": 329,
+        "h": 103
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 329,
+        "h": 103
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.0102
+      }
+    },
+    "clock": {
+      "frame": {
+        "x": 778,
+        "y": 1006,
+        "w": 102,
+        "h": 102
+      },
+      "sourceSize": {
+        "w": 102,
+        "h": 102
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 102,
+        "h": 102
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0.0049
+      }
+    }
+  },
+  "meta": {
+    "image": "station.webp",
+    "format": "RGBA8888",
+    "size": {
+      "w": 2048,
+      "h": 1178
+    },
+    "scale": "1"
+  }
+}

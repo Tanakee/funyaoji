@@ -232,6 +232,28 @@ describe("ScreenAudioPlayer", () => {
     audio.dispose();
   });
 
+  it("駅の発車ベルとチャイムはファイルを読まずに指定の時刻で鳴らす", async () => {
+    const load = vi.fn();
+    const audio = new ScreenAudioPlayer(undefined, { files: {}, load });
+    audio.unlock();
+    await vi.advanceTimersByTimeAsync(0);
+    const ctx = FakeContext.latest;
+    audio.play("stationGoal");
+    expect(ctx.oscillators).toHaveLength(26);
+    expect(ctx.oscillators[0]!.start).toHaveBeenCalledWith(ctx.currentTime);
+    expect(ctx.oscillators[23]!.stop).toHaveBeenCalledWith(ctx.currentTime + 1.15 + 0.05 + 0.01);
+    expect(ctx.oscillators[24]!.start).toHaveBeenCalledWith(ctx.currentTime + 0.35);
+    expect(ctx.oscillators[25]!.start).toHaveBeenCalledWith(ctx.currentTime + 0.5);
+
+    audio.play("stationDeparture");
+    expect(ctx.oscillators).toHaveLength(42);
+    expect(ctx.oscillators[26]!.start).toHaveBeenCalledWith(ctx.currentTime);
+    expect(ctx.oscillators[41]!.stop).toHaveBeenCalledWith(ctx.currentTime + 0.75 + 0.05 + 0.01);
+    expect(load).not.toHaveBeenCalled();
+    expect(ctx.bufferSources).toHaveLength(0);
+    audio.dispose();
+  });
+
   it("読み込みに失敗した主音は合成音で鳴らし、歓声とうめき声は省く", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {

@@ -40,3 +40,10 @@ export function screenLayoutCssVars(): Record<string, string> {
     "--layout-scale-max": String(scaleRange[1]),
   };
 }
+
+// 結果 A は左に縦書きの賞状、B は上に横長の賞状を置く
+export type ResultLayout = "a" | "b";
+
+export function parseResultLayout(search: string): ResultLayout {
+  return new URLSearchParams(search).get("result") === "b" ? "b" : "a";
+}

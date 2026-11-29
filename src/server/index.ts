@@ -11,7 +11,7 @@ import {
 } from "../shared/api.ts";
 import { audioKey } from "../shared/audio.ts";
 import { serveAudio } from "./audio.ts";
-import { InputMethod, Mode, type RejectedMessage } from "../shared/messages.ts";
+import { InputMethod, MODES, Mode, type RejectedMessage } from "../shared/messages.ts";
 import {
   isRoomCode,
   normalizeRoomCode,
@@ -108,8 +108,7 @@ app.get("/api/rooms/:roomCode/ws", (c) => {
 
 app.get("/api/rankings", async (c) => {
   const mode = v.safeParse(Mode, c.req.query("mode"));
-  if (!mode.success)
-    return c.text("mode には normal・hard・obstacle のどれかを指定してください", 400);
+  if (!mode.success) return c.text(`mode には ${MODES.join("・")} のどれかを指定してください`, 400);
   const input = v.safeParse(InputMethod, c.req.query("input"));
   if (!input.success) return c.text("input には tilt か camera を指定してください", 400);
   const rankings = await c.executionCtx.exports.Ranking.getByName(RANKING_OBJECT_NAME).getTop(
