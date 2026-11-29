@@ -13,26 +13,17 @@ export function SoloControls({
   autoplay: boolean;
   finished: boolean;
 }) {
-  const controls = useRef<HTMLDivElement>(null);
-
-  // キーボードや見本で動いた分もつまみに映す
+  // 画面が隠れると、指を離したことが届かないことがある
   useEffect(() => {
-    const tracks = Array.from(
-      controls.current?.querySelectorAll<HTMLDivElement>(".solo-track") ?? [],
-    );
-    let frame = requestAnimationFrame(function tick() {
-      tracks.forEach((track, index) => {
-        const value = String(session.readInput(SEATS[index]));
-        track.style.setProperty("--value", value);
-        track.setAttribute("aria-valuenow", value);
-      });
-      frame = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frame);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") session.releaseKeys();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
   }, [session]);
 
   return (
-    <div className="solo-controls" ref={controls}>
+    <div className="solo-controls">
       {!finished && (
         <div className="solo-run-actions">
           <button
@@ -55,9 +46,9 @@ export function SoloControls({
         </div>
       )}
       {[SEATS.slice(0, 2), SEATS.slice(2)].map((group) => (
-        <div className="solo-strips" key={group[0]}>
+        <div className="solo-keys" key={group[0]}>
           {group.map((joint) => (
-            <SoloStrip session={session} joint={joint} key={joint} finished={finished} />
+            <SoloKey session={session} joint={joint} key={joint} finished={finished} />
           ))}
         </div>
       ))}
@@ -65,7 +56,8 @@ export function SoloControls({
   );
 }
 
-function SoloStrip({
+/** 押している間だけ、その関節のキーを押したのと同じに効くボタン。指を何本でも同時に置ける */
+function SoloKey({
   session,
   joint,
   finished,
@@ -75,55 +67,49 @@ function SoloStrip({
   finished: boolean;
 }) {
   const { name, color, textOnColor } = JOINT_DISPLAY[joint];
-  const hip = joint.endsWith("Hip");
-  const pointer = useRef<number | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  // このボタンに置いている指（pointerId）
+  const pointers = useRef(new Set<number>());
 
-  // 指を置いた高さを入力にする。つまみの外に出ても追いかける
-  function setFrom(event: PointerEvent<HTMLDivElement>) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    session.setInput(joint, 1 - (event.clientY - rect.top) / rect.height);
+  // 押している見た目は、キーボードの側で決める（キーで押したときも光る）。
+  // やり直しや画面が隠れたときに向こうでボタンが離されたら、置いていた指も忘れる
+  useEffect(() => {
+    let frame = requestAnimationFrame(function tick() {
+      if (!session.isKeyPressed(joint)) pointers.current.clear();
+      button.current?.toggleAttribute("data-pressed", session.isKeyHeld(joint));
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [session, joint]);
+
+  function lift(event: PointerEvent<HTMLButtonElement>) {
+    if (!pointers.current.delete(event.pointerId)) return;
+    if (pointers.current.size === 0) session.pressKey(joint, false);
   }
 
   return (
-    <div
-      className="solo-strip"
+    <button
+      ref={button}
+      type="button"
+      className="solo-key"
       style={{ "--joint-color": color, "--joint-text": textOnColor } as CSSProperties}
+      aria-label={`${name}（${KEYBOARD_KEYS[joint].label}）`}
+      tabIndex={-1}
+      disabled={finished}
+      onPointerDown={(event) => {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        pointers.current.add(event.pointerId);
+        session.pressKey(joint, true);
+      }}
+      onPointerUp={lift}
+      onPointerCancel={lift}
+      onLostPointerCapture={lift}
+      onContextMenu={(event) => event.preventDefault()}
     >
-      <div className="solo-strip-label">
-        <kbd>{KEYBOARD_KEYS[joint].label}</kbd>
-        <span>{name}</span>
-      </div>
-      <div
-        className="solo-track"
-        role="slider"
-        aria-label={name}
-        aria-orientation="vertical"
-        aria-valuemin={0}
-        aria-valuemax={1}
-        aria-valuenow={session.readInput(joint)}
-        aria-disabled={finished}
-        onPointerDown={(event) => {
-          if (finished || event.button !== 0 || pointer.current !== null) return;
-          event.preventDefault();
-          event.currentTarget.setPointerCapture(event.pointerId);
-          pointer.current = event.pointerId;
-          session.grab(joint, true);
-          setFrom(event);
-        }}
-        onPointerMove={(event) => {
-          if (pointer.current === event.pointerId) setFrom(event);
-        }}
-        onLostPointerCapture={(event) => {
-          if (pointer.current !== event.pointerId) return;
-          pointer.current = null;
-          session.grab(joint, false);
-        }}
-        onContextMenu={(event) => event.preventDefault()}
-      >
-        <div className="solo-track-fill" />
-        <span aria-hidden="true">{hip ? "前" : "曲げる"}</span>
-        <span aria-hidden="true">{hip ? "後ろ" : "伸ばす"}</span>
-      </div>
-    </div>
+      <kbd>{KEYBOARD_KEYS[joint].label}</kbd>
+      <span>{name}</span>
+    </button>
   );
 }

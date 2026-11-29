@@ -227,11 +227,11 @@
   margin-top: 12px;
 }
 
-/* 左上の距離と時間、右上のコース図より下につまみを置く */
+/* PC はキーで遊ぶので、関節のボタンは下の左右の角に、キーの札として控えめに置く（押しても効く） */
 .solo-controls {
-  --strip-top: max(calc(160 * var(--u)), 96px);
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 /* 上は手首の札があるので、下の地面の帯に置く */
@@ -259,87 +259,90 @@
   font-size: 0.85em;
 }
 
-.solo-strips {
+.solo-keys {
   position: absolute;
-  inset-block: var(--strip-top) max(8px, env(safe-area-inset-bottom));
-  left: max(8px, env(safe-area-inset-left));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: max(10px, env(safe-area-inset-left));
   display: flex;
-  gap: clamp(4px, 0.7vw, 10px);
+  gap: 6px;
 }
 
-.solo-strips:last-child {
-  right: max(8px, env(safe-area-inset-right));
+.solo-keys:last-child {
+  right: max(10px, env(safe-area-inset-right));
   left: auto;
 }
 
-.solo-strip {
+.solo-key {
   display: flex;
-  flex-direction: column;
-  width: clamp(60px, 6vw, 84px);
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 3px 10px 3px 4px;
   border: 2px solid var(--color-ink);
   background: var(--color-surface);
-  box-shadow: 3px 3px 0 rgb(31 58 104 / 0.25);
+  box-shadow: 2px 2px 0 rgb(31 58 104 / 0.25);
+  color: var(--color-ink);
+  font: 700 14px / 1.1 var(--font-body);
+  touch-action: none;
+  pointer-events: auto;
+  cursor: pointer;
 }
 
-.solo-strip-label {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  padding: 3px 0;
-  font-size: 12px;
-}
-
-.solo-strip-label kbd {
-  min-width: 1.6em;
+.solo-key kbd {
+  min-width: 1.5em;
   padding: 0;
   border-radius: 5px;
   border-bottom-width: 3px;
   background: var(--joint-color);
   color: var(--joint-text);
-  font: 900 clamp(18px, 2.5vw, 28px) / 1.15 var(--font-display);
-}
-
-.solo-track {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: center;
-  min-height: 0;
-  padding: 4px 0;
-  border-top: 2px solid var(--color-ink);
-  background: var(--color-accent-soft);
-  font-size: 11px;
-  touch-action: none;
-  pointer-events: auto;
-  cursor: ns-resize;
-}
-
-.solo-track[aria-disabled="true"] {
+  font: 900 20px / 1.15 var(--font-display);
   pointer-events: none;
 }
 
-.solo-track span {
-  padding: 0 3px;
-  border-radius: 2px;
-  background: var(--color-surface);
+.solo-key span {
   pointer-events: none;
 }
 
-.solo-track-fill {
-  position: absolute;
-  z-index: -1;
-  inset: auto 0 0;
-  height: calc(100% * var(--value, 0));
+.solo-key[data-pressed] {
   background: var(--joint-color);
-  box-shadow: 0 -2px var(--color-ink);
+  color: var(--joint-text);
+  box-shadow: none;
+  transform: translate(2px, 2px);
+}
+
+.solo-key:disabled {
   pointer-events: none;
+  opacity: 0.6;
+}
+
+/* スマホでは、親指で押す大きな四角いボタンにする */
+@media (orientation: landscape) and (max-height: 480px), (orientation: portrait) {
+  .solo-key {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    width: var(--key-size);
+    height: var(--key-size);
+    padding: 0;
+    border-width: 3px;
+    border-radius: 12px;
+    box-shadow: 4px 4px 0 var(--color-ink);
+    font-size: calc(var(--key-size) * 0.18);
+  }
+  .solo-key kbd {
+    font-size: calc(var(--key-size) * 0.4);
+  }
+  .solo-key[data-pressed] {
+    transform: translate(4px, 4px);
+  }
 }
 
 /* 横向きのスマホ。幅ではなく向きと高さで決め、568×320 のような狭い横向きも入れる */
 @media (orientation: landscape) and (max-height: 480px) {
+  /* 親指で押すので、PC より大きくする */
+  .solo-controls {
+    --key-size: 72px;
+  }
   .solo-lobby,
   .solo-result {
     padding-block: 8px;
@@ -411,6 +414,10 @@
 
 /* 568×320 のような幅の狭い横向きでは、見出しを折らず、キーを1列にして説明を名前の横に並べる */
 @media (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
+  /* 下の真ん中に見本とやり直しのボタンが入る幅を残す */
+  .solo-controls {
+    --key-size: 64px;
+  }
   .solo-heading {
     padding: 2px 8px;
     white-space: nowrap;
@@ -466,13 +473,42 @@
     top: 84px;
     font-size: min(13vw, 56px);
   }
-  /* 縦向きでは真ん中が狭く、下に置くとつまみに重なる。距離とタイムの下にボタンの行を取り、つまみはその下から始める */
+  /* 縦向きでは、ゲームの画面を上に縮め、下の台にボタンをまとめる。ボタンがゲームの画面を隠さない */
+  html[data-solo] {
+    --key-size: min(76px, 20vw);
+    --solo-panel-h: calc(var(--key-size) + 76px + env(safe-area-inset-bottom));
+  }
+  html[data-solo]:has(.solo-controls) #stage {
+    bottom: var(--solo-panel-h);
+  }
   .solo-controls {
-    --strip-top: 152px;
+    position: absolute;
+    inset: auto 0 0;
+    display: grid;
+    grid-template: auto 1fr / 1fr 1fr;
+    gap: 10px 8px;
+    height: var(--solo-panel-h);
+    padding: 10px max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
+    border-top: 3px solid var(--color-ink);
+    background: var(--color-bg);
+    pointer-events: auto;
   }
   .solo-run-actions {
-    top: 100px;
-    bottom: auto;
+    position: static;
+    grid-column: 1 / -1;
+    justify-self: center;
+    transform: none;
+  }
+  .solo-run-actions .solo-button {
+    min-height: 36px;
+  }
+  .solo-keys {
+    position: static;
+    align-self: end;
+  }
+  .solo-keys:last-child {
+    justify-self: end;
   }
   .solo-guide {
     grid-row: 2;

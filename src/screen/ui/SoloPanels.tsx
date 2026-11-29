@@ -103,7 +103,7 @@ export function SoloLobby({ session, view }: { session: ScreenSession; view: Scr
             })}
           </ul>
         </div>
-        <p>スマホやタブレットは、画面の左右のつまみを親指でなぞる</p>
+        <p>スマホやタブレットは、画面の下の左右の角のボタンを親指で押す</p>
       </section>
       <div className="solo-actions">
         <button

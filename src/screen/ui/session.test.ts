@@ -3,6 +3,7 @@ import { createRoom, fetchRankings, submitRanking } from "../../net/api.ts";
 import type { ConnectionState, Latency, ScreenReceived, ScreenSent } from "../../net/client.ts";
 import { GO_DISPLAY_MS } from "../../shared/countdown.ts";
 import { JOINTS, type Joint, type Mode } from "../../shared/messages.ts";
+import { NEUTRAL_INPUTS } from "../game/body.ts";
 import type { Game, GameOptions, JointInputs } from "../game/types.ts";
 import { DEFAULT_VOLUME, type ScreenAudio } from "./audio.ts";
 import { STATION_DEPARTURE_DELAY_MS } from "../game/station-motion.ts";
@@ -2447,7 +2448,7 @@ describe("ひとりで遊ぶ", () => {
     await vi.advanceTimersByTimeAsync(FINISH_MS);
   }
 
-  it("通信せず、練習・カウントダウン・プレイでキーを使い、プレイ中はつまみも使える", async () => {
+  it("通信せず、練習・カウントダウン・プレイでキーを使い、プレイ中は画面のボタンも使える", async () => {
     const session = await openSolo();
     expect(session.getSnapshot()).toMatchObject({
       solo: true,
@@ -2475,11 +2476,13 @@ describe("ひとりで遊ぶ", () => {
     await vi.advanceTimersByTimeAsync(3_000);
     expect(session.getSnapshot().flow.kind).toBe("playing");
     expect(JOINTS.every(keyboardControls)).toBe(true);
-    session.grab("leftKnee", true);
-    session.setInput("leftKnee", 0.65);
-    expect(session.readInput("leftKnee")).toBe(0.65);
-    expect(keyboardControls("leftKnee")).toBe(false);
-    session.grab("leftKnee", false);
+    session.pressKey("leftKnee", true);
+    expect(session.isKeyHeld("leftKnee")).toBe(true);
+    frames(2);
+    expect(session.readInput("leftKnee")).toBe(0.5);
+    session.pressKey("leftKnee", false);
+    frames(10);
+    expect(session.readInput("leftKnee")).toBe(0);
 
     await goal(12_000);
     expect(session.getSnapshot().flow.kind).toBe("result");
@@ -2604,21 +2607,36 @@ describe("ひとりで遊ぶ", () => {
     session.dispose();
   });
 
-  it("つまみをつかんだまま結果に移っても、やり直した走りではキーで関節を動かせる", async () => {
+  it("ボタンを押したまま結果に移っても、やり直した走りでは押しっぱなしにならない", async () => {
     const session = await openSolo();
     session.start();
     await vi.advanceTimersByTimeAsync(3_000);
-    session.grab("rightHip", true);
-    expect(keyboardControls("rightHip")).toBe(false);
+    session.pressKey("rightHip", true);
+    frames(2);
+    expect(session.readInput("rightHip")).toBe(0.8);
     game.onEnd({ outcome: "fell", distanceM: 2 });
     await vi.advanceTimersByTimeAsync(FINISH_MS);
     expect(session.getSnapshot().flow.kind).toBe("result");
+    expect(session.isKeyPressed("rightHip")).toBe(false);
     press("Space");
     await vi.advanceTimersByTimeAsync(3_000);
     expect(session.getSnapshot().flow.kind).toBe("playing");
-    expect(keyboardControls("rightHip")).toBe(true);
+    frames(10);
+    expect(session.readInput("rightHip")).toBe(NEUTRAL_INPUTS.rightHip);
+    session.dispose();
+  });
+
+  it("プレイ中にやり直すと、押していたボタンを離す。キーボードで押したままのキーは効き続ける", async () => {
+    const session = await openSolo();
+    session.start();
+    await vi.advanceTimersByTimeAsync(3_000);
+    session.pressKey("leftHip", true);
     fire("keydown", "KeyQ");
+    session.restart();
+    expect(session.isKeyPressed("leftHip")).toBe(false);
+    await vi.advanceTimersByTimeAsync(3_000);
     frames(2);
+    expect(session.readInput("leftHip")).toBe(NEUTRAL_INPUTS.leftHip);
     expect(session.readInput("rightHip")).toBe(0.8);
     fire("keyup", "KeyQ");
     session.dispose();

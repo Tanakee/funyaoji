@@ -1146,6 +1146,26 @@ export class ScreenSession {
     }
   }
 
+  /** ひとりで遊ぶときの画面のボタン。押している間は、その関節のキーを押したのと同じに動く */
+  pressKey(joint: Joint, pressed: boolean): void {
+    this.keyboard?.setButton(KEYBOARD_KEYS[joint].code, pressed);
+  }
+
+  /** 画面のボタンがその関節のキーを押しているか。結果に移るときなどに、ボタンの側の知らないうちに離されている */
+  isKeyPressed(joint: Joint): boolean {
+    return this.keyboard?.buttonPressed(KEYBOARD_KEYS[joint].code) ?? false;
+  }
+
+  /** キーボードか画面のボタンで、その関節のキーを押しているか。ボタンの見た目に使う */
+  isKeyHeld(joint: Joint): boolean {
+    return this.keyboard?.pressed(KEYBOARD_KEYS[joint].code) ?? false;
+  }
+
+  /** 画面のボタンで押しているキーを全部離す。画面が隠れたときに呼ぶ */
+  releaseKeys(): void {
+    this.keyboard?.releaseButtons();
+  }
+
   /** 画面のつまみが毎フレーム読む、関節の今の入力 */
   readInput(joint: Joint): number {
     return this.inputs[joint];
@@ -1158,8 +1178,7 @@ export class ScreenSession {
 
   /** つまみで動かせる関節か。スマホがいる関節は動かせない */
   private isDebugControlled(joint: Joint): boolean {
-    const { flow, solo } = this.view;
-    if (solo) return flow.kind === "countdown" || flow.kind === "playing";
+    const { flow } = this.view;
     return flow.kind !== "lobby" && flow.kind !== "howto" && !flow.players.includes(joint);
   }
 
@@ -1415,8 +1434,8 @@ export class ScreenSession {
           this.keyboard?.reset();
           if (this.view.solo) {
             this.usedAutoplay = false;
-            // つまみをつかんだまま結果に移ると、つまみが消えて離したことが届かない。次の走りに持ち越さない
-            this.grabbed.clear();
+            // やり直す前から押していた画面のボタンは、次の走りに持ち越さない。押し直すとまた効く
+            this.keyboard?.releaseButtons();
           }
           this.game?.reset(this.view.mode);
           const kind = next.countdownKind;
@@ -1463,8 +1482,8 @@ export class ScreenSession {
       case "result":
         if (this.view.solo) {
           clearTimeout(this.countdownTimer);
-          // 結果の画面ではつまみが消え、つかんだまま消えると離したことが届かない
-          this.grabbed.clear();
+          // 結果の画面ではボタンが消え、押したまま消えると離したことが届かない
+          this.keyboard?.releaseButtons();
           this.update({ soloRecord: this.recordSoloRun(next.result) });
           break;
         }
