@@ -457,6 +457,15 @@
   .solo-lobby {
     align-content: start;
   }
+  /* 縦向きでは下の地面の帯が狭く、ボタンが止まったおじさんと吹き出しに重なる。ボタンは記録の札のすぐ下に置く */
+  .solo-result {
+    grid-template-rows: none;
+    align-content: start;
+  }
+  .solo-result .solo-actions {
+    grid-row: auto;
+    align-self: start;
+  }
   html[data-solo] .gate {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(100px, 36dvh) auto;
