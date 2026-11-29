@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { DEFAULT_VOLUME, ScreenAudioPlayer } from "./audio.ts";
+import { SOUND_FILES } from "./sounds.ts";
 
 const param = () => ({
   value: 0,
@@ -315,7 +316,76 @@ describe("ScreenAudioPlayer", () => {
     audio.dispose();
   });
 
-  it("読み込みに失敗した主音は合成音で鳴らし、歓声とうめき声は省く", async () => {
+  it.each(["fell", "sat"] as const)(
+    "%s は、主音の 0.3 秒後にうめき声、1 秒後にトロンボーンを予約する",
+    async (effect) => {
+      const load = vi.fn(async () => new ArrayBuffer(1));
+      const audio = new ScreenAudioPlayer(undefined, {
+        files: { [effect]: SOUND_FILES[effect], groan: SOUND_FILES.groan, oops: SOUND_FILES.oops },
+        load,
+      });
+      audio.unlock();
+      await vi.advanceTimersByTimeAsync(0);
+      const ctx = FakeContext.latest;
+      const now = ctx.currentTime;
+      audio.play(effect);
+      expect(load).toHaveBeenCalledWith(SOUND_FILES.oops!.url);
+      expect(ctx.bufferSources.map((source) => source.start.mock.calls[0]![0])).toEqual([
+        now,
+        now + 0.3,
+        now + 1,
+      ]);
+      expect(ctx.gains.map(({ gain }) => gain.value)).toEqual([0.6, 0.7, 0.6, 0.6]);
+      expect(ctx.oscillators).toHaveLength(0);
+      audio.dispose();
+    },
+  );
+
+  it("切断時はトロンボーンの 0.1 秒後にうめき声を予約する", async () => {
+    const audio = new ScreenAudioPlayer(undefined, {
+      files: { oops: { url: "/oops.mp3", gain: 0.6 }, groan: { url: "/groan.mp3", gain: 0.5 } },
+      load: async () => new ArrayBuffer(1),
+    });
+    audio.unlock();
+    await vi.advanceTimersByTimeAsync(0);
+    const ctx = FakeContext.latest;
+    audio.play("disconnected");
+    expect(ctx.bufferSources).toHaveLength(2);
+    expect(ctx.bufferSources[0]!.start).toHaveBeenCalledWith(ctx.currentTime);
+    expect(ctx.bufferSources[1]!.start).toHaveBeenCalledWith(ctx.currentTime + 0.1);
+    expect(ctx.gains.map(({ gain }) => gain.value)).toEqual([0.6, 0.6, 0.5]);
+    audio.dispose();
+  });
+
+  it("トロンボーンの読み込みに失敗すると4音の合成音を鳴らす", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const audio = new ScreenAudioPlayer(undefined, {
+      files: { oops: SOUND_FILES.oops },
+      load: async () => {
+        throw new Error("missing");
+      },
+    });
+    audio.unlock();
+    await vi.advanceTimersByTimeAsync(0);
+    const ctx = FakeContext.latest;
+    const now = ctx.currentTime;
+    audio.play("disconnected");
+    expect(ctx.bufferSources).toHaveLength(0);
+    expect(
+      ctx.oscillators.map((oscillator) => oscillator.frequency.setValueAtTime.mock.calls),
+    ).toEqual([[[233.08, now]], [[220, now + 0.34]], [[207.65, now + 0.68]], [[196, now + 1.02]]]);
+    expect(ctx.oscillators[3]!.frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(
+      185,
+      now + 1.02 + 0.9,
+    );
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/oops.*合成音で再生します/),
+      expect.any(Error),
+    );
+    audio.dispose();
+  });
+
+  it("主音とトロンボーンは合成音で鳴らし、歓声とうめき声は省く", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const load = vi.fn(async () => {
@@ -335,7 +405,8 @@ describe("ScreenAudioPlayer", () => {
       audio.play("goal");
       audio.play("fell");
       const ctx = FakeContext.latest;
-      expect(ctx.oscillators).toHaveLength(6);
+      // ゴール 4 音、転倒 2 音、転倒のオチ 4 音
+      expect(ctx.oscillators).toHaveLength(10);
       expect(ctx.bufferSources).toHaveLength(0);
       expect(load).toHaveBeenCalledTimes(3);
       expect(warn.mock.calls.map(([message]) => message)).toEqual([

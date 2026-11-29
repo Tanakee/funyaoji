@@ -125,7 +125,7 @@
 | 使わないスクリーンのタブを閉じる | 放っておいたルームの分が無くなる | なし |
 | 有料プラン（Workers Paid、月5ドル）にする | 1日の上限が無くなる。1か月に100万回までは月額に含まれ、超えた分を払う | お金がかかる |
 
-- 使った数は、Cloudflare のダッシュボード（Workers & Pages → Durable Objects）で見られる。Durable Objects のメトリクスは 20 通で1回にする前の実際の数なので、上の計算より大きく見えることがある（[Durable Objects: Pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) の脚注）
+- 使った数は、Cloudflare のダッシュボード（Workers & Pages → Durable Objects）で見られる。スクリーンの運営の表示（`D` キー。[画面](screens.md) の「運営の表示」）にも、このページの数え方で出した見積もりと、ダッシュボードへのリンクがある。Durable Objects のメトリクスは 20 通で1回にする前の実際の数なので、上の計算より大きく見えることがある（[Durable Objects: Pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) の脚注）
 
 ## 音のファイル
 
@@ -147,7 +147,7 @@
 - Worker は `Cache-Control: public, max-age=86400` で返す。同じキーで差し替えると、ブラウザによっては1日まで前の音が鳴る。差し替えるときは、キーの名前を変えて `src/screen/ui/sounds.ts` も直す
 - ローカルで `audio-assets/` が空でも、読めなかった音は合成音で鳴るので、開発は進められる。本物の音で試すときは、本番の `/audio/<キー>` から取って、同じキーの場所に置く
 - ビルドしたもの（`npm run preview`）は `audio-assets/` を読まず、ローカルの KV から返す。試すときは、先に `--local` で上げる
-- `src/screen/ui/sounds/` のピストルの音は lumina-sfx から書き出したもので、規約でリポジトリに置ける。KV には上げない
+- `src/screen/ui/sounds/` のピストルの音（lumina-sfx から書き出したもの）と「ワワワワー」（素材を使わずに合成したもの）は、リポジトリに置ける。KV には上げない
 
 ## データや URL に影響する変更
 

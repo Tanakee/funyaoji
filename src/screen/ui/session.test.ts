@@ -7,6 +7,7 @@ import type { Game, GameOptions, JointInputs } from "../game/types.ts";
 import { DEFAULT_VOLUME, type ScreenAudio } from "./audio.ts";
 import { STATION_DEPARTURE_DELAY_MS } from "../game/station-motion.ts";
 import { parseResultMock } from "./resultMock.ts";
+import { USAGE_FLUSH_MS, USAGE_STORAGE_KEY } from "./usage.ts";
 import {
   formatAutoTeamName,
   HOWTO_AUTO_ADVANCE_MS,
@@ -112,6 +113,13 @@ vi.mock("../game/index.ts", async () => {
           stopOptions.push(options);
           return stopDistance;
         },
+        perf: () => ({
+          fps: 0,
+          frameAvgMs: undefined,
+          frameMaxMs: undefined,
+          callbackAvgMs: undefined,
+          stepAvgMs: undefined,
+        }),
         destroy() {},
       };
     },
@@ -206,6 +214,46 @@ it("stage=station で開くと、デバッグなしでも駅で練習を始め�
   expect(practiceModes).toEqual(["station", "normal"]);
 });
 
+it.each([true, false])("はじめる前でも D で運営の表示を開閉する（debug=%s）", (debugEnabled) => {
+  const session = new ScreenSession({} as HTMLElement, debugEnabled);
+  expect(session.getSnapshot().opsOpen).toBe(false);
+  session.open();
+  expect(session.getSnapshot().started).toBe(false);
+
+  const target = Object.assign(new HTMLElement(), {
+    closest: (selector: string) => (selector.includes("input") ? target : null),
+  });
+  fire("keydown", "KeyD", { target });
+  expect(session.getSnapshot().opsOpen).toBe(false);
+
+  press("KeyD");
+  expect(session.getSnapshot().opsOpen).toBe(true);
+  fire("keydown", "KeyD", { repeat: true });
+  expect(session.getSnapshot().opsOpen).toBe(true);
+  press("KeyD");
+  expect(session.getSnapshot().opsOpen).toBe(false);
+  session.dispose();
+});
+
+it("運営の表示を閉じたままでも定期的に保存し、ページを離れるときに差分を足す", async () => {
+  const values = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+  });
+  vi.setSystemTime(new Date("2026-11-29T00:00:00Z"));
+  const session = await open();
+  expect(session.getSnapshot().opsOpen).toBe(false);
+  await vi.advanceTimersByTimeAsync(USAGE_FLUSH_MS);
+  expect(session.usageEstimate()).toMatchObject({ tab: 2, today: 2 });
+  expect(JSON.parse(values.get(USAGE_STORAGE_KEY)!)).toMatchObject({ requests: 2 });
+  const recreation = session.recreateRoom();
+  fire("pagehide");
+  expect(JSON.parse(values.get(USAGE_STORAGE_KEY)!)).toMatchObject({ requests: 4 });
+  session.dispose();
+  await recreation;
+});
+
 describe("seatsOf", () => {
   const lobby: ScreenView = {
     room: { status: "creating" },
@@ -218,6 +266,7 @@ describe("seatsOf", () => {
     game: "ready",
     loadProgress: 1,
     started: true,
+    opsOpen: false,
     debug: { enabled: false, autoplay: false },
     audio: { ready: false, muted: false, unavailable: false, volume: DEFAULT_VOLUME },
     heckles: [],
@@ -1057,7 +1106,10 @@ describe("ScreenSession", () => {
     vi.stubGlobal("localStorage", storage);
     const session = await open(undefined, "");
     expect(session.displayTeamName()).toBe("町内会チーム 5号");
-    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(storage.setItem).not.toHaveBeenCalledWith(
+      "funyaoji:auto-team-number",
+      expect.anything(),
+    );
     session.setTeamName("ふにゃ組");
     expect(session.displayTeamName()).toBe("ふにゃ組");
     session.setTeamName("");
@@ -1079,7 +1131,10 @@ describe("ScreenSession", () => {
     game.onEnd({ outcome: "goal", distanceM: 10, timeMs: 4000 });
     await vi.advanceTimersByTimeAsync(FINISH_MS);
     expect(submitRanking).not.toHaveBeenCalled();
-    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(storage.setItem).not.toHaveBeenCalledWith(
+      "funyaoji:auto-team-number",
+      expect.anything(),
+    );
     session.dispose();
   });
 
@@ -1091,13 +1146,18 @@ describe("ScreenSession", () => {
     vi.stubGlobal("localStorage", storage);
     const session = await open(undefined, "");
     press("Space");
-    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(storage.setItem).not.toHaveBeenCalledWith(
+      "funyaoji:auto-team-number",
+      expect.anything(),
+    );
     room(FOUR);
     press("Space");
     expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
     expect(sent).toContainEqual({ type: "team-name", name: "町内会チーム 1号" });
     expect(storage.getItem).toHaveBeenCalledWith("funyaoji:auto-team-number");
-    expect(storage.setItem).toHaveBeenCalledExactlyOnceWith("funyaoji:auto-team-number", "1");
+    expect(
+      storage.setItem.mock.calls.filter(([key]) => key === "funyaoji:auto-team-number"),
+    ).toEqual([["funyaoji:auto-team-number", "1"]]);
     session.dispose();
   });
 
@@ -1884,7 +1944,7 @@ describe("ScreenSession", () => {
     audio.play.mockClear();
     room([]);
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(audio.play).not.toHaveBeenCalled();
+    expect(audio.play).toHaveBeenCalledExactlyOnceWith("disconnected");
     expect(audio.setPlaying).toHaveBeenLastCalledWith(false);
     session.dispose();
   });

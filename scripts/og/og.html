@@ -1,0 +1,187 @@
+<!doctype html>
+<!--
+  リンクを共有したときの画像（public/og.png、1200×630）の元。読むのはリポジトリの中のファイルだけ（npm ci のあと）。
+  書き出し方：google-chrome --headless --hide-scrollbars --allow-file-access-from-files --force-device-scale-factor=1 --window-size=1200,630 --screenshot=public/og.png scripts/og/og.html
+-->
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: Dela;
+        src: url(../../node_modules/@fontsource/dela-gothic-one/files/dela-gothic-one-japanese-400-normal.woff2);
+      }
+      @font-face {
+        font-family: Zen;
+        font-weight: 900;
+        src: url(../../node_modules/@fontsource/zen-maru-gothic/files/zen-maru-gothic-japanese-900-normal.woff2);
+      }
+      :root {
+        --paper: #f3ead7;
+        --surface: #fbf8f0;
+        --ink: #1f3a68;
+        --shift: #a8282e;
+        --ground: #c99f6a;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        position: relative;
+        background: var(--paper);
+        color: var(--ink);
+      }
+      body > * {
+        position: absolute;
+      }
+      /* 二重の枠。内側の枠の内側（33〜1167, 33〜597）に、地面と靴を収める */
+      .frame-outer {
+        inset: 18px;
+        border: 5px solid var(--ink);
+      }
+      .frame-inner {
+        inset: 31px;
+        border: 2px solid var(--ink);
+      }
+      .ground {
+        left: 33px;
+        right: 33px;
+        bottom: 33px;
+        height: 60px;
+        background: var(--ground);
+      }
+      .ground::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 20px;
+        border-top: 4px dashed var(--surface);
+      }
+      h1 {
+        left: 50px;
+        top: 70px;
+        margin: 0;
+        font: 400 172px/1 Dela;
+        letter-spacing: -0.04em;
+        white-space: nowrap;
+        text-shadow: 7px 5px 0 var(--shift);
+      }
+      .tag {
+        left: 60px;
+        top: 312px;
+        margin: 0;
+        font: 900 48px/1.38 Zen;
+        letter-spacing: 0.02em;
+      }
+      /* 紅の丸い判子。ポスターに押した印 */
+      .stamp {
+        left: 676px;
+        top: 322px;
+        width: 150px;
+        height: 150px;
+        border-radius: 50%;
+        border: 6px solid var(--shift);
+        box-shadow:
+          inset 0 0 0 4px var(--paper),
+          inset 0 0 0 7px var(--shift);
+        color: var(--shift);
+        display: grid;
+        place-content: center;
+        font: 400 40px/1.08 Dela;
+        text-align: center;
+        transform: rotate(-12deg);
+        opacity: 0.92;
+        mix-blend-mode: multiply;
+      }
+      svg.art {
+        left: 0;
+        top: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="ground"></div>
+    <div class="frame-outer"></div>
+    <div class="frame-inner"></div>
+    <h1>ふにゃおじ</h1>
+    <p class="tag">みんなのスマホが、<br />おじさんを操る糸になる</p>
+    <div class="stamp">四人<br />一組</div>
+    <svg class="art" width="1200" height="630" viewBox="0 0 1200 630">
+      <defs id="defs"></defs>
+      <image
+        id="uncle"
+        href="../../src/shared/uncle-figure/art/uncle-wave.webp"
+        width="320"
+        height="575"
+      />
+      <g id="strings" fill="none" stroke-linecap="round"></g>
+      <g id="hands"></g>
+    </svg>
+    <script>
+      const ART = "../../src/shared/uncle-figure/art";
+      // おじさん（uncle-wave.webp、320×575）を、靴が内側の枠の中の地面に乗るように置く
+      const UNCLE = { x: 940, bottom: 590, scale: 0.7 };
+      const uncleHeight = 575 * UNCLE.scale;
+      const uncleTop = UNCLE.bottom - uncleHeight;
+      const uncle = document.getElementById("uncle");
+      uncle.setAttribute("x", UNCLE.x);
+      uncle.setAttribute("y", uncleTop);
+      uncle.setAttribute("width", 320 * UNCLE.scale);
+      uncle.setAttribute("height", uncleHeight);
+      const onUncle = (x, y) => [UNCLE.x + x * UNCLE.scale, uncleTop + y * UNCLE.scale];
+
+      // 糸はゲームの中と同じく、もも（股関節の糸）とひざ（ひざの糸）に付ける。色は src/shared/joints.ts の JOINT_DISPLAY
+      // 手：つまむ指先の位置・傾き（度）・大きさ・左右の向き。同じ絵が並んで見えないように、少しずつ変える
+      const THREADS = [
+        { color: "#56b4e9", at: onUncle(100, 474), hand: [903, 112], tilt: 6, size: 0.2, flip: 1 },
+        {
+          color: "#6a4cc0",
+          at: onUncle(112, 408),
+          hand: [936, 162],
+          tilt: -4,
+          size: 0.19,
+          flip: 1,
+        },
+        {
+          color: "#c2510e",
+          at: onUncle(196, 408),
+          hand: [1104, 122],
+          tilt: 5,
+          size: 0.19,
+          flip: -1,
+        },
+        {
+          color: "#fad21e",
+          at: onUncle(204, 474),
+          hand: [1140, 160],
+          tilt: -8,
+          size: 0.2,
+          flip: -1,
+        },
+      ];
+      // 手の絵（hand-idle.webp、203×996）で、糸をつまむ所
+      const PINCH = { x: 86, y: 986 };
+
+      let defs = "";
+      let strings = "";
+      let hands = "";
+      let knots = "";
+      THREADS.forEach(({ color, at, hand, tilt, size, flip }, i) => {
+        const [hx, hy] = hand;
+        const [jx, jy] = at;
+        defs += `<filter id="tint${i}" color-interpolation-filters="sRGB"><feFlood flood-color="${color}"/><feBlend in2="SourceGraphic" mode="multiply"/><feComposite in2="SourceGraphic" operator="in"/></filter>`;
+        strings += `<path d="M${hx} ${hy}L${jx} ${jy}" stroke="#1f3a68" stroke-width="4"/><path d="M${hx} ${hy}L${jx} ${jy}" stroke="${color}" stroke-width="2.2"/>`;
+        knots += `<circle cx="${jx}" cy="${jy}" r="5.5" fill="${color}" stroke="#1f3a68" stroke-width="2"/>`;
+        hands += `<g transform="translate(${hx} ${hy}) rotate(${tilt}) scale(${size * flip} ${size}) translate(${-PINCH.x} ${-PINCH.y})"><image href="${ART}/hand-idle.webp" width="203" height="996"/><image href="${ART}/wristband.webp" x="23.9" y="628.1" width="115" height="38.1" filter="url(#tint${i})"/></g>`;
+      });
+      document.getElementById("defs").innerHTML = defs;
+      document.getElementById("strings").innerHTML = strings + knots;
+      document.getElementById("hands").innerHTML = hands;
+    </script>
+  </body>
+</html>

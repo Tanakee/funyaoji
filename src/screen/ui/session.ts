@@ -47,8 +47,11 @@ import {
 } from "../game/types.ts";
 import { INITIAL_FLOW, isFull, reduce, type Flow, type FlowEvent } from "./flow.ts";
 import { screenGate } from "./gate.ts";
+import { OpsStats } from "./ops.ts";
 import { prepareScreen } from "./roomConnection.ts";
 import type { ResultMock } from "./resultMock.ts";
+import { UsageEstimate, USAGE_FLUSH_MS } from "./usage.ts";
+import { countingTransport } from "./usageTransport.ts";
 import {
   clampVolume,
   DEFAULT_VOLUME,
@@ -171,6 +174,7 @@ export interface ScreenView {
   /** 野次が玉入れの玉を投げられるか（docs/game.md の「玉入れの玉」）。ロビーでだけ変えられ、プレイを始めるときの phase でスマホに知らせる */
   balls: boolean;
   debug: DebugState;
+  opsOpen: boolean;
   audio: AudioState;
   /** 転倒・座り込みで、おじさんが吹き出しで言ったセリフ。次の走りかロビーで消す */
   speech: string | undefined;
@@ -288,6 +292,10 @@ export interface DebugInfo {
 
 export class ScreenSession {
   readonly debug: DebugInfo = { tilts: {}, latency: {} };
+  readonly ops = new OpsStats();
+  private readonly usage = new UsageEstimate(Date.now(), () => globalThis.localStorage);
+  private readonly transport = countingTransport(this.usage);
+  private usageTimer: ReturnType<typeof setInterval> | undefined;
   /** 毎フレーム、ゲームが読む入力。tilt とキーボードが書く */
   private readonly inputs: JointInputs = { ...NEUTRAL_INPUTS };
   private view: ScreenView = {
@@ -307,6 +315,7 @@ export class ScreenSession {
     audio: { ready: false, muted: false, unavailable: false, volume: DEFAULT_VOLUME },
     recreation: { status: "idle" },
     debug: { enabled: false, autoplay: false },
+    opsOpen: false,
     speech: undefined,
     ranking: { status: "idle" },
     teamNameInput: "",
@@ -403,6 +412,20 @@ export class ScreenSession {
     return () => this.listeners.delete(listener);
   };
   readonly getSnapshot = (): ScreenView => this.view;
+
+  toggleOps(): void {
+    this.update({ opsOpen: !this.view.opsOpen });
+  }
+
+  gamePerf() {
+    return this.game?.perf();
+  }
+
+  usageEstimate() {
+    return this.usage.read(Date.now());
+  }
+
+  private readonly flushUsage = (): void => this.usage.flush(Date.now());
 
   /** 名前を編集できるのはロビーだけ。プレイ中と結果の名前は書き換えない */
   setTeamName(teamNameInput: string): void {
@@ -506,6 +529,9 @@ export class ScreenSession {
   open(): void {
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("click", this.unlockAudio, true);
+    window.addEventListener("pagehide", this.flushUsage);
+    this.flushUsage();
+    this.usageTimer = setInterval(this.flushUsage, USAGE_FLUSH_MS);
     if (this.view.debug.enabled) {
       this.keyboard = attachKeyboard(this.inputs, this.isKeyboardControlled);
       // CSS が、ゲームの下にデバッグの操作の場所を空ける
@@ -545,6 +571,7 @@ export class ScreenSession {
     this.keyboard?.detach();
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("click", this.unlockAudio, true);
+    window.removeEventListener("pagehide", this.flushUsage);
     this.audio.dispose();
     clearInterval(this.statusTimer);
     clearTimeout(this.countdownTimer);
@@ -555,6 +582,8 @@ export class ScreenSession {
     cancelAnimationFrame(this.frame);
     if (this.view.debug.enabled) delete document.documentElement.dataset.debug;
     this.connection?.close();
+    clearInterval(this.usageTimer);
+    this.flushUsage();
     this.game?.destroy();
   }
 
@@ -610,6 +639,7 @@ export class ScreenSession {
   private async openRoom(): Promise<void> {
     let roomCode: string;
     try {
+      this.usage.record("http", Date.now(), 2);
       roomCode = await createRoom(this.lifetime.signal);
     } catch (error) {
       if (this.disposed) return;
@@ -627,6 +657,7 @@ export class ScreenSession {
     const generation = ++this.roomGeneration;
     this.connection = connectScreen(roomCode, this.roomHandlers(generation), {
       baseUrl: location.href,
+      transport: this.transport,
     });
   }
 
@@ -640,7 +671,11 @@ export class ScreenSession {
           this.waitingForHowtoRoom = true;
         if (connection.status === "closed" && connection.code === ROOM_CLOSED_CODE)
           this.onRoomClosed();
-        if (connection.status === "open") this.lastSentTeamName = null;
+        if (connection.status === "open") {
+          this.lastSentTeamName = null;
+          // 切れていた間に同じ関節へ別のスマホが入ることがある
+          this.resetOpsJoints();
+        }
         this.updateRoom(
           connection.status === "open" ? { connection, rejected: undefined } : { connection },
         );
@@ -652,7 +687,13 @@ export class ScreenSession {
         }
       },
       onLatency: (latency) => {
-        if (current()) this.debug.latency = latency;
+        if (!current()) return;
+        this.debug.latency = latency;
+        const now = performance.now();
+        for (const joint of JOINTS) {
+          const latest = latency[joint]?.latest;
+          if (latest != null) this.ops.recordLatency(joint, latest, now);
+        }
       },
       onMessage: (message) => {
         if (current()) this.onMessage(message);
@@ -674,9 +715,10 @@ export class ScreenSession {
     this.update({ recreation: { status: "creating" } });
     let prepared: Awaited<ReturnType<typeof prepareScreen>> | undefined;
     try {
+      this.usage.record("http", Date.now(), 2);
       const roomCode = await createRoom(this.lifetime.signal);
       if (this.disposed) return;
-      prepared = await prepareScreen(roomCode, this.lifetime.signal);
+      prepared = await prepareScreen(roomCode, this.lifetime.signal, this.transport);
       if (this.disposed) {
         prepared.discard();
         return;
@@ -702,8 +744,7 @@ export class ScreenSession {
       this.clearAbsent();
       this.left.clear();
       this.lastTiltAt.clear();
-      this.debug.tilts = {};
-      this.debug.latency = {};
+      this.resetOpsJoints();
       this.grabbed.clear();
       Object.assign(this.inputs, NEUTRAL_INPUTS);
       this.keyboard?.reset();
@@ -739,6 +780,12 @@ export class ScreenSession {
           },
         });
     }
+  }
+
+  private resetOpsJoints(): void {
+    this.debug.tilts = {};
+    this.debug.latency = {};
+    this.ops.reset();
   }
 
   /** 届けられていない操作方法を、ロビーのあいだだけ送り直す */
@@ -824,13 +871,16 @@ export class ScreenSession {
       case "throw":
         this.throwBall();
         break;
-      case "tilt":
+      case "tilt": {
         // 待っている関節に古い tilt が遅れて届いても、入力は 0 のまま
         if (this.absent.has(message.joint)) break;
         this.inputs[message.joint] = tiltToInput(message.angle);
-        this.lastTiltAt.set(message.joint, performance.now());
+        const now = performance.now();
+        this.lastTiltAt.set(message.joint, now);
+        this.ops.recordTilt(message.joint, message.seq, now);
         this.debug.tilts[message.joint] = { seq: message.seq, angle: message.angle };
         break;
+      }
     }
   }
 
@@ -850,6 +900,7 @@ export class ScreenSession {
       this.inputs[joint] = NEUTRAL_INPUTS[joint];
       this.lastTiltAt.delete(joint);
       delete this.debug.tilts[joint];
+      this.ops.reset(joint);
     }
     this.syncAbsent(joints);
     this.update({
@@ -910,7 +961,9 @@ export class ScreenSession {
     if (target?.closest("input, textarea, select, dialog, [role=dialog]")) return;
     // ボタンの Space / Enter はブラウザのクリックに任せ、開始・やり直しを二重に起こさない。
     if (target?.closest("button") && (event.code === "Space" || event.code === "Enter")) return;
-    if (event.code === "KeyM") {
+    if (event.code === "KeyD") {
+      this.toggleOps();
+    } else if (event.code === "KeyM") {
       this.toggleMute();
     } else if (event.code === "Space") {
       event.preventDefault();
@@ -1269,6 +1322,7 @@ export class ScreenSession {
   private giveUp(): void {
     if (this.view.flow.kind !== "playing" || this.game === undefined) return;
     const distanceM = this.game.stop({ showResult: true });
+    this.audio.play("disconnected");
     this.dispatch({ type: "ended", result: { outcome: "disconnected", distanceM } });
   }
 
@@ -1369,6 +1423,7 @@ export class ScreenSession {
     const { mode, input, teamName } = this.view;
     this.update({ ranking: { status: "loading" } });
     try {
+      this.usage.record("http", Date.now());
       const data =
         next.result.outcome === "goal" && teamName
           ? await submitRanking({ mode, input, teamName, timeMs: next.result.timeMs })
@@ -1431,6 +1486,8 @@ export class ScreenSession {
   }
 
   private update(patch: Partial<ScreenView>): void {
+    if (patch.joints && patch.joints.length !== this.view.joints.length)
+      this.usage.setPhones(patch.joints.length, Date.now());
     this.view = { ...this.view, ...patch };
     const { teamName } = this.view;
     if (

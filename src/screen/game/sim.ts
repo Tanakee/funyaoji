@@ -302,13 +302,16 @@ export class Sim {
    * 実時間 dtSec 秒ぶん進める。物理は固定の 1 ステップ（STEP_S）ずつ進め、
    * 余りは次に回すので、フレームレートが違っても物理は変わらない
    */
-  advance(inputs: JointInputs, dtSec: number): void {
-    if (!this.practice && this.status !== "running") return;
+  advance(inputs: JointInputs, dtSec: number): number {
+    if (!this.practice && this.status !== "running") return 0;
+    let steps = 0;
     this.pending += dtSec;
     while (this.pending >= this.stepS && (this.practice || this.status === "running")) {
       this.step(inputs);
       this.pending -= this.stepS;
+      steps++;
     }
+    return steps;
   }
 
   private step(inputs: JointInputs): void {

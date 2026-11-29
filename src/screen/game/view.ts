@@ -36,6 +36,8 @@ import { createHowtoLabels } from "./howto-labels.ts";
 import { CAMERA, Camera, type Scene } from "./camera.ts";
 import type { Block } from "./course.ts";
 import { createCourseView } from "./course-view.ts";
+import { parseFootShadow } from "./foot-shadow.ts";
+import { createFootShadows } from "./foot-shadow-view.ts";
 import type { Stage } from "./stage.ts";
 import { createStageBackdrop } from "./stage-backdrop.ts";
 import { createStationCourseView } from "./station-course-view.ts";
@@ -318,7 +320,7 @@ export async function createView(
   let stage: Stage = "schoolyard";
   // setStage と setCourse はどちらが先に来てもよいように、最後のコースを覚えて、ステージが変わったら描き直す
   let courseBlocks: readonly Block[] = [];
-  // 重なりの順：ルーラー → 後ろの糸 → おじさん → 支え糸 → 汗 → 砂ぼこり → 前の糸 → 手 → 部位の名前 → 吹き出し → HUD
+  // 重なりの順：ルーラー → 後ろの糸 → コース → 足元の影 → ハードル → おじさん → 支え糸 → 汗 → 砂ぼこり → 前の糸 → 手 → 部位の名前 → 吹き出し → HUD
   const ruler = new Graphics();
   const labelLayer = new Container();
   const rulerLabels = new Map<string, Text>();
@@ -349,7 +351,8 @@ export async function createView(
   const world = new Container();
   // 障害物は、おじさんの奥に描く
   const course = createCourseView(label);
-  world.addChild(course.art, course.hurdles);
+  const footShadows = createFootShadows(parseFootShadow(location.search));
+  world.addChild(course.art, footShadows.graphics, course.hurdles);
   const parts = {} as Record<PartName, { node: Container; body: Graphics | Sprite }>;
   for (const name of DRAW_ORDER) {
     const node = new Container();
@@ -592,6 +595,7 @@ export async function createView(
 
     world.position.set(worldOriginX, groundY);
     world.scale.set(pxPerM, -pxPerM);
+    footShadows.update(state.poses, courseBlocks, state.hurdles);
     for (const name of PART_NAMES) {
       const pose = state.poses[name];
       parts[name].node.position.set(pose.x, pose.y);

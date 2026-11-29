@@ -47,6 +47,10 @@ export const COURSE_ART = {
   /** 網点の間隔と点の半径（cm）。1280×720 で 1cm が約 1.4px なので、背景の網点（8px）に近くなる */
   dotPitch: 5.5,
   dotRadius: 1.1,
+  /** 影の網点の不透明度 */
+  shadowAlpha: 0.45,
+  /** 高さに対して影が右に伸びる割合 */
+  shadowReach: 0.9,
 } as const;
 
 const OUTLINE = { width: 0.7, color: BACKDROP_COLORS.ink, alignment: 0.5 } as const;
@@ -248,7 +252,7 @@ function drawHurdle(g: Graphics, b: Block, pose: HurdlePose): void {
   const x1 = Math.max(...xs);
   const spread = Math.max(...ys) * 0.5;
   const [dx, dy] = depthOffset(depth);
-  dots(g, [x0, 0, x1 + spread, 0, x1 + spread + dx, dy, x0 + dx, dy], 0.45);
+  dots(g, [x0, 0, x1 + spread, 0, x1 + spread + dx, dy, x0 + dx, dy], COURSE_ART.shadowAlpha);
   const legs = (d0: number, d1: number) => {
     for (const [i, part] of parts.entries()) {
       if (part.name === "post") drawPrism(g, corners[i]!, d0, d1, { side: face, cap: inkSoft });
@@ -271,8 +275,8 @@ function drawHurdle(g: Graphics, b: Block, pose: HurdlePose): void {
 /** 地面に落とす、網点の薄い影。障害物の奥行きの右に置く */
 function drawShadow(g: Graphics, box: Box, depth: number): void {
   const { dx, dy } = boxFaces(box, depth);
-  const s = (box.y1 - box.y0) * 0.9;
-  dots(g, [box.x1, 0, box.x1 + s, 0, box.x1 + s + dx, dy, box.x1 + dx, dy], 0.45);
+  const s = (box.y1 - box.y0) * COURSE_ART.shadowReach;
+  dots(g, [box.x1, 0, box.x1 + s, 0, box.x1 + s + dx, dy, box.x1 + dx, dy], COURSE_ART.shadowAlpha);
 }
 
 export interface CourseView {

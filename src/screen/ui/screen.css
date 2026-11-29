@@ -908,38 +908,6 @@ kbd {
 .restart-hint kbd {
   background: var(--color-surface);
 }
-/* 確かめるための折りたたみ。すみに小さく置く */
-.debug {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  max-width: calc(100% - 24px);
-  padding: 4px 10px;
-  border-radius: 10px;
-  background: #fbf8f0d9;
-  color: var(--color-ink);
-  font-size: 13px;
-  pointer-events: auto;
-  opacity: 0.55;
-  z-index: 10;
-}
-.debug[open],
-.debug:hover {
-  opacity: 1;
-}
-.debug summary {
-  cursor: pointer;
-}
-.debug-body p {
-  margin: 8px 0;
-}
-.debug th,
-.debug td {
-  padding: 2px 10px;
-  text-align: left;
-  font-variant-numeric: tabular-nums;
-}
-
 /* デバッグ操作（?debug）。ゲームの下に操作の場所を空け、そこにつまみを置く。ロビーと結果は、その上も覆う */
 html[data-debug] {
   --debug-h: 240px;
@@ -1152,10 +1120,6 @@ html[data-debug] .result-screen {
   html[data-debug] .lobby .lobby-title {
     font-size: 40px;
     transform: none;
-  }
-  /* 傾きの数字の表は、スマホ1台では使わない。結果の見出しに重なるので隠す */
-  html[data-debug] .debug {
-    display: none;
   }
   html[data-debug] .lobby-lead,
   html[data-debug] .lobby-host,
@@ -1789,4 +1753,184 @@ html[data-debug] .restart-hint {
 .gate-button[data-pressed] {
   border-bottom-width: 2px;
   transform: translateY(6px);
+}
+
+.ops-overlay {
+  --ops-warn: #ffcc00;
+  --ops-bad: #ff3b3b;
+  position: fixed;
+  inset: 10px;
+  z-index: 30;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  pointer-events: none;
+  color: #f8fafc;
+  font-size: 16px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* ?debug のときは、下のつまみとボタンを覆わない */
+html[data-debug] .ops-overlay {
+  bottom: calc(var(--debug-h) + 10px);
+}
+
+.ops-panel {
+  box-sizing: border-box;
+  width: min(440px, 36vw);
+  max-height: 100%;
+  padding: 12px;
+  overflow-y: auto;
+  pointer-events: auto;
+  border-radius: 8px;
+  background: rgba(10, 12, 20, 0.62);
+}
+
+.ops-panel--side {
+  align-self: flex-end;
+  width: min(340px, 28vw);
+}
+
+.ops-panel--side > section:first-child {
+  margin-top: 0;
+}
+
+.ops-overlay h2,
+.ops-overlay h3,
+.ops-overlay h4,
+.ops-overlay dl,
+.ops-overlay dd,
+.ops-overlay p {
+  margin: 0;
+}
+
+.ops-overlay h2 {
+  font-size: 20px;
+}
+
+.ops-overlay h3 {
+  margin-bottom: 4px;
+  font-size: 16px;
+}
+
+.ops-overlay section {
+  margin-top: 10px;
+}
+
+.ops-metric {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 4px;
+}
+
+.ops-metric dt,
+.ops-overlay small,
+.ops-note,
+.ops-tilt {
+  color: #e0e5eb;
+  font-size: 12px;
+}
+
+.ops-joints {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ops-joint {
+  position: relative;
+  padding: 4px 6px 4px 12px;
+  border: 4px solid #727b88;
+  border-radius: 6px;
+  background: rgba(10, 12, 20, 0.65);
+}
+
+.ops-joint-band {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+}
+
+.ops-joint h4 {
+  font-size: 18px;
+}
+
+.ops-joint .ops-issue {
+  font-size: 12px;
+}
+
+.ops-warn {
+  color: var(--ops-warn);
+}
+
+.ops-bad {
+  color: var(--ops-bad);
+}
+
+.ops-joint.ops-warn,
+.ops-joint.ops-bad {
+  border-color: currentColor;
+}
+
+.ops-joint h4,
+.ops-joint dd:not(.ops-warn, .ops-bad) {
+  color: #f8fafc;
+}
+
+.ops-metric :is(.ops-warn, .ops-bad) small {
+  color: inherit;
+}
+
+.ops-sparkline {
+  display: block;
+  width: 100%;
+  height: 22px;
+}
+
+.ops-sparkline line,
+.ops-sparkline polyline {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.ops-sparkline line {
+  stroke: rgba(255, 204, 0, 0.45);
+}
+
+.ops-sparkline .ops-sample,
+.ops-sparkline polyline {
+  stroke: #e0e5eb;
+  stroke-width: 1.5px;
+}
+
+.ops-overlay .ops-note {
+  margin-top: 4px;
+}
+
+.ops-overlay ul {
+  margin: 0;
+  padding-left: 1.3em;
+}
+
+.ops-overlay a {
+  color: #cbe4ff;
+}
+
+@media (max-width: 720px) {
+  .ops-overlay {
+    flex-direction: column;
+    overflow-y: auto;
+    pointer-events: auto;
+  }
+  .ops-panel,
+  .ops-panel--side {
+    width: min(440px, 100%);
+    max-height: none;
+    align-self: flex-start;
+  }
 }
