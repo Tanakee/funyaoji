@@ -26,6 +26,7 @@ import {
 import { HECKLE_SERVER_INTERVAL_MS, THROW_SERVER_INTERVAL_MS } from "../shared/heckle.ts";
 import { parseMessage } from "../shared/parse.ts";
 import { upgradeStoredPhase, type StoredPhase } from "./stored-phase.ts";
+import { RECONNECT_GRACE_MS } from "../shared/room.ts";
 
 /**
  * WebSocket に付けておく情報。休止（Hibernation）から戻っても残る。connectedAt は接続した時刻（ミリ秒）。
@@ -75,7 +76,12 @@ const MIN_STALE_CHECK_INTERVAL_MS = 1_000;
 /** 誰もいなくなってから（作ってから誰も接続しないときは、作ってから）ルームを消すまでの時間 */
 const ROOM_TTL_MS = 10 * 60_000;
 /** 切れたスマホの関節を、同じ ID のスマホのためにとっておく時間 */
-const RESERVATION_TTL_MS = 60_000;
+const RESERVATION_TTL_MS = RECONNECT_GRACE_MS;
+/**
+ * 参加列に並んでいて切れたスマホの位置を、とっておく時間。席の予約と違い、遊んでいる側を待たせない
+ * （席が空いたら、戻るのを待たずに次のスマホを入れる）ので、長めにとる
+ */
+const QUEUE_RESERVATION_TTL_MS = 60_000;
 /** スマホの ID の形。合わないものは、付いていないものとして扱う */
 const CLIENT_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 
@@ -454,7 +460,7 @@ export class Room extends DurableObject<Env> {
   }
 
   /**
-   * 参加列に並んでいて切れたスマホの位置を、同じ ID のスマホのために RESERVATION_TTL_MS のあいだとっておく。
+   * 参加列に並んでいて切れたスマホの位置を、同じ ID のスマホのために QUEUE_RESERVATION_TTL_MS のあいだとっておく。
    * 同じ ID の別の接続が開いていれば、とっておかない
    */
   private async reserveQueuePosition(ws: WebSocket, clientId: string, queuedAt: number) {
@@ -464,7 +470,7 @@ export class Room extends DurableObject<Env> {
     const reservations = (await this.liveQueueReservations(now)).filter(
       (r) => r.clientId !== clientId,
     );
-    reservations.push({ clientId, queuedAt, expiresAt: now + RESERVATION_TTL_MS });
+    reservations.push({ clientId, queuedAt, expiresAt: now + QUEUE_RESERVATION_TTL_MS });
     await this.saveQueueReservations(reservations);
     this.log({ event: "queue-reserved" });
   }

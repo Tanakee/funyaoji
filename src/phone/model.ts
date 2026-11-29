@@ -1,7 +1,7 @@
 // スマホのページの状態。React の外に置く、純粋な関数だけ
 import type { ConnectionState, PhoneReceived } from "../net/client.ts";
 import { MAX_DELAY_MS, type CountdownKind } from "../shared/countdown.ts";
-import { isRoomCode, normalizeRoomCode } from "../shared/room.ts";
+import { RECONNECT_GRACE_MS, isRoomCode, normalizeRoomCode } from "../shared/room.ts";
 import {
   ROOM_CLOSED_CODE,
   LEFT_CODE,
@@ -118,7 +118,7 @@ export type PhoneEvent =
 const REPLACED = 4000;
 
 /** サーバーが、切れたスマホの関節を取っておく時間（docs/api.md の「スマホの ID と関節の予約」） */
-export const RECONNECT_GRACE_MS = 60_000;
+export { RECONNECT_GRACE_MS };
 
 /** つなぎ直しの残り秒数。切り上げて、0 より下にはしない */
 export function reconnectRemainingSeconds(since: number, now: number): number {

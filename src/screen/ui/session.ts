@@ -70,6 +70,7 @@ import {
   type Course,
   type Difficulty,
 } from "./program.ts";
+import { RECONNECT_GRACE_MS } from "../../shared/room.ts";
 
 /**
  * ロビーの「本日の種目」の札を変えるキー（docs/game.md の「操作」）。↑ ↓ は種目、← → は「おじさん」の難しさ。
@@ -91,10 +92,10 @@ const STATUS_INTERVAL_MS = 1_000;
 /** active の集合が変わったかを調べる間隔 */
 const ACTIVE_CHECK_MS = 100;
 /**
- * 抜けたスマホを待つ時間。サーバーが関節を予約する60秒と同じ（docs/game.md の「切断と、つなぎ直し」）。
+ * 抜けたスマホを待つ時間。サーバーが関節を予約する時間と同じ（docs/game.md の「切断と、つなぎ直し」）。
  * サーバーは予約が切れたことを知らせないので、スクリーンが、関節が room から抜けたときから数える
  */
-export const RECONNECT_WAIT_MS = 60_000;
+export const RECONNECT_WAIT_MS = RECONNECT_GRACE_MS;
 /** 遊び方から自動で進むまでの時間。4人そろっていなければ引き続き待つ */
 export const HOWTO_AUTO_ADVANCE_MS = 30_000;
 /** つなぎ直しを待つあいだ、その関節に書く入力。傾き 0 と同じ */
@@ -895,7 +896,7 @@ export class ScreenSession {
     // 抜けた関節だけを戻す。もともとスマホのいない関節はキーボードが動かしているので、触らない
     for (const joint of this.view.joints) {
       if (joints.includes(joint)) continue;
-      // 「抜ける」で空いた席（vacated）は予約されないので、すぐ空きにする。切れた席だけ60秒を数える
+      // 「抜ける」で空いた席（vacated）は予約されないので、すぐ空きにする。切れた席だけ予約の時間を数える
       if (joint !== vacated) this.left.set(joint, now);
       this.inputs[joint] = NEUTRAL_INPUTS[joint];
       this.lastTiltAt.delete(joint);
