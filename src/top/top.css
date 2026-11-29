@@ -2,8 +2,10 @@
 /* トップは JavaScript を読まないので、`applyFontSet()` を通さず、A の組を直に読む */
 @import "../shared/fonts/set-a.css";
 @import "./run-loop.css";
+@import "./lp.css";
+@import "./lp-a.css";
 
-/* トップのページ（/）。色の値の決まりは docs/screens.md の「色・フォント・刷り」 */
+/* トップのページ（/）。色の値の決まりは docs/screens.md の「色・フォント・刷り」。LP の組み立ては lp*.css */
 :root {
   --paper: #f3ead7;
   --surface: #fbf8f0;
@@ -28,70 +30,13 @@ body {
   min-height: 100%;
 }
 body {
-  display: grid;
-  place-items: center;
-  min-height: 100vh;
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-body);
   font-weight: var(--font-body-weight);
-  line-height: 1.5;
-}
-
-/* PC：上に題とボタン、下に3コマ */
-.top {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  grid-template-areas:
-    "lead start"
-    "strip strip";
-  align-items: end;
-  gap: 28px 40px;
-  width: 100%;
-  max-width: 1280px;
-  padding: 40px 54px;
-}
-/* 1080p のスクリーンにつないだ PC では、1280×720 で作った形をそのまま大きくする */
-@media (min-width: 1800px) and (min-height: 1000px) {
-  .top {
-    zoom: 1.5;
-  }
-}
-/* 幅が狭い PC とタブレット：ボタンを題の下に移す */
-@media (max-width: 1000px) {
-  .top {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      "lead"
-      "start"
-      "strip";
-  }
-  .start {
-    justify-items: start;
-  }
-}
-.lead {
-  grid-area: lead;
-}
-.title {
-  margin: 0;
-  font: var(--font-display-weight) clamp(64px, 9vw, 120px) / 1.1 var(--font-display);
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  /* 版ズレ：紅の版を右に 3px・下に 2px ずらして重ねる */
-  text-shadow: 3px 2px 0 var(--shift);
-}
-.tagline,
-.join-lead {
-  /* 文節の切れ目（<wbr />）でだけ折り返す */
-  word-break: keep-all;
-}
-.tagline {
-  margin: 12px 0 0;
-  font-size: clamp(18px, 1.8vw, 24px);
+  line-height: 1.6;
 }
 .start {
-  grid-area: start;
   display: grid;
   justify-items: center;
   gap: 10px;
@@ -125,65 +70,17 @@ body {
   margin: 0;
   color: var(--ink-soft);
 }
-
-/* 3コマ。枠は漫画のコマのように角を立てる */
-.strip {
-  grid-area: strip;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: koma;
+/* 先頭の「スクリーンを開く」は、ロビーの「スタート」と同じ作り（藍の地に、紅の版ズレの帯） */
+.hero .start .button {
+  font-family: var(--font-display);
+  letter-spacing: 0.1em;
+  box-shadow: 6px 6px 0 var(--shift);
 }
-.koma {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  border: 4px solid var(--ink);
-  background: var(--paper);
-  counter-increment: koma;
-  overflow: hidden;
-}
-/* 刷りの網点を、コマの右下に薄く置く */
-.koma::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--dots);
-  opacity: 0.18;
-  mask-image: linear-gradient(135deg, transparent 55%, #000);
-  pointer-events: none;
-}
-.koma::after {
-  content: counter(koma);
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  background: var(--ink);
-  color: var(--surface);
-  font: var(--font-display-weight) 28px / 1 var(--font-display);
-}
-.koma svg {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.caption {
-  position: relative;
-  margin: 0;
-  padding: 2px 16px 12px;
-  font-size: 22px;
-  font-weight: var(--font-body-strong-weight);
+.hero .start .button:active {
+  box-shadow: 2px 2px 0 var(--shift);
 }
 
-/* コマの中の絵 */
+/* 遊び方の挿絵 */
 .ink-line {
   stroke: var(--ink);
   stroke-width: 5;
@@ -238,6 +135,16 @@ body {
   stroke: var(--ink);
   stroke-width: 3;
 }
+/* 手首の札。ロビーと同じく、受け持つ人の色の地に名前 */
+.hand-tag rect {
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+.hand-tag text {
+  font: var(--font-body-strong-weight) 8px var(--font-body);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
 /* スクリーンの糸の太さに合わせる */
 .run .string-outline {
   stroke-width: 4.5;
@@ -270,112 +177,25 @@ body {
   display: none;
 }
 
-/* スマホ：遊ぶ人に、QR を読むことと、ルームコードの入力を出す */
+/* スマホ：題と一言のすぐ下に、ルームコードの入力を置く */
 @media (max-width: 640px), (pointer: coarse) and (max-height: 520px) {
-  body {
-    display: block;
-  }
-  .top {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      "lead"
-      "strip"
-      "join";
-    align-content: center;
-    gap: 22px;
-    min-height: 100dvh;
-    padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
-  }
-  .title {
-    font-size: 56px;
-  }
-  .tagline {
-    font-size: 18px;
-  }
   .for-pc {
     display: none;
   }
   .for-phone {
     display: grid;
   }
-  .strip {
-    /* 横向きでも、絵が画面の高さの6割に収まるようにする */
-    grid-template-columns: min(100%, 420px, 76dvh);
-    justify-content: center;
-  }
-  .koma::after {
-    content: none;
-  }
   .join {
-    grid-area: join;
-    gap: 12px;
-  }
-  .join-lead {
-    margin: 0;
-    font-size: 20px;
-    font-weight: var(--font-body-strong-weight);
-    text-align: center;
-  }
-  .join-ways {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
     gap: 10px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .join-way {
-    display: grid;
-    align-content: start;
-    gap: 4px;
-    padding: 8px 8px 10px;
-    border: 3px solid var(--ink);
-    background: var(--paper);
-  }
-  .join-way svg {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-  .join-way .ink-line {
-    stroke-width: 3;
-  }
-  .join-way .scan {
-    stroke-width: 1.5;
-    stroke-dasharray: 4 4;
-  }
-  .join-way .finder {
-    stroke-width: 2.5;
-  }
-  .join-caption {
-    margin: 0;
-    font-size: 16px;
-    font-weight: var(--font-body-strong-weight);
-    line-height: 1.35;
-    text-align: center;
-    word-break: keep-all;
-  }
-  .code-label {
-    fill: var(--ink-soft);
-    font: var(--font-body-strong-weight) 11px var(--font-body);
-  }
-  .code {
-    fill: var(--ink);
-    font: var(--font-body-strong-weight) 30px var(--font-body);
-    letter-spacing: 0.08em;
-  }
-  .code-boxes rect {
-    fill: var(--surface);
-    stroke: var(--ink);
-    stroke-width: 1.5;
-  }
-  .code-typed {
-    fill: var(--ink);
-    font: var(--font-body-strong-weight) 10px var(--font-body);
-    text-anchor: middle;
   }
   .join .button {
-    min-height: 60px;
+    min-height: 64px;
     font-size: 22px;
+  }
+  .join-note {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 15px;
+    text-align: center;
   }
 }

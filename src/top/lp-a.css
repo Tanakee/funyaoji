@@ -1,0 +1,112 @@
+/* 案 A（ポスター型・既定）：ロビーと同じ大きさの題と、校庭で糸に吊られて走るおじさんの一枚絵を先頭に置く */
+/* 紙にはロビーと同じ網点を敷く */
+:root[data-lp="a"] body {
+  background:
+    radial-gradient(rgb(31 58 104 / 0.09) 0.9px, transparent 1.3px) 0 0 / 6px 6px,
+    var(--paper);
+}
+:root[data-lp="a"] .hero {
+  --ground-h: 64px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 640px;
+  align-content: start;
+  gap: 22px;
+  height: clamp(640px, 100vh / var(--zoom), 860px);
+  padding: 64px var(--gutter) 0;
+  overflow: hidden;
+}
+:root[data-lp="a"] .hero > :not(.hero-scene) {
+  position: relative;
+  z-index: 1;
+}
+:root[data-lp="a"] .title {
+  font-size: 112px;
+}
+:root[data-lp="a"] .hero .start {
+  justify-items: start;
+  margin-top: 6px;
+}
+:root[data-lp="a"] .hero-scene {
+  position: absolute;
+  inset: 0;
+}
+/* 校舎と観客は、横いっぱいに繰り返して並べる。題と説明の後ろでは薄くする */
+:root[data-lp="a"] .scene-school,
+:root[data-lp="a"] .scene-crowd {
+  display: none;
+}
+:root[data-lp="a"] .hero-scene::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 var(--ground-h);
+  height: 380px;
+  background:
+    url("./art/crowd-a.webp") 0 100% / auto 140px repeat-x,
+    url("./art/school.webp") -120px calc(100% - 40px) / auto 300px repeat-x;
+  opacity: 0.7;
+  mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.35) 0, rgb(0 0 0 / 0.5) 38%, #000 62%);
+}
+/* 地面：ロビーと同じ、白線と 1m ごとの目盛り */
+:root[data-lp="a"] .scene-ground {
+  height: var(--ground-h);
+  border-top: 4px solid var(--ink);
+  background:
+    linear-gradient(var(--surface), var(--surface)) 0 6px / 100% 4px no-repeat,
+    repeating-linear-gradient(
+        100deg,
+        transparent 0 136px,
+        var(--surface) 136px 141px,
+        transparent 141px 144px
+      )
+      0 10px / 100% 14px no-repeat,
+    linear-gradient(var(--surface), var(--surface)) 0 calc(100% - 10px) / 100% 3px no-repeat,
+    radial-gradient(rgb(31 58 104 / 0.14) 0.9px, transparent 1.3px) 0 0 / 6px 6px,
+    var(--ground);
+}
+/* おじさんは画面の高さいっぱいに置き、操り人形師の手を画面の上の端から下ろす。
+   絵の地面（viewBox の下から 20）を、地面の帯の上の端にそろえる */
+:root[data-lp="a"] .hero-scene .run {
+  right: max(-110px, (100% - 1500px) / 2);
+  bottom: calc(var(--ground-h) - 100% * 20 / 300 - 10px);
+  height: 100%;
+  width: auto;
+  aspect-ratio: 380 / 300;
+}
+:root[data-lp="a"] .hero-scene .speed,
+:root[data-lp="a"] .hero-scene .ground,
+:root[data-lp="a"] .hero-scene .track {
+  display: none;
+}
+
+@media (max-width: 640px), (pointer: coarse) and (max-height: 520px) {
+  :root[data-lp="a"] .hero {
+    --ground-h: 36px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    height: auto;
+    padding: max(24px, env(safe-area-inset-top)) var(--gutter) 0;
+  }
+  :root[data-lp="a"] .title {
+    font-size: 60px;
+  }
+  :root[data-lp="a"] .hero-scene {
+    position: relative;
+    inset: auto;
+    height: 330px;
+    margin: 8px calc(var(--gutter) * -1) 0;
+  }
+  :root[data-lp="a"] .hero-scene::before {
+    height: 230px;
+    background-size:
+      auto 84px,
+      auto 200px;
+    background-position:
+      0 100%,
+      -60px calc(100% - 22px);
+    mask-image: none;
+  }
+  :root[data-lp="a"] .hero-scene .run {
+    right: -40px;
+  }
+}

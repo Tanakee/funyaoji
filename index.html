@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja">
+<html lang="ja" data-lp="a">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -28,7 +28,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="description"
-      content="4人のスマホが糸になって、ふにゃふにゃのおじさんを走らせるゲーム"
+      content="みんなのスマホが、おじさんを操る糸になる。4人で左右のもも・ひざを1か所ずつ受け持って、ふにゃふにゃの体で 10m を走り切る"
     />
     <link rel="stylesheet" href="/src/top/top.css" />
   </head>
@@ -63,74 +63,48 @@
         </filter>
       </defs>
     </svg>
-    <main class="top">
-      <header class="lead">
-        <h1 class="title">ふにゃおじ</h1>
-        <p class="tagline">
-          4人のスマホが<wbr />糸になって、<wbr />ふにゃふにゃの<wbr />おじさんを<wbr />走らせる
+    <!-- LP（作品の紹介）。組み立ては src/top/lp-a.css が決める -->
+    <main class="lp">
+      <header class="hero">
+        <div class="hero-head">
+          <h1 class="title">ふにゃおじ</h1>
+          <p class="catch">みんなのスマホが、<wbr />おじさんを<wbr />操る糸になる</p>
+        </div>
+        <section class="join for-phone" aria-label="遊ぶ人は">
+          <a class="button" href="/play">ルームコードを入れる</a>
+          <p class="join-note">会場の QR があるときは、<wbr />カメラで直接読める</p>
+        </section>
+        <p class="lede">
+          4人がスマホを傾けて、<wbr />ふにゃふにゃの<wbr />おじさんの<wbr /><span class="nobr"
+            >左右のもも・ひざ</span
+          >を<wbr />1か所ずつ動かし、<wbr />10m を走らせる。<wbr />アプリは要らない。
         </p>
-      </header>
-
-      <div class="start for-pc">
-        <a class="button" href="/screen">スクリーンを開く</a>
-        <p class="note">大きな画面につないだ PC で開いてね</p>
-      </div>
-
-      <!-- 遊び方の3コマ。絵は SVG と、ゲームのおじさんの部品の絵で描く -->
-      <ol class="strip">
-        <li class="koma for-pc">
-          <svg viewBox="0 0 380 300" role="img" aria-label="スクリーンの QR をスマホで読む">
-            <!-- スクリーン -->
-            <rect class="ink-line" x="34" y="34" width="236" height="158" fill="var(--surface)" />
-            <path class="ink-fill" d="M138 192h28v26h-28zM106 218h92v10h-92z" />
-            <use href="#qr" x="105" y="66" width="94" height="94" class="ink-fill" />
-            <!-- 読み取る線 -->
-            <path class="scan" d="M105 66L262 158M199 66L330 158M105 160L262 248M199 160L330 248" />
-            <!-- スマホ -->
-            <rect
-              class="ink-line"
-              x="250"
-              y="140"
-              width="92"
-              height="150"
-              rx="14"
-              fill="var(--surface)"
-            />
-            <path class="finder" d="M268 172v-10h10M324 172v-10h-10M268 244v10h10M324 244v10h-10" />
-            <use href="#qr" x="278" y="190" width="36" height="36" class="ink-fill" />
-          </svg>
-          <p class="caption">QR を読む</p>
-        </li>
-        <li class="koma for-pc">
-          <svg viewBox="0 0 380 300" role="img" aria-label="スマホを傾けて立てる">
-            <!-- 寝かせたスマホ（奥に倒れて見える） -->
-            <path class="ghost" d="M56 262h124l-22 -56h-80z" />
-            <path class="ghost" d="M76 252h84l-13 -36h-58z" />
-            <!-- 立てたスマホ。上から糸が出る -->
-            <path class="string-outline" d="M276 102V0" />
-            <path class="string" d="M276 102V0" style="stroke: var(--seat-right-hip)" />
-            <circle class="knot" cx="276" cy="40" r="10" style="fill: var(--seat-right-hip)" />
-            <rect
-              class="ink-line"
-              x="226"
-              y="100"
-              width="100"
-              height="176"
-              rx="14"
-              fill="var(--surface)"
-            />
-            <rect x="238" y="116" width="76" height="22" style="fill: var(--seat-right-hip)" />
-            <path class="gauge" d="M250 258V156" />
-            <path class="gauge-fill" d="M250 258V176" />
-            <path class="gauge" d="M300 258V156" />
-            <!-- 寝かせる → 立てる -->
-            <path class="arrow" d="M150 190C160 120 190 96 210 92" />
-            <path class="arrow-head" d="M196 80L214 91L198 106" />
-          </svg>
-          <p class="caption">スマホを傾ける</p>
-        </li>
-        <li class="koma koma-run">
-          <svg class="run" viewBox="0 0 380 300" role="img" aria-label="4人の糸で、おじさんが走る">
+        <div class="start for-pc">
+          <a class="button" href="/screen">スクリーンを開く</a>
+          <p class="note">大きな画面につないだ PC で開く</p>
+        </div>
+        <!-- 校庭の一枚絵。校舎と観客はスクリーンの背景と同じ絵 -->
+        <div class="hero-scene">
+          <img
+            class="scene-school"
+            src="/src/top/art/school.webp"
+            alt=""
+            width="880"
+            height="338"
+          />
+          <img
+            class="scene-crowd"
+            src="/src/top/art/crowd-a.webp"
+            alt=""
+            width="640"
+            height="147"
+          />
+          <svg
+            class="run"
+            viewBox="0 0 380 300"
+            role="img"
+            aria-label="左ひざ・左もも・右ひざ・右ももの4本の糸に吊られて、おじさんが走る"
+          >
             <!-- run-loop:start -->
             <!-- scripts/top-run-loop.ts が書く。手で直さない -->
             <rect class="ground" x="0" y="280" width="380" height="20" />
@@ -138,37 +112,53 @@
             <path class="speed" d="M12 128h46M24 154h40M8 180h50" />
             <g class="strings">
               <g class="run-string-left-knee">
-                <path class="string-outline" d="M0 0H200" vector-effect="non-scaling-stroke" />
+                <path
+                  class="string-outline"
+                  d="M0 0Q100 7 200 0"
+                  vector-effect="non-scaling-stroke"
+                />
                 <path
                   class="string"
-                  d="M0 0H200"
+                  d="M0 0Q100 7 200 0"
                   vector-effect="non-scaling-stroke"
                   style="stroke: var(--seat-left-knee)"
                 />
               </g>
               <g class="run-string-left-hip">
-                <path class="string-outline" d="M0 0H200" vector-effect="non-scaling-stroke" />
+                <path
+                  class="string-outline"
+                  d="M0 0Q100 7 200 0"
+                  vector-effect="non-scaling-stroke"
+                />
                 <path
                   class="string"
-                  d="M0 0H200"
+                  d="M0 0Q100 7 200 0"
                   vector-effect="non-scaling-stroke"
                   style="stroke: var(--seat-left-hip)"
                 />
               </g>
               <g class="run-string-right-knee">
-                <path class="string-outline" d="M0 0H200" vector-effect="non-scaling-stroke" />
+                <path
+                  class="string-outline"
+                  d="M0 0Q100 -7 200 0"
+                  vector-effect="non-scaling-stroke"
+                />
                 <path
                   class="string"
-                  d="M0 0H200"
+                  d="M0 0Q100 -7 200 0"
                   vector-effect="non-scaling-stroke"
                   style="stroke: var(--seat-right-knee)"
                 />
               </g>
               <g class="run-string-right-hip">
-                <path class="string-outline" d="M0 0H200" vector-effect="non-scaling-stroke" />
+                <path
+                  class="string-outline"
+                  d="M0 0Q100 -7 200 0"
+                  vector-effect="non-scaling-stroke"
+                />
                 <path
                   class="string"
-                  d="M0 0H200"
+                  d="M0 0Q100 -7 200 0"
                   vector-effect="non-scaling-stroke"
                   style="stroke: var(--seat-right-hip)"
                 />
@@ -290,6 +280,17 @@
                   filter="url(#tint-left-knee)"
                 />
               </g>
+              <g class="hand-tag">
+                <rect
+                  x="-16"
+                  y="-75.8"
+                  width="32"
+                  height="13"
+                  rx="6.5"
+                  style="fill: var(--seat-left-knee)"
+                />
+                <text x="0" y="-69.3" style="fill: #1f3a68">左ひざ</text>
+              </g>
             </g>
             <g class="run-hand-left-hip">
               <g transform="scale(0.17 0.17) translate(-86 -986)">
@@ -306,6 +307,17 @@
                   height="38.1"
                   filter="url(#tint-left-hip)"
                 />
+              </g>
+              <g class="hand-tag">
+                <rect
+                  x="-16"
+                  y="-75.8"
+                  width="32"
+                  height="13"
+                  rx="6.5"
+                  style="fill: var(--seat-left-hip)"
+                />
+                <text x="0" y="-69.3" style="fill: #ffffff">左もも</text>
               </g>
             </g>
             <g class="run-hand-right-knee">
@@ -324,6 +336,17 @@
                   filter="url(#tint-right-knee)"
                 />
               </g>
+              <g class="hand-tag">
+                <rect
+                  x="-16"
+                  y="-75.8"
+                  width="32"
+                  height="13"
+                  rx="6.5"
+                  style="fill: var(--seat-right-knee)"
+                />
+                <text x="0" y="-69.3" style="fill: #1f3a68">右ひざ</text>
+              </g>
             </g>
             <g class="run-hand-right-hip">
               <g transform="scale(-0.17 0.17) translate(-86 -986)">
@@ -341,80 +364,449 @@
                   filter="url(#tint-right-hip)"
                 />
               </g>
+              <g class="hand-tag">
+                <rect
+                  x="-16"
+                  y="-75.8"
+                  width="32"
+                  height="13"
+                  rx="6.5"
+                  style="fill: var(--seat-right-hip)"
+                />
+                <text x="0" y="-69.3" style="fill: #ffffff">右もも</text>
+              </g>
             </g>
             <!-- run-loop:end -->
           </svg>
-          <p class="caption for-pc">4人の糸で走る</p>
-        </li>
-      </ol>
+          <div class="scene-ground" aria-hidden="true"></div>
+        </div>
+      </header>
 
-      <section class="join for-phone" aria-labelledby="join-title">
-        <h2 id="join-title" class="join-lead">遊ぶ人は</h2>
-        <ul class="join-ways">
-          <li class="join-way">
-            <svg
-              viewBox="0 0 160 112"
-              role="img"
-              aria-label="スクリーンの QR を、スマホのカメラで読む"
-            >
+      <!-- 動画は src/top/videos.ts に書いたものを、src/top/lp.ts が見える所まで来てから読み込む -->
+      <section class="sec videos" aria-labelledby="videos-title">
+        <h2 id="videos-title" class="sec-title">
+          <span class="sec-name">動画</span>
+        </h2>
+        <div class="video-list">
+          <figure class="video video-play" data-video="play">
+            <div class="video-frame"></div>
+            <figcaption class="video-caption"></figcaption>
+          </figure>
+          <figure class="video video-pv" data-video="pv" hidden>
+            <div class="video-frame"></div>
+            <figcaption class="video-caption"></figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="sec howto" aria-labelledby="howto-title">
+        <h2 id="howto-title" class="sec-title">
+          <span class="sec-name">遊び方</span>
+        </h2>
+        <ol class="steps">
+          <li class="step">
+            <svg viewBox="0 0 380 300" role="img" aria-label="スクリーンの QR をスマホで読む">
               <!-- スクリーン -->
-              <rect class="ink-line" x="6" y="6" width="104" height="70" fill="var(--surface)" />
-              <path class="ink-fill" d="M50 76h16v10h-16zM34 86h48v6h-48z" />
-              <use href="#qr" x="36" y="13" width="44" height="44" class="ink-fill" />
-              <path class="scan" d="M80 13L108 54M80 57L108 86" />
-              <!-- スマホ。カメラの枠に QR が入る -->
+              <rect class="ink-line" x="34" y="34" width="236" height="158" fill="var(--surface)" />
+              <path class="ink-fill" d="M138 192h28v26h-28zM106 218h92v10h-92z" />
+              <use href="#qr" x="105" y="66" width="94" height="94" class="ink-fill" />
+              <!-- 読み取る線 -->
+              <path
+                class="scan"
+                d="M105 66L262 158M199 66L330 158M105 160L262 248M199 160L330 248"
+              />
+              <!-- スマホ -->
               <rect
                 class="ink-line"
-                x="100"
-                y="40"
-                width="52"
-                height="68"
-                rx="8"
+                x="250"
+                y="140"
+                width="92"
+                height="150"
+                rx="14"
                 fill="var(--surface)"
               />
-              <path class="finder" d="M110 58v-6h6M142 58v-6h-6M110 90v6h6M142 90v6h-6" />
-              <use href="#qr" x="114" y="62" width="24" height="24" class="ink-fill" />
+              <path
+                class="finder"
+                d="M268 172v-10h10M324 172v-10h-10M268 244v10h10M324 244v10h-10"
+              />
+              <use href="#qr" x="278" y="190" width="36" height="36" class="ink-fill" />
             </svg>
-            <p class="join-caption">スクリーンの QR を<wbr />カメラで読む</p>
+            <h3 class="step-name">QR を読む</h3>
+            <p class="step-text">
+              スクリーンの QR を<wbr />スマホで読む。<wbr />参加した順に、<wbr />受け持つ場所<wbr />（<span
+                class="nobr"
+                >左右のもも・ひざ</span
+              >）が<wbr />決まる
+            </p>
           </li>
-          <li class="join-way">
-            <svg
-              viewBox="0 0 160 112"
-              role="img"
-              aria-label="スクリーンのルームコードを、スマホに入れる"
-            >
-              <!-- スクリーンのルームコードの札 -->
-              <rect class="ink-line" x="6" y="6" width="104" height="70" fill="var(--surface)" />
-              <path class="ink-fill" d="M50 76h16v10h-16zM34 86h48v6h-48z" />
-              <text class="code-label" x="18" y="30">ルームコード</text>
-              <text class="code" x="18" y="62">938C</text>
-              <!-- スマホ。4つの枠にコードを入れる -->
+          <li class="step">
+            <svg viewBox="0 0 380 300" role="img" aria-label="スマホを傾けて立てる">
+              <!-- 寝かせたスマホ（奥に倒れて見える） -->
+              <path class="ghost" d="M56 262h124l-22 -56h-80z" />
+              <path class="ghost" d="M76 252h84l-13 -36h-58z" />
+              <!-- 立てたスマホ。上から糸が出る -->
+              <path class="string-outline" d="M276 102V0" />
+              <path class="string" d="M276 102V0" style="stroke: var(--seat-right-hip)" />
+              <circle class="knot" cx="276" cy="40" r="10" style="fill: var(--seat-right-hip)" />
               <rect
                 class="ink-line"
-                x="100"
-                y="40"
-                width="52"
-                height="68"
-                rx="8"
+                x="226"
+                y="100"
+                width="100"
+                height="176"
+                rx="14"
                 fill="var(--surface)"
               />
-              <g class="code-boxes">
-                <rect x="106" y="62" width="9" height="13" />
-                <rect x="117" y="62" width="9" height="13" />
-                <rect x="128" y="62" width="9" height="13" />
-                <rect x="139" y="62" width="9" height="13" />
-              </g>
-              <text class="code-typed" x="110.5" y="72.5">9</text>
-              <text class="code-typed" x="121.5" y="72.5">3</text>
-              <text class="code-typed" x="132.5" y="72.5">8</text>
-              <text class="code-typed" x="143.5" y="72.5">C</text>
-              <rect class="ink-fill" x="110" y="84" width="32" height="10" rx="2" />
+              <rect x="238" y="116" width="76" height="22" style="fill: var(--seat-right-hip)" />
+              <path class="gauge" d="M250 258V156" />
+              <path class="gauge-fill" d="M250 258V176" />
+              <path class="gauge" d="M300 258V156" />
+              <!-- 寝かせる → 立てる -->
+              <path class="arrow" d="M150 190C160 120 190 96 210 92" />
+              <path class="arrow-head" d="M196 80L214 91L198 106" />
             </svg>
-            <p class="join-caption">または、<wbr />ルームコードを<wbr />入れる</p>
+            <h3 class="step-name">スマホを立てる</h3>
+            <p class="step-text">
+              寝かせたスマホを<wbr />立てると、<wbr />糸が引かれて、<wbr />受け持った場所が<wbr />上がる
+            </p>
+          </li>
+          <li class="step step-fall">
+            <svg
+              viewBox="0 0 380 300"
+              role="img"
+              aria-label="糸がばらばらに引かれて、おじさんが前に転ぶ"
+            >
+              <!-- fall-pose:start -->
+              <!-- scripts/top-run-loop.ts が書く。手で直さない -->
+              <rect class="ground" x="0" y="280" width="380" height="20" />
+              <path class="track" d="M-60 289H440" />
+              <path class="string-outline" d="M114 84.2Q100 165.1 101.9 222" />
+              <path
+                class="string"
+                d="M114 84.2Q100 165.1 101.9 222"
+                style="stroke: var(--seat-left-knee)"
+              />
+              <path class="string-outline" d="M161 101.8Q146.1 176.8 147.3 227.7" />
+              <path
+                class="string"
+                d="M161 101.8Q146.1 176.8 147.3 227.7"
+                style="stroke: var(--seat-left-hip)"
+              />
+              <path class="string-outline" d="M271.1 99.6Q222.6 204.3 158.1 284.9" />
+              <path
+                class="string"
+                d="M271.1 99.6Q222.6 204.3 158.1 284.9"
+                style="stroke: var(--seat-right-knee)"
+              />
+              <path class="string-outline" d="M318 82Q243.7 176.3 153.4 246.5" />
+              <path
+                class="string"
+                d="M318 82Q243.7 176.3 153.4 246.5"
+                style="stroke: var(--seat-right-hip)"
+              />
+              <g transform="translate(172.1 221.3) rotate(91.7)">
+                <g transform="translate(0 0) rotate(0)">
+                  <image
+                    href="/src/shared/uncle-figure/art/thigh.webp"
+                    x="-14.8"
+                    y="-39.8"
+                    width="27.9"
+                    height="74.9"
+                    filter="url(#tint-left-hip)"
+                  />
+                  <image
+                    href="/src/shared/uncle-figure/art/thigh-lines.webp"
+                    x="-14.8"
+                    y="-39.8"
+                    width="27.9"
+                    height="74.9"
+                  />
+                </g>
+              </g>
+              <g transform="translate(128 224) rotate(80.2)">
+                <g transform="translate(0 0) rotate(0)">
+                  <image
+                    href="/src/shared/uncle-figure/art/shin.webp"
+                    x="-10.2"
+                    y="-28.6"
+                    width="34.5"
+                    height="58.4"
+                    filter="url(#tint-left-knee)"
+                  />
+                  <image
+                    href="/src/shared/uncle-figure/art/shin-lines.webp"
+                    x="-10.2"
+                    y="-28.6"
+                    width="34.5"
+                    height="58.4"
+                  />
+                </g>
+              </g>
+              <g transform="translate(234.4 217.5) rotate(83.1)">
+                <g transform="translate(0 -50.3) rotate(0)">
+                  <image
+                    href="/src/shared/uncle-figure/art/head-fell.webp"
+                    x="-25"
+                    y="-22.8"
+                    width="47.2"
+                    height="48.4"
+                  />
+                </g>
+                <g transform="translate(0 0) rotate(0)">
+                  <image
+                    href="/src/shared/uncle-figure/art/torso.webp"
+                    x="-26.9"
+                    y="-39"
+                    width="53.8"
+                    height="88.5"
+                  />
+                </g>
+              </g>
+              <g transform="translate(173.7 231) rotate(68.8)">
+                <g transform="translate(0 0) rotate(0)">
+                  <image
+                    href="/src/shared/uncle-figure/art/thigh.webp"
+                    x="-14.8"
+                    y="-39.8"
+                    width="27.9"
+                    height="74.9"
+                    filter="url(#tint-right-hip)"
+                  />
+                  <image
+                    href="/src/shared/uncle-figure/art/thigh-lines.webp"
+                    x="-14.8"
+                    y="-39.8"
+                    width="27.9"
+                    height="74.9"
+                  />
+                </g>
+              </g>
+              <g transform="translate(156.7 258.8) rotate(-17.2)">
+                <g transform="translate(0 0) rotate(0)">
+                  <image
+                    href="/src/shared/uncle-figure/art/shin.webp"
+                    x="-10.2"
+                    y="-28.6"
+                    width="34.5"
+                    height="58.4"
+                    filter="url(#tint-right-knee)"
+                  />
+                  <image
+                    href="/src/shared/uncle-figure/art/shin-lines.webp"
+                    x="-10.2"
+                    y="-28.6"
+                    width="34.5"
+                    height="58.4"
+                  />
+                </g>
+              </g>
+              <circle
+                class="knot"
+                cx="101.9"
+                cy="222"
+                r="4.5"
+                style="fill: var(--seat-left-knee)"
+              />
+              <circle
+                class="knot"
+                cx="147.3"
+                cy="227.7"
+                r="4.5"
+                style="fill: var(--seat-left-hip)"
+              />
+              <circle
+                class="knot"
+                cx="158.1"
+                cy="284.9"
+                r="4.5"
+                style="fill: var(--seat-right-knee)"
+              />
+              <circle
+                class="knot"
+                cx="153.4"
+                cy="246.5"
+                r="4.5"
+                style="fill: var(--seat-right-hip)"
+              />
+              <g transform="translate(114 84.2) scale(0.17 0.17) translate(-86 -986)">
+                <image
+                  href="/src/shared/uncle-figure/art/hand-idle.webp"
+                  width="203"
+                  height="996"
+                />
+                <image
+                  href="/src/shared/uncle-figure/art/wristband.webp"
+                  x="23.9"
+                  y="628.1"
+                  width="115"
+                  height="38.1"
+                  filter="url(#tint-left-knee)"
+                />
+              </g>
+              <g transform="translate(161 101.8) scale(0.17 0.17) translate(-86 -986)">
+                <image
+                  href="/src/shared/uncle-figure/art/hand-idle.webp"
+                  width="203"
+                  height="996"
+                />
+                <image
+                  href="/src/shared/uncle-figure/art/wristband.webp"
+                  x="23.9"
+                  y="628.1"
+                  width="115"
+                  height="38.1"
+                  filter="url(#tint-left-hip)"
+                />
+              </g>
+              <g transform="translate(271.1 99.6) scale(-0.17 0.17) translate(-86 -986)">
+                <image
+                  href="/src/shared/uncle-figure/art/hand-idle.webp"
+                  width="203"
+                  height="996"
+                />
+                <image
+                  href="/src/shared/uncle-figure/art/wristband.webp"
+                  x="23.9"
+                  y="628.1"
+                  width="115"
+                  height="38.1"
+                  filter="url(#tint-right-knee)"
+                />
+              </g>
+              <g transform="translate(318 82) scale(-0.17 0.17) translate(-86 -986)">
+                <image
+                  href="/src/shared/uncle-figure/art/hand-idle.webp"
+                  width="203"
+                  height="996"
+                />
+                <image
+                  href="/src/shared/uncle-figure/art/wristband.webp"
+                  x="23.9"
+                  y="628.1"
+                  width="115"
+                  height="38.1"
+                  filter="url(#tint-right-hip)"
+                />
+              </g>
+              <!-- fall-pose:end -->
+            </svg>
+            <h3 class="step-name">息を合わせる</h3>
+            <p class="step-text">
+              合わないと、<wbr />おじさんは転ぶ。<wbr />転んだら<wbr />最初からやり直し
+            </p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="sec events" aria-labelledby="events-title">
+        <h2 id="events-title" class="sec-title">
+          <span class="sec-name">種目</span>
+        </h2>
+        <ol class="program">
+          <li class="program-row">
+            <span class="program-no">第一種目</span>
+            <span class="program-name">10m走</span>
+            <span class="program-note">障害物は無い。<wbr />4人の息だけが頼り</span>
+          </li>
+          <li class="program-row">
+            <span class="program-no">第二種目</span>
+            <span class="program-name">障害物競走</span>
+            <span class="program-note"
+              >ハードルと、<wbr />体操マットを重ねた<wbr />階段を越える</span
+            >
+          </li>
+          <li class="program-row program-extra">
+            <span class="program-no">番外</span>
+            <span class="program-name">駆け込み乗車</span>
+            <span class="program-note"
+              >朝の駅のホームで、<wbr />発車間際の電車に<wbr />駆け込む</span
+            >
+          </li>
+        </ol>
+        <h3 class="levels-title">おじさん</h3>
+        <ul class="program levels">
+          <li class="program-row">
+            <span class="program-name">ノーマル</span>
+            <span class="program-note">踏ん張って、<wbr />なんとか立っていられる</span>
+          </li>
+          <li class="program-row">
+            <span class="program-name"
+              >もっとふにゃふにゃ<span class="level-tag">上級者向け</span></span
+            >
+            <span class="program-note"
+              >踏ん張りがきかず、<wbr />すぐ腰からくずれる。<wbr />10m走で選べる</span
+            >
           </li>
         </ul>
-        <a class="button" href="/play">ルームコードを入れる</a>
       </section>
+
+      <section class="sec ai" aria-labelledby="ai-title">
+        <h2 id="ai-title" class="sec-title">
+          <span class="sec-name">AI の記録</span>
+        </h2>
+        <p class="ai-lead">
+          強化学習で、<wbr />おじさんの脚を<wbr />いちばんうまく動かしたときの<wbr />タイム。<wbr />ゴールすると、<wbr />ランキングに<wbr /><span
+            class="nobr"
+            >AI のタイム</span
+          >も並ぶ<wbr />（人の順位には数えない）。
+        </p>
+        <table class="board">
+          <caption>
+            10m走
+          </caption>
+          <tbody>
+            <tr class="board-ai">
+              <th scope="row">AI（ノーマル）</th>
+              <td>6<small>秒</small>80</td>
+            </tr>
+            <tr class="board-ai">
+              <th scope="row">AI<wbr />（もっとふにゃふにゃ）</th>
+              <td>7<small>秒</small>45</td>
+            </tr>
+            <tr class="board-you">
+              <th scope="row">4人のチーム</th>
+              <td>?<small>秒</small>??</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="sec scenes" aria-labelledby="scenes-title">
+        <h2 id="scenes-title" class="sec-title"><span class="sec-name">遊ぶ場面</span></h2>
+        <p class="scenes-lead">大きな画面が1つあり、<wbr />4人がそろえば遊べる。</p>
+        <dl class="scene-list">
+          <dt>初対面のアイスブレイク</dt>
+          <dd>転んでも、<wbr />みんなで笑える</dd>
+          <dt>飲み会・忘年会</dt>
+          <dd>順番待ちの人は、<wbr />スマホから野次を飛ばす</dd>
+          <dt>文化祭・イベントの展示</dt>
+          <dd>QR を読めば<wbr />すぐ遊べて、<wbr />交代も早い</dd>
+          <dt>老人ホーム</dt>
+          <dd>スマホを傾けるだけ。<wbr />少し体も動く</dd>
+        </dl>
+        <img
+          class="scenes-crowd"
+          src="/src/top/art/crowd-b.webp"
+          alt=""
+          width="640"
+          height="201"
+          loading="lazy"
+        />
+      </section>
+
+      <footer class="foot">
+        <ul class="links">
+          <li><a href="https://github.com/Tanakee/funyaoji">GitHub</a></li>
+          <li data-link="topaz" hidden><a href="">Topa'z</a></li>
+          <li class="for-pc"><a href="/screen">スクリーンを開く</a></li>
+        </ul>
+        <p class="tech-note">
+          <span>しくみ：</span><span>スマホの傾き →</span> <span>WebSocket →</span>
+          <span>Cloudflare の Durable Objects →</span> <span>スクリーンの物理演算（Rapier）</span>
+        </p>
+        <p class="credit">58ハッカソン2026 in 京都工芸繊維大学<wbr />（2026/11/28〜29）</p>
+      </footer>
     </main>
+    <script type="module" src="/src/top/lp.ts"></script>
   </body>
 </html>

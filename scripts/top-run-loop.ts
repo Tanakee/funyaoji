@@ -1,7 +1,7 @@
-// トップのページ（/）の3コマ目の、おじさんが走るループを書き出す（docs/screens.md の「トップ」）。
-// トップは JavaScript を読まないので、お手本の歩き方（demoGait）の1周期を CSS のキーフレームに焼き込む。
+// トップのページ（/）の先頭の一枚絵の、おじさんが走るループと、遊び方の3コマ目の転んだおじさんを書き出す（docs/screens.md の「トップ」）。
+// トップは物理演算を読まないので、お手本の歩き方（demoGait）の1周期を CSS のキーフレームに焼き込む。
 // 使い方：node scripts/top-run-loop.ts
-//   index.html の run-loop:start〜run-loop:end のあいだと、src/top/run-loop.css を書き直し、フォーマッターにかける。
+//   index.html の run-loop:start〜run-loop:end と fall-pose:start〜fall-pose:end のあいだ（すべての組）と、src/top/run-loop.css を書き直し、フォーマッターにかける。
 //   読み込む値（src/screen/game/ と src/shared/uncle-figure/ の、部品の置き方・関節・お手本の歩き方）を変えたら流し直す
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { DEMO_GAIT } from "../src/screen/game/ai/gait.ts";
 import { JOINT_SPECS, type PartName, type Pose } from "../src/screen/game/body.ts";
 import { demoGait } from "../src/screen/game/demo.ts";
 import { UNCLE_PLACEMENT } from "../src/screen/game/uncle-art/placement.ts";
-import { SEATS } from "../src/shared/joints.ts";
+import { JOINT_DISPLAY, SEATS } from "../src/shared/joints.ts";
 import type { Joint } from "../src/shared/messages.ts";
 import {
   DRAW_ORDER,
@@ -44,7 +44,13 @@ const HAND_X: Record<Joint, number> = {
 };
 /** 糸はこの長さの線を伸び縮みさせて描く。長さ 1 の線を scaleX で大きく伸ばすと、ブラウザが線の端をぼかす */
 const STRING_BASE = 200;
+/** 糸のたわみ（SVG の単位）。左の2本は左へ、右の2本は右へふくらませる。伸び縮みしても、たわみの幅は変わらない */
+const STRING_SAG = 7;
+const stringPath = (joint: Joint) =>
+  `M0 0Q${STRING_BASE / 2} ${joint.startsWith("left") ? STRING_SAG : -STRING_SAG} ${STRING_BASE} 0`;
 const HEAD_SRC = "/src/shared/uncle-figure/art/head-strain.webp";
+/** 手首の札の大きさ（SVG の単位） */
+const TAG = { width: 32, height: 13 };
 
 const ART = "/src/shared/uncle-figure/art";
 const LIMB_SRC = {
@@ -126,7 +132,20 @@ function runPose(t: number) {
   return { parts, inputs };
 }
 
-const frames = Array.from({ length: FRAMES }, (_, i) => runPose((i / FRAMES) * DEMO_GAIT.T));
+const gaitFrames = Array.from({ length: FRAMES }, (_, i) => runPose((i / FRAMES) * DEMO_GAIT.T));
+
+/** 足の裏のいちばん低い所の高さ。片脚が上がっているほど、左右の差が大きい */
+const footLift = ({ parts }: (typeof gaitFrames)[number]) =>
+  Math.abs(
+    Math.min(...imageCorners(parts.leftShin, "shin").map(({ y }) => y)) -
+      Math.min(...imageCorners(parts.rightShin, "shin").map(({ y }) => y)),
+  );
+// ループは、片脚がいちばん上がった形から始める。読み込んだ直後の絵が、まっすぐ立った形にならないように
+const firstFrame = gaitFrames.reduce(
+  (best, frame, i) => (footLift(frame) > footLift(gaitFrames[best]!) ? i : best),
+  0,
+);
+const frames = [...gaitFrames.slice(firstFrame), ...gaitFrames.slice(0, firstFrame)];
 
 function keyframes(name: string, at: (frame: (typeof frames)[number]) => string) {
   const steps = [...frames, frames[0]!].map(
@@ -187,10 +206,10 @@ push(`<g class="strings">`);
 SEATS.forEach((joint) => {
   push(`  <g class="run-string-${CLASS[joint]}">`);
   push(
-    `    <path class="string-outline" d="M0 0H${STRING_BASE}" vector-effect="non-scaling-stroke" />`,
+    `    <path class="string-outline" d="${stringPath(joint)}" vector-effect="non-scaling-stroke" />`,
   );
   push(
-    `    <path class="string" d="M0 0H${STRING_BASE}" vector-effect="non-scaling-stroke" style="stroke: var(--seat-${CLASS[joint]})" />`,
+    `    <path class="string" d="${stringPath(joint)}" vector-effect="non-scaling-stroke" style="stroke: var(--seat-${CLASS[joint]})" />`,
   );
   push(`  </g>`);
 });
@@ -260,19 +279,151 @@ SEATS.forEach((joint) => {
     `    <image href="${ART}/wristband.webp" x="${band.x}" y="${band.y}" width="${band.width}" height="${band.height}" filter="url(#tint-${CLASS[joint]})" />`,
   );
   push(`  </g>`);
+  // ロビーと同じ、受け持つ場所の札。手首の布の上に付ける
+  const tagY = r1((band.y - HAND.pinch.y) * handScale - TAG.height - 2);
+  const { name, textOnColor } = JOINT_DISPLAY[joint];
+  push(`  <g class="hand-tag">`);
+  push(
+    `    <rect x="${-TAG.width / 2}" y="${tagY}" width="${TAG.width}" height="${TAG.height}" rx="${TAG.height / 2}" style="fill: var(--seat-${CLASS[joint]})" />`,
+  );
+  push(
+    `    <text x="0" y="${r1(tagY + TAG.height / 2)}" style="fill: ${textOnColor}">${name}</text>`,
+  );
+  push(`  </g>`);
   push(`</g>`);
 });
 
+// 遊び方の3コマ目：息が合わずに、前へ転んだおじさん。動かさない1枚の絵
+const FALL_ANGLES: { torso: number } & Record<Joint, number> = {
+  torso: -1.45,
+  rightHip: 0.25,
+  leftHip: -0.15,
+  rightKnee: 1.5,
+  leftKnee: 0.2,
+};
+const fallParts = (() => {
+  const child = (parent: Pose, joint: Joint): Pose => {
+    const spec = JOINT_SPECS[joint];
+    const anchor = worldPoint(parent, spec.parentAnchor);
+    const rot = parent.rot + FALL_ANGLES[joint];
+    const offset = rotate(spec.childAnchor, rot);
+    return { x: anchor.x - offset.x, y: anchor.y - offset.y, rot };
+  };
+  const torso: Pose = { x: 0.2, y: 0, rot: FALL_ANGLES.torso };
+  const rightThigh = child(torso, "rightHip");
+  const leftThigh = child(torso, "leftHip");
+  const parts: Record<PartName, Pose> = {
+    torso,
+    rightThigh,
+    leftThigh,
+    rightShin: child(rightThigh, "rightKnee"),
+    leftShin: child(leftThigh, "leftKnee"),
+  };
+  const bottom = Math.min(
+    ...DRAW_ORDER.flatMap(({ part, slot }) => imageCorners(parts[part], slot)).map(({ y }) => y),
+  );
+  // 絵の端の透けた余白のぶん、地面に沈める
+  for (const part of Object.values(parts)) part.y -= bottom + 0.1;
+  return parts;
+})();
+/** 転んだあとの指先の高さ（0〜1）。ばらばらに引いたまま止まっている */
+const FALL_INPUTS: Record<Joint, number> = {
+  leftKnee: 0.9,
+  leftHip: 0.1,
+  rightKnee: 0.2,
+  rightHip: 1,
+};
+
+const fall: string[] = [];
+const pushFall = (line: string) => fall.push(indent + line);
+pushFall(
+  `<rect class="ground" x="0" y="${GROUND_Y}" width="${VIEW.width}" height="${VIEW.height - GROUND_Y}" />`,
+);
+pushFall(`<path class="track" d="M-60 ${GROUND_Y + 9}H${VIEW.width + 60}" />`);
+SEATS.forEach((joint) => {
+  const from = { x: svgX(HAND_X[joint]), y: HAND_Y - HAND_RISE * FALL_INPUTS[joint] };
+  const end = stringPoint(fallParts, joint);
+  const to = { x: svgX(end.x), y: svgY(end.y) };
+  // 糸はたるんで、下へたわむ
+  const d = `M${r1(from.x)} ${r1(from.y)}Q${r1((from.x + to.x) / 2 + (joint.startsWith("left") ? -8 : 8))} ${r1((from.y + to.y) / 2 + 12)} ${r1(to.x)} ${r1(to.y)}`;
+  pushFall(`<path class="string-outline" d="${d}" />`);
+  pushFall(`<path class="string" d="${d}" style="stroke: var(--seat-${CLASS[joint]})" />`);
+});
+{
+  let openPart: PartName | undefined;
+  for (const layer of DRAW_ORDER) {
+    const { part, slot } = layer;
+    const joint = "joint" in layer ? layer.joint : undefined;
+    if (openPart !== part) {
+      if (openPart) pushFall(`</g>`);
+      const pose = fallParts[part];
+      pushFall(
+        `<g transform="translate(${r1(svgX(pose.x))} ${r1(svgY(pose.y))}) rotate(${deg(pose.rot)})">`,
+      );
+      openPart = part;
+    }
+    const placement = IMAGE_TRANSFORMS[slot];
+    const size = PART_SIZES[slot];
+    const box = `x="${r1(-placement.anchorX * size.width * placement.scaleX * PER_METER)}" y="${r1(placement.anchorY * size.height * placement.scaleY * PER_METER)}" width="${r1(size.width * placement.scaleX * PER_METER)}" height="${r1(-size.height * placement.scaleY * PER_METER)}"`;
+    pushFall(
+      `  <g transform="translate(${r1(placement.x * PER_METER)} ${r1(-placement.y * PER_METER)}) rotate(${deg(placement.rotation)})">`,
+    );
+    if ((slot === "thigh" || slot === "shin") && joint) {
+      pushFall(
+        `    <image href="${LIMB_SRC[slot].base}" ${box} filter="url(#tint-${CLASS[joint]})" />`,
+      );
+      pushFall(`    <image href="${LIMB_SRC[slot].lines}" ${box} />`);
+    } else {
+      pushFall(
+        `    <image href="${slot === "head" ? `${ART}/head-fell.webp` : `${ART}/torso.webp`}" ${box} />`,
+      );
+    }
+    pushFall(`  </g>`);
+  }
+  pushFall(`</g>`);
+}
+SEATS.forEach((joint) => {
+  const end = stringPoint(fallParts, joint);
+  pushFall(
+    `<circle class="knot" cx="${r1(svgX(end.x))}" cy="${r1(svgY(end.y))}" r="4.5" style="fill: var(--seat-${CLASS[joint]})" />`,
+  );
+});
+SEATS.forEach((joint) => {
+  const direction = joint.startsWith("right") ? -1 : 1;
+  const x = r1(svgX(HAND_X[joint]));
+  const y = r1(HAND_Y - HAND_RISE * FALL_INPUTS[joint]);
+  pushFall(
+    `<g transform="translate(${x} ${y}) scale(${r1(direction * handScale * 1000) / 1000} ${r1(handScale * 1000) / 1000}) translate(${-HAND.pinch.x} ${-HAND.pinch.y})">`,
+  );
+  pushFall(
+    `  <image href="${ART}/hand-idle.webp" width="${HAND.width}" height="${HAND.height}" />`,
+  );
+  pushFall(
+    `  <image href="${ART}/wristband.webp" x="${band.x}" y="${band.y}" width="${band.width}" height="${band.height}" filter="url(#tint-${CLASS[joint]})" />`,
+  );
+  pushFall(`</g>`);
+});
+
+/** index.html の start〜end のあいだを、すべての組で lines に書き換える */
+function writeBlock(html: string, name: string, lines: string[]) {
+  const START = `<!-- ${name}:start -->`;
+  const END = `<!-- ${name}:end -->`;
+  const parts = html.split(START);
+  if (parts.length < 2) throw new Error(`index.html に ${name}:start と ${name}:end が無い`);
+  const body = `\n${indent}<!-- scripts/top-run-loop.ts が書く。手で直さない -->\n${lines.join("\n")}\n${indent}`;
+  return parts
+    .map((part, i) => {
+      if (i === 0) return part;
+      const to = part.indexOf(END);
+      if (to < 0) throw new Error(`index.html の ${name}:start に対応する ${name}:end が無い`);
+      return `${START}${body}${part.slice(to)}`;
+    })
+    .join("");
+}
 const htmlPath = new URL("index.html", ROOT);
-const html = readFileSync(htmlPath, "utf8");
-const START = "<!-- run-loop:start -->";
-const END = "<!-- run-loop:end -->";
-const from = html.indexOf(START);
-const to = html.indexOf(END);
-if (from < 0 || to < from) throw new Error("index.html に run-loop:start と run-loop:end が無い");
 writeFileSync(
   htmlPath,
-  `${html.slice(0, from + START.length)}\n${indent}<!-- scripts/top-run-loop.ts が書く。手で直さない -->\n${svg.join("\n")}\n${indent}${html.slice(to)}`,
+  writeBlock(writeBlock(readFileSync(htmlPath, "utf8"), "run-loop", svg), "fall-pose", fall),
 );
 
 // 足が地面を後ろへ送る速さ（SVG の単位/秒）。地面の線の点線を同じ速さで流す
@@ -293,7 +444,7 @@ const dashCount = Math.max(1, Math.round((stanceSpeed * LOOP_SEC) / 44));
 const dashPeriod = r1((stanceSpeed * LOOP_SEC) / dashCount);
 
 const css: string[] = [
-  "/* トップの遊び方の3コマ目で、おじさんが走るループ。scripts/top-run-loop.ts が書く。手で直さない */",
+  "/* トップの先頭の一枚絵で、おじさんが走るループ。scripts/top-run-loop.ts が書く。手で直さない */",
   '.run [class*="run-"] {',
   "  transform-box: view-box;",
   "  transform-origin: 0 0;",
