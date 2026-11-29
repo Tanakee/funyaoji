@@ -238,6 +238,7 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* 上は手首の札があるので、下の地面の帯に置く */
@@ -763,5 +764,178 @@
   }
   .solo-result .certificate-time {
     font-size: 44px;
+  }
+}
+
+/*
+ * 関節のボタンの案 a・b（?pad=、soloPad.ts）。スマホの大きな札だけに使い、PC の横長の画面はキーの札のまま。
+ * 4人で遊ぶときの1人ひとりのスマホの画面に見立て、上に部位の色の名前の帯、その下に糸を持つ手と部位の絵を出す
+ */
+@media (orientation: landscape) and (max-height: 480px), (orientation: portrait) {
+  .solo-controls:not([data-pad="c"]) .solo-key {
+    /* 手と部位の絵（src/phone/puppeteer.css）が読む色 */
+    --figure-line: var(--color-ink);
+    --inactive-soft: #e9e1d5;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0;
+    width: var(--pad-w);
+    height: var(--pad-h);
+    padding: 0;
+    overflow: hidden;
+    background: var(--color-surface);
+    box-shadow: 4px 4px 0 var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* 押している間は、札を沈め、地を部位の色に薄く染める（絵の部位の色が埋もれないように） */
+  .solo-controls:not([data-pad="c"]) .solo-key[data-pressed] {
+    background: color-mix(in srgb, var(--joint-color) 28%, var(--color-surface));
+    box-shadow: none;
+    transform: translate(4px, 4px);
+  }
+  .solo-key-name {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 4px 2px;
+    border-bottom: 3px solid var(--color-ink);
+    background: var(--joint-color);
+    color: var(--joint-text);
+    font: 700 var(--pad-font) / 1.1 var(--font-body);
+    white-space: nowrap;
+  }
+  /* 指で触らない端末（PC の画面を狭くしたときなど）だけ、キーの字を小さく添える */
+  .solo-key-name kbd {
+    min-width: 0;
+    padding: 0 0.3em;
+    border-width: 1.5px;
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font: 900 0.9em / 1.1 var(--font-display);
+  }
+  .solo-puppet {
+    position: relative;
+    display: block;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .solo-puppet img {
+    -webkit-user-drag: none;
+  }
+  /* 案 b は押した・離したの2つだけなので、手の上げ下げを短くつなぐ */
+  .solo-controls[data-pad="b"] .puppet-hand {
+    transition: transform 70ms ease-out;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  .solo-controls {
+    --pad-w: 82px;
+    --pad-h: 132px;
+    --pad-font: 13px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
+  .solo-controls {
+    --pad-w: 68px;
+    --pad-h: 112px;
+    --pad-font: 12px;
+  }
+}
+
+@media (orientation: portrait) {
+  html[data-solo]:has(.solo-controls:not([data-pad="c"])) {
+    /* 手と部位の絵を入れるので、キーの字の札より縦に長くする */
+    --key-h: clamp(120px, calc(var(--solo-vh) * 0.24), 214px);
+  }
+  .solo-controls {
+    --pad-w: var(--key-w);
+    --pad-h: var(--key-h);
+    --pad-font: min(15px, calc(var(--key-w) * 0.18));
+  }
+}
+
+/* スマホの「あそびかた」（案 a・b）。プレイ中の4つの札と同じ並び・色で、部位の名前の帯と動き方を並べる */
+.solo-guide.solo-guide-pad > p {
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.solo-guide-pad ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 札と同じに、左の脚と右の脚の組の間を少し空ける */
+.solo-guide-pad li:nth-child(2) {
+  margin-inline-end: 4px;
+}
+
+.solo-guide-pad li:nth-child(3) {
+  margin-inline-start: 4px;
+}
+
+.solo-guide-pad li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.solo-guide-pad li span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  padding: 3px 0 4px;
+  border: 2px solid var(--color-ink);
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.solo-guide-pad li kbd {
+  min-width: 0;
+  padding: 0 0.25em;
+  border-width: 1.5px;
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: 900 0.85em / 1.1 var(--font-display);
+}
+
+.solo-guide-pad small {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 568×320 のような幅の狭い横向き */
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
+  .solo-guide.solo-guide-pad > p {
+    font-size: 11px;
+  }
+  .solo-guide-pad ul {
+    gap: 2px 4px;
+  }
+  .solo-guide-pad li span {
+    font-size: 12px;
+  }
+  .solo-guide-pad small {
+    font-size: 11px;
   }
 }

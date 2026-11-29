@@ -164,6 +164,8 @@ export interface DebugState {
 /** 画面に出す値。変わったときだけ新しいオブジェクトにする */
 export interface ScreenView {
   solo: boolean;
+  /** ひとりで遊ぶとき、上の手首の札にキーの字を出すか（無いときは出す）。指で触る端末で、字の無いボタンにしたときは出さない */
+  soloKeyLabels?: boolean;
   soloRecord?: SoloRecord & { demo: boolean };
   room: RoomState;
   flow: Flow;
@@ -270,7 +272,7 @@ export function seatsOf(view: ScreenView): Seats {
         moveName: false,
         ready: false,
         state: { kind: "joined", active: true },
-        key: KEYBOARD_KEYS[joint].label,
+        key: view.soloKeyLabels === false ? undefined : KEYBOARD_KEYS[joint].label,
       };
     }
     if (view.joints.includes(joint)) {
@@ -431,7 +433,7 @@ export class ScreenSession {
     debugEnabled = new URLSearchParams(location.search).has("debug"),
     audio?: ScreenAudio,
     mock?: ResultMock,
-    options: { solo?: boolean } = {},
+    options: { solo?: boolean; soloKeyLabels?: boolean } = {},
   ) {
     this.stage = stage;
     this.mock = mock;
@@ -441,6 +443,7 @@ export class ScreenSession {
     this.view = {
       ...this.view,
       solo,
+      ...(options.soloKeyLabels === false ? { soloKeyLabels: false } : {}),
       mode: query.get("stage") === "station" ? "station" : "normal",
       debug: { enabled: !solo && debugEnabled, autoplay: false },
     };

@@ -8,6 +8,13 @@ import { Certificate, Record } from "./ResultScreen.tsx";
 import { theoryTimeMs } from "./resultRows.ts";
 import type { ScreenSession, ScreenView } from "./session.ts";
 import { readSoloBest, soloBestOf, type SoloBest } from "./soloBest.ts";
+import {
+  PHONE_LAYOUT_QUERY,
+  showsKeyLetters,
+  TOUCH_QUERY,
+  useMediaQuery,
+  type SoloPad,
+} from "./soloPad.ts";
 
 function formatBest(best: SoloBest | undefined): string {
   if (!best) return "まだありません";
@@ -70,8 +77,44 @@ function SoloScores({
   );
 }
 
-export function SoloLobby({ session, view }: { session: ScreenSession; view: ScreenView }) {
+/**
+ * スマホの「あそびかた」。キーの字は出さず、プレイ中の下の4つの札と同じ並び・色で、部位の名前の帯と動き方を並べる
+ */
+function PadGuide({ letters }: { letters: boolean }) {
+  return (
+    <section className="solo-card solo-guide solo-guide-pad">
+      <h2>あそびかた</h2>
+      <p>プレイ中は画面の下の4つの札を押す。押している間だけ、同じ色の手が糸を引く</p>
+      <ul>
+        {SEATS.map((joint) => {
+          const { name, color, textOnColor } = JOINT_DISPLAY[joint];
+          return (
+            <li key={joint}>
+              <span style={{ backgroundColor: color, color: textOnColor }}>
+                {name}
+                {letters && <kbd>{KEYBOARD_KEYS[joint].label}</kbd>}
+              </span>
+              <small>{joint.endsWith("Hip") ? "前に振る" : "曲げる"}</small>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+export function SoloLobby({
+  session,
+  view,
+  pad,
+}: {
+  session: ScreenSession;
+  view: ScreenView;
+  pad: SoloPad;
+}) {
   const { best } = readSoloBest(() => localStorage, view.mode);
+  const phone = useMediaQuery(PHONE_LAYOUT_QUERY);
+  const touch = useMediaQuery(TOUCH_QUERY);
   return (
     <main className="overlay solo-lobby">
       <header className="solo-heading">
@@ -82,29 +125,33 @@ export function SoloLobby({ session, view }: { session: ScreenSession; view: Scr
         <EventBoard session={session} view={view} />
         <SoloScores mode={view.mode} best={best} />
       </div>
-      <section className="solo-card solo-guide">
-        <h2>あそびかた</h2>
-        <div className="solo-guide-body">
-          <UncleFigure pose="standing" />
-          <ul>
-            {SEATS.map((joint) => {
-              const { name, color, textOnColor } = JOINT_DISPLAY[joint];
-              return (
-                <li key={joint}>
-                  <kbd style={{ backgroundColor: color, color: textOnColor }}>
-                    {KEYBOARD_KEYS[joint].label}
-                  </kbd>
-                  <span>
-                    {name}
-                    <small>{joint.endsWith("Hip") ? "押すと前に振る" : "押すと曲げる"}</small>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-        <p>スマホやタブレットは、画面の下の左右の角のボタンを親指で押す</p>
-      </section>
+      {phone && pad !== "c" ? (
+        <PadGuide letters={showsKeyLetters(pad, touch)} />
+      ) : (
+        <section className="solo-card solo-guide">
+          <h2>あそびかた</h2>
+          <div className="solo-guide-body">
+            <UncleFigure pose="standing" />
+            <ul>
+              {SEATS.map((joint) => {
+                const { name, color, textOnColor } = JOINT_DISPLAY[joint];
+                return (
+                  <li key={joint}>
+                    <kbd style={{ backgroundColor: color, color: textOnColor }}>
+                      {KEYBOARD_KEYS[joint].label}
+                    </kbd>
+                    <span>
+                      {name}
+                      <small>{joint.endsWith("Hip") ? "押すと前に振る" : "押すと曲げる"}</small>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          <p>スマホやタブレットは、画面の下の左右の角のボタンを親指で押す</p>
+        </section>
+      )}
       <div className="solo-actions">
         <button
           type="button"

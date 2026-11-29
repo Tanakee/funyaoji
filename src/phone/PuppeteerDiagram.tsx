@@ -64,8 +64,8 @@ const HANDS = {
   },
 };
 const BAND = { width: 199, height: 66, left: 40, right: 197.5, y: 34.5 };
-const THIGH = { width: 140, height: 376, fill: ART.thighFill, lines: ART.thighLines };
-const SHIN = { width: 173, height: 293, fill: ART.shinFill, lines: ART.shinLines };
+export const THIGH = { width: 140, height: 376, fill: ART.thighFill, lines: ART.thighLines };
+export const SHIN = { width: 173, height: 293, fill: ART.shinFill, lines: ART.shinLines };
 
 function TintedArt({ fill, lines }: { fill: string; lines: string }) {
   const mask = `url("${fill}")`;
@@ -77,7 +77,8 @@ function TintedArt({ fill, lines }: { fill: string; lines: string }) {
   );
 }
 
-function Pose({ pose }: { pose: HandPose }) {
+// ひとりで遊ぶページの関節のボタン（src/screen/ui/SoloPuppet.tsx）も、この手と部位の絵を使う
+export function Pose({ pose }: { pose: HandPose }) {
   const { hand, arm, width, height, finger, wrist } = HANDS[pose];
   const handWidth = width * HAND_SCALE;
   // どちらの絵でも、糸をつまむ位置を手のグループの原点にそろえる。
@@ -114,7 +115,7 @@ function Pose({ pose }: { pose: HandPose }) {
   );
 }
 
-function LegPart({
+export function LegPart({
   art,
   faint = false,
   transform,

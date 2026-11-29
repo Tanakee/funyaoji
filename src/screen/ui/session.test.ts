@@ -2522,6 +2522,27 @@ describe("ひとりで遊ぶ", () => {
     expect(submitRanking).not.toHaveBeenCalled();
   });
 
+  it("字の無いボタンにしたときは、上の手首の札にキーの字を出さず、部位の名前だけにする", async () => {
+    const session = new ScreenSession({} as HTMLElement, false, undefined, undefined, {
+      solo: true,
+      soloKeyLabels: false,
+    });
+    session.open();
+    session.begin();
+    await vi.advanceTimersByTimeAsync(0);
+    const seats = seatsOf(session.getSnapshot());
+    for (const joint of JOINTS) {
+      expect(seats[joint]).toMatchObject({ showName: true, state: { kind: "joined" } });
+      expect(seats[joint].key).toBeUndefined();
+    }
+    // キーは見せないだけで、押せば今までどおり効く
+    fire("keydown", "KeyQ");
+    frames(2);
+    expect(session.readInput("rightHip")).toBe(0.8);
+    fire("keyup", "KeyQ");
+    session.dispose();
+  });
+
   it("4人で遊ぶスクリーンはデバッグなしだとキーで関節を動かさない", async () => {
     const session = await open(undefined, "テスト", false);
     const view = session.getSnapshot();
