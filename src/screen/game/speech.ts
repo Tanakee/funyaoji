@@ -1,4 +1,4 @@
-import { SPEECH_LINES } from "../../shared/speech-lines.ts";
+import { SPEECH_LINES, STATION_SPEECH_LINES } from "../../shared/speech-lines.ts";
 import { SIT_MS } from "./sim.ts";
 import type { GameResult } from "./types.ts";
 
@@ -39,16 +39,20 @@ export function speechTrigger(result: GameResult, sittingMs: number): SpeechTrig
   return sittingMs >= SIT_MS ? "sat" : "fell";
 }
 
+type SpeechTable = Record<SpeechTrigger, readonly [string, ...string[]]>;
+
 export class SpeechPicker {
   private readonly decks = new Map<SpeechTrigger, { bag: string[]; last: string }>();
   private readonly random: () => number;
+  private readonly lines: SpeechTable;
 
-  constructor(random: () => number = Math.random) {
+  constructor(random: () => number = Math.random, lines: SpeechTable = SPEECH.lines) {
     this.random = random;
+    this.lines = lines;
   }
 
   next(trigger: SpeechTrigger): string {
-    const lines = SPEECH.lines[trigger];
+    const lines = this.lines[trigger];
     const deck = this.decks.get(trigger);
     if (!deck) {
       const [first, ...rest] = lines;
@@ -61,7 +65,7 @@ export class SpeechPicker {
       this.shuffle(deck.bag);
       const lastIndex = deck.bag.length - 1;
       // 使い切った直後も、直前の台詞を続けて出さない
-      if (deck.bag[lastIndex] === deck.last) {
+      if (lastIndex > 0 && deck.bag[lastIndex] === deck.last) {
         const swap = Math.floor(this.random() * lastIndex);
         [deck.bag[lastIndex], deck.bag[swap]] = [deck.bag[swap], deck.bag[lastIndex]];
       }
@@ -80,9 +84,9 @@ export class SpeechPicker {
 
 export const SPEECH_CHARS = [
   ...new Set(
-    Array.from(Object.values(SPEECH.lines).flat().join("")).filter(
-      (char) => char.charCodeAt(0) > 127,
-    ),
+    Array.from(
+      [...Object.values(SPEECH.lines), ...Object.values(STATION_SPEECH_LINES)].flat().join(""),
+    ).filter((char) => char.charCodeAt(0) > 127),
   ),
 ].join("");
 

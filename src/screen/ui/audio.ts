@@ -1,10 +1,12 @@
 /** Web Audio で音声ファイルを再生し、ファイルを使えないときは合成音を鳴らす。 */
+import { STATION_DEPARTURE_DELAY_MS } from "../game/station-motion.ts";
 import {
   EFFECT_LAYERS,
   SOUND_FILES,
   type SoundEffect,
   type SoundFile,
   type SoundSlot,
+  type StationSoundEffect,
 } from "./sounds.ts";
 
 export type { SoundEffect } from "./sounds.ts";
@@ -13,7 +15,12 @@ type SoundSource = "file" | "synth";
 type SlotState = "loading" | "ready" | "failed";
 interface AudioDebug {
   slots: Record<SoundSlot, SlotState>;
-  log: { effect: SoundEffect | "bgm"; slot: SoundSlot; source: SoundSource; atMs: number }[];
+  log: {
+    effect: SoundEffect | "bgm";
+    slot: SoundSlot | StationSoundEffect;
+    source: SoundSource;
+    atMs: number;
+  }[];
 }
 
 declare global {
@@ -42,6 +49,9 @@ const FALL_NOTES: readonly Note[] = [
   [0, 330, 0.4, 82.41],
   [0.1, 196, 0.35, 65.41],
 ];
+// 電鈴は高い2音を50msごとに交互に鳴らす
+const bell = (pulses: number): Note[] =>
+  Array.from({ length: pulses }, (_, i) => [i * 0.05, i % 2 === 0 ? 1568 : 1976, 0.05]);
 const EFFECTS: Record<SoundEffect, readonly Note[]> = {
   join: [
     [0, 659.25, 0.1],
@@ -61,6 +71,8 @@ const EFFECTS: Record<SoundEffect, readonly Note[]> = {
   ],
   fell: FALL_NOTES,
   sat: FALL_NOTES,
+  stationGoal: [...bell(24), [0.35, 988, 0.15], [0.5, 784, 0.35]],
+  stationDeparture: bell(16),
 };
 // 120 BPM、8小節。跳ねる短いメロディーとベースを低い音量で繰り返す。
 const MELODY = [
@@ -149,15 +161,17 @@ export class ScreenAudioPlayer implements ScreenAudio {
     // resume が完了する前でも、最初の操作で始まるカウントダウンは予約する。
     if (!ctx || this.disposed || this.muted || (ctx.state !== "running" && !this.resuming)) return;
     const now = ctx.currentTime;
+    if (effect === "stationGoal" || effect === "stationDeparture") {
+      const at = now + (effect === "stationDeparture" ? STATION_DEPARTURE_DELAY_MS / 1000 : 0);
+      this.playSynth(effect, effect, at);
+      return;
+    }
     EFFECT_LAYERS[effect].forEach(({ slot, delayS }, index) => {
       const at = now + delayS;
       if (this.playFile(ctx, slot, at)) {
         this.logPlayback(effect, slot, "file", at);
       } else if (index === 0) {
-        for (const [offset, frequency, duration, end] of EFFECTS[effect]) {
-          this.note(at + offset, frequency, duration, 0.13, false, end);
-        }
-        this.logPlayback(effect, slot, "synth", at);
+        this.playSynth(effect, slot, at);
       }
     });
   }
@@ -242,9 +256,16 @@ export class ScreenAudioPlayer implements ScreenAudio {
     if (slot === "bgm" && this.musicSource === "synth") this.syncMusic();
   }
 
+  private playSynth(effect: SoundEffect, slot: SoundSlot | StationSoundEffect, at: number): void {
+    for (const [offset, frequency, duration, end] of EFFECTS[effect]) {
+      this.note(at + offset, frequency, duration, 0.13, false, end);
+    }
+    this.logPlayback(effect, slot, "synth", at);
+  }
+
   private logPlayback(
     effect: SoundEffect | "bgm",
-    slot: SoundSlot,
+    slot: SoundSlot | StationSoundEffect,
     source: SoundSource,
     at: number,
   ): void {

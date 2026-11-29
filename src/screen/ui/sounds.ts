@@ -34,17 +34,13 @@ export const SOUND_FILES: Record<SoundSlot, SoundFile> = {
   groan: { url: audioUrl("sfx/crowd-aa.mp3"), gain: 0.6 },
 };
 
-export type SoundEffect =
-  | "join"
-  | "countdown"
-  | "countdownLast"
-  | "start"
-  | "goal"
-  | "fell"
-  | "sat";
+type FileEffect = "join" | "countdown" | "countdownLast" | "start" | "goal" | "fell" | "sat";
+
+export type StationSoundEffect = "stationGoal" | "stationDeparture";
+export type SoundEffect = FileEffect | StationSoundEffect;
 
 // 最初の音だけ、ファイルを使えないときに合成音で鳴らす。
-export const EFFECT_LAYERS: Record<SoundEffect, readonly { slot: SoundSlot; delayS: number }[]> = {
+export const EFFECT_LAYERS: Record<FileEffect, readonly { slot: SoundSlot; delayS: number }[]> = {
   join: [{ slot: "join", delayS: 0 }],
   countdown: [{ slot: "countdown", delayS: 0 }],
   countdownLast: [{ slot: "countdownLast", delayS: 0 }],

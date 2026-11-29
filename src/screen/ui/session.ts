@@ -529,7 +529,10 @@ export class ScreenSession {
         container: this.stage,
         inputs: this.inputs,
         // 転倒・座り込みの音は、結果に移る前の、終わった瞬間に鳴らす。座り込みは「ドサッ」の音にする
-        onImpact: (outcome) => this.audio.play(outcome),
+        onImpact: (outcome) => {
+          this.audio.play(outcome);
+          if (this.view.mode === "station") this.audio.play("stationDeparture");
+        },
         onEnd: (result, speech) => {
           if (this.view.flow.kind !== "playing") return;
           this.update({ speech });
@@ -1223,7 +1226,7 @@ export class ScreenSession {
       case "finish":
         // ゴールの音は FINISH と一緒に鳴らす
         clearTimeout(this.countdownTimer);
-        this.audio.play("goal");
+        this.audio.play(this.view.mode === "station" ? "stationGoal" : "goal");
         this.countdownTimer = setTimeout(() => {
           this.game?.stop({ showResult: true });
           this.dispatch({ type: "finished" });

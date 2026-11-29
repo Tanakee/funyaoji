@@ -1741,6 +1741,34 @@ describe("ScreenSession", () => {
     },
   );
 
+  it("駅ではゴール音を差し替え、転倒と座り込みの音に発車ベルを重ねる", async () => {
+    const audio = {
+      unlock: vi.fn(),
+      play: vi.fn(),
+      setPlaying: vi.fn(),
+      setMuted: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const session = await open(audio);
+    session.setMode("station");
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    game.onEnd({ outcome: "goal", distanceM: 10, timeMs: 4000 });
+    expect(audio.play).toHaveBeenLastCalledWith("stationGoal");
+    expect(audio.play).not.toHaveBeenCalledWith("goal");
+    await vi.advanceTimersByTimeAsync(FINISH_MS);
+    for (const outcome of ["fell", "sat"] as const) {
+      press("KeyR");
+      await vi.advanceTimersByTimeAsync(1500);
+      game.onImpact?.(outcome);
+      expect(audio.play.mock.calls.slice(-2)).toEqual([[outcome], ["stationDeparture"]]);
+      const sounds = audio.play.mock.calls.length;
+      game.onEnd({ outcome, distanceM: 1 });
+      expect(audio.play).toHaveBeenCalledTimes(sounds);
+    }
+    session.dispose();
+  });
+
   it("ロビーのクリックでも音を有効にでき、切断の結果で BGM を止める", async () => {
     const audio = {
       unlock: vi.fn(),

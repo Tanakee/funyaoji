@@ -38,7 +38,13 @@ import { createCourseView } from "./course-view.ts";
 import type { Stage } from "./stage.ts";
 import { createStageBackdrop } from "./stage-backdrop.ts";
 import { createStationCourseView } from "./station-course-view.ts";
-import { bottomRightControlsLeft, SCREEN_LAYOUT, screenScale } from "./layout.ts";
+import { STATION_NOTICE } from "./station-motion.ts";
+import {
+  bottomRightControlsLeft,
+  parseResultLayout,
+  SCREEN_LAYOUT,
+  screenScale,
+} from "./layout.ts";
 import { MOMENT_CHARS, createMomentsView } from "./moments-view.ts";
 import type { MomentFrame, SfxStyle } from "./moments.ts";
 import { createPuppeteer } from "./puppeteer.ts";
@@ -116,6 +122,8 @@ function hudFontName(state: FontState): string {
 // ここに無い字は、代替フォントで描かれることがある
 const BODY_CHARS = `0123456789 mQWOPスタートゴール左右ひざももあと秒OK!ハードル階段${SUPPORT.cut.text}`;
 
+const STATION_BODY_CHARS = `段差${Object.values(STATION_NOTICE).join("")}`;
+
 async function loadViewFonts(): Promise<boolean> {
   try {
     await fontsReady();
@@ -125,8 +133,11 @@ async function loadViewFonts(): Promise<boolean> {
         `${display.weight} 64px ${display.family}`,
         `0123456789.m秒${SPEECH_CHARS}${MOMENT_CHARS}`,
       ),
-      document.fonts.load(`${body.weight} 24px ${body.family}`, BODY_CHARS),
-      document.fonts.load(`${body.strongWeight} 24px ${body.family}`, BODY_CHARS),
+      document.fonts.load(`${body.weight} 24px ${body.family}`, BODY_CHARS + STATION_BODY_CHARS),
+      document.fonts.load(
+        `${body.strongWeight} 24px ${body.family}`,
+        BODY_CHARS + STATION_BODY_CHARS,
+      ),
     ]);
     return faces.every((face) => face.length > 0);
   } catch {
@@ -302,7 +313,7 @@ export async function createView(
   const observer = new ResizeObserver(() => app.queueResize());
   observer.observe(container);
 
-  const backdrop = createStageBackdrop(app.renderer);
+  const backdrop = createStageBackdrop(app.renderer, label);
   let stage: Stage = "schoolyard";
   // setStage と setCourse はどちらが先に来てもよいように、最後のコースを覚えて、ステージが変わったら描き直す
   let courseBlocks: readonly Block[] = [];
@@ -471,6 +482,7 @@ export async function createView(
     moments.overlay,
     bubble.container,
     moments.confetti,
+    backdrop.noticeLayer,
     hud,
     route,
   );
@@ -514,6 +526,7 @@ export async function createView(
     moments.rebuildTexts();
     course.rebuildTexts();
     stationCourse.rebuildTexts();
+    backdrop.rebuildTexts();
   }
   if (fontState === "timeout") {
     void fontsLoaded.then((loaded) => {
@@ -524,6 +537,7 @@ export async function createView(
   const camera = new Camera();
   let playing = false;
   let resultScene = false;
+  const resultLayout = parseResultLayout(location.search);
   function setScene(scene: Scene, nowMs = performance.now()): void {
     playing = scene === "playing";
     resultScene = scene === "result";
@@ -562,7 +576,11 @@ export async function createView(
       outcome: state.result?.outcome,
     };
     backdrop.update(frame);
-    if (stage === "station") stationCourse.layout({ screenX, groundY, ui });
+    if (stage === "station") {
+      stationCourse.layout({ screenX, groundY, ui });
+      // B の横長の賞状と記録の札を避ける
+      backdrop.noticeLayer.y = resultScene && resultLayout === "b" ? 200 * ui : 0;
+    }
     const shake = (moment.impact?.shakePx ?? 0) * ui;
     scenery.x = shake;
 

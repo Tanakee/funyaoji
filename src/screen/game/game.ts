@@ -1,5 +1,6 @@
 // ゲームの組み立て。物理（Sim）を固定の刻みで進め、描画（View）に渡し、終わりを 1 回だけ知らせる
 import type { Joint, Mode } from "../../shared/messages.ts";
+import { STATION_SPEECH_LINES } from "../../shared/speech-lines.ts";
 import type { Expression } from "./art.ts";
 import type { Pose } from "./body.ts";
 import type { Scene } from "./camera.ts";
@@ -76,6 +77,7 @@ export async function createGame({
     onStep: step,
   });
   const picker = new SpeechPicker();
+  const stationPicker = new SpeechPicker(Math.random, STATION_SPEECH_LINES);
   let sim = new Sim();
   let practicing = false;
   // いまの走りか練習のモード。reset と practice で物理演算（Sim）に渡す
@@ -154,7 +156,12 @@ export async function createGame({
       ending = {
         // 後ろに倒れても、記録と画面の距離は 0 m より下にしない（docs/game.md の「距離」）
         result: { ...result, distanceM: Math.max(0, result.distanceM) },
-        speech: SPEECH.showOn[trigger] ? picker.next(trigger) : undefined,
+        speech:
+          mode === "station"
+            ? stationPicker.next(trigger)
+            : SPEECH.showOn[trigger]
+              ? picker.next(trigger)
+              : undefined,
         spoken: false,
       };
       moments.finish(result.outcome, nowMs);

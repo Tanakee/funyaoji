@@ -19,12 +19,18 @@ import {
 } from "./backdrop.ts";
 import { GOAL_M } from "./sim.ts";
 import { loadStationArt, type StationArt } from "./station-load.ts";
+import { stationMotion } from "./station-motion.ts";
+import { createStationNotice, type StationLabel } from "./station-notice.ts";
 
 const { paper, paperGrainA, camel, face, ink } = BACKDROP_COLORS;
 const TRAIN_DOOR_CENTER_M = 9.85;
-const TRAIN_DOOR_CENTER_PX = (383 + 492) / 2;
-const TRAIN_PX_PER_M = (492 - 383) / 1.3;
+const DOOR_OPENING = { left: 383, right: 492 };
+/** 戸の絵の上下の端（アトラスの train の座標）。閉まった戸で、扉の枠と敷居まで覆い、中のおじさんの足も隠す */
+const DOOR_LEAF = { top: 203, bottom: 423 };
+const TRAIN_DOOR_CENTER_PX = (DOOR_OPENING.left + DOOR_OPENING.right) / 2;
+const TRAIN_PX_PER_M = (DOOR_OPENING.right - DOOR_OPENING.left) / 1.3;
 const TRAIN_SILL_Y = 418;
+const TRAIN_LEFT_M = TRAIN_DOOR_CENTER_M - TRAIN_DOOR_CENTER_PX / TRAIN_PX_PER_M;
 const GATE_PX_PER_M = 160;
 const WHITE_LINE_Y = 78;
 
@@ -41,35 +47,55 @@ function addPiece(
   root.addChild(piece);
 }
 
+declare global {
+  interface Window {
+    __funyaojiStation?: Pick<ReturnType<typeof stationMotion>, "door" | "trainX" | "notice">;
+  }
+}
+
 function createStationTrain(front: RenderLayer) {
   const node = new Container();
-  const leftDoor = new Sprite({
-    x: 383 - TRAIN_DOOR_CENTER_PX,
-    y: 203 - TRAIN_SILL_Y,
-    visible: false,
-  });
-  const rightDoor = new Sprite({
-    x: 437 - TRAIN_DOOR_CENTER_PX,
-    y: 203 - TRAIN_SILL_Y,
-    visible: false,
-  });
-  node.addChild(leftDoor, rightDoor);
+  const doors = new Container({ visible: false });
+  const y = DOOR_LEAF.top - TRAIN_SILL_Y;
+  const leftDoor = new Sprite({ y });
+  const rightDoor = new Sprite({ y });
+  const opening = new Graphics()
+    .rect(
+      DOOR_OPENING.left - TRAIN_DOOR_CENTER_PX,
+      DOOR_LEAF.top - TRAIN_SILL_Y,
+      DOOR_OPENING.right - DOOR_OPENING.left,
+      DOOR_LEAF.bottom - DOOR_LEAF.top,
+    )
+    .fill(0xffffff);
+  doors.addChild(opening, leftDoor, rightDoor);
+  doors.mask = opening;
+  node.addChild(doors);
+  let hasTrainArt = false;
+
   return {
     node,
-    leftDoor,
-    rightDoor,
-    // 描画順だけを変え、戸の位置と拡大率は電車の Container に従わせる
-    setDoorLayer(layer: "back" | "front") {
-      if (layer === "front") front.attach(leftDoor, rightDoor);
-      else front.detach(leftDoor, rightDoor);
+    update(close: number, goal: boolean, trainX: number, frame: BackdropFrame) {
+      // 描画順だけを変え、開口のマスクも戸と一緒に動かす
+      if (goal) front.attach(doors);
+      else front.detach(doors);
+      node.x = trainX * TRAIN_PX_PER_M;
+      node.visible =
+        hasTrainArt && frame.worldOriginX + (TRAIN_LEFT_M + trainX) * frame.pxPerM <= frame.width;
+      doors.visible = close > 0;
+      leftDoor.x = DOOR_OPENING.left - TRAIN_DOOR_CENTER_PX - leftDoor.width * (1 - close);
+      rightDoor.x = DOOR_OPENING.right - TRAIN_DOOR_CENTER_PX - rightDoor.width * close;
     },
     setArt({ train, doorLeafLeft, doorLeafRight }: StationArt) {
       if (!train) return;
       const body = new Sprite({ texture: train, x: -TRAIN_DOOR_CENTER_PX });
       body.anchor.set(0, TRAIN_SILL_Y / train.height);
       node.addChildAt(body, 0);
+      hasTrainArt = true;
       if (doorLeafLeft) leftDoor.texture = doorLeafLeft;
       if (doorLeafRight) rightDoor.texture = doorLeafRight;
+    },
+    destroy() {
+      front.detach(doors);
     },
   };
 }
@@ -107,13 +133,17 @@ function createCommuterTile(renderer: Renderer, art: StationArt) {
   return bakeStationLayer(renderer, root, 780, height);
 }
 
-export function createStationBackdrop(renderer: Renderer): Backdrop & {
-  train: ReturnType<typeof createStationTrain>;
+export function createStationBackdrop(
+  renderer: Renderer,
+  label: StationLabel,
+): Backdrop & {
+  notice: ReturnType<typeof createStationNotice>;
 } {
   const back = new Container();
   const ground = new Container();
   const front = new RenderLayer();
   const train = createStationTrain(front);
+  const notice = createStationNotice(label);
   // 配置の更新と発車時の移動を別の Container に持たせる
   const trainPlacement = new Container();
   trainPlacement.addChild(train.node);
@@ -171,12 +201,29 @@ export function createStationBackdrop(renderer: Renderer): Backdrop & {
     [roof, 0.12, 290],
     [commuters, 0.3, 370],
   ] as const;
+  let lastOutcome: BackdropFrame["outcome"];
+  let outcomeAt = 0;
   return {
     back,
     ground,
     front,
-    train,
-    update({ width, height, ui, groundY, pxPerM, worldOriginX }: BackdropFrame) {
+    notice,
+    update(frame) {
+      const { width, height, ui, groundY, pxPerM, worldOriginX, outcome, nowMs } = frame;
+      if (outcome !== lastOutcome) {
+        lastOutcome = outcome;
+        outcomeAt = nowMs;
+      }
+      const motion = stationMotion(outcome, nowMs - outcomeAt);
+      train.update(motion.close, outcome === "goal", motion.trainX, frame);
+      notice.update(motion, width, ui);
+      if (import.meta.env.DEV) {
+        window.__funyaojiStation = {
+          door: motion.door,
+          trainX: motion.trainX,
+          notice: motion.notice,
+        };
+      }
       const key = `${width}|${height}|${ui}|${groundY}|${pxPerM}`;
       if (key !== drawnKey) {
         drawnKey = key;
@@ -237,7 +284,8 @@ export function createStationBackdrop(renderer: Renderer): Backdrop & {
     setBuntingVisible() {},
     setSeats() {},
     destroy() {
-      train.setDoorLayer("back");
+      train.destroy();
+      notice.node.destroy({ children: true });
       if (roof.visible) roof.texture.destroy(true);
       if (commuters.visible) commuters.texture.destroy(true);
       front.destroy();
