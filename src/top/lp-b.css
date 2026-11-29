@@ -1,0 +1,270 @@
+/* 案 B（プログラム型）：運動会のプログラムの1枚の紙にし、項目の名前を左に縦書きで並べる */
+:root[data-lp="b"] .only-b {
+  display: inline;
+}
+:root[data-lp="b"] body {
+  background:
+    radial-gradient(rgb(31 58 104 / 0.16) 0.9px, transparent 1.3px) 0 0 / 6px 6px,
+    var(--paper);
+}
+:root[data-lp="b"] .lp {
+  width: min(100% - 48px, 1000px);
+  margin: 40px auto 56px;
+  border: 10px double var(--ink);
+  background: var(--surface);
+  box-shadow: 10px 10px 0 rgb(31 58 104 / 0.25);
+}
+
+/* 表紙：左に題、右に枠で囲んだ一枚絵 */
+:root[data-lp="b"] .hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-areas:
+    "head scene"
+    "lede scene"
+    "start scene";
+  align-content: start;
+  gap: 14px 36px;
+  padding: 36px 44px 40px;
+  border-bottom: 4px solid var(--ink);
+}
+:root[data-lp="b"] .hero-head {
+  grid-area: head;
+}
+:root[data-lp="b"] .cover-label {
+  display: inline-block;
+  margin: 0 0 12px;
+  padding: 2px 18px 4px;
+  background: var(--ink);
+  color: var(--surface);
+  font: var(--font-display-weight) 26px / 1.4 var(--font-display);
+  letter-spacing: 0.3em;
+}
+:root[data-lp="b"] .title {
+  font-size: 92px;
+}
+:root[data-lp="b"] .lede {
+  grid-area: lede;
+}
+:root[data-lp="b"] .hero .start {
+  grid-area: start;
+  justify-items: start;
+}
+:root[data-lp="b"] .hero-scene {
+  grid-area: scene;
+  align-self: center;
+  aspect-ratio: 380 / 300;
+  border: 4px solid var(--ink);
+  background: var(--paper);
+}
+:root[data-lp="b"] .scene-school {
+  left: -80px;
+  bottom: 18px;
+  width: 520px;
+  opacity: 0.7;
+}
+:root[data-lp="b"] .scene-crowd {
+  display: none;
+}
+:root[data-lp="b"] .scene-ground {
+  display: none;
+}
+:root[data-lp="b"] .hero-scene .run {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 項目：左の列に縦書きの名前、右に中身。項目のあいだは点線で区切る */
+:root[data-lp="b"] .sec {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  column-gap: 36px;
+  width: 100%;
+  margin: 0;
+  padding: 36px 44px 40px;
+  border-top: 3px dotted var(--ink);
+}
+:root[data-lp="b"] .sec:first-of-type {
+  border-top: 0;
+}
+:root[data-lp="b"] .sec > * {
+  grid-column: 2;
+}
+:root[data-lp="b"] .sec > .sec-title,
+:root[data-lp="b"] .foot > .sec-title {
+  grid-column: 1;
+  grid-row: 1 / span 9;
+  align-self: start;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  writing-mode: vertical-rl;
+  font-size: 36px;
+  letter-spacing: 0.12em;
+}
+:root[data-lp="b"] .sec-title .sec-name {
+  font-family: var(--font-body);
+  font-weight: var(--font-body-strong-weight);
+  font-size: 18px;
+  color: var(--ink-soft);
+  text-shadow: none;
+}
+:root[data-lp="b"] .events .sec-name {
+  display: none;
+}
+:root[data-lp="b"] .video-frame,
+:root[data-lp="b"] .program,
+:root[data-lp="b"] .board {
+  box-shadow: none;
+}
+:root[data-lp="b"] .program {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+/* プログラムの行は、名前と一言のあいだを点線でつなぐ */
+:root[data-lp="b"] .program-row {
+  grid-template-columns: 5.5em auto 1fr auto;
+}
+:root[data-lp="b"] .program-row::after {
+  content: "";
+  grid-column: 3;
+  grid-row: 1;
+  align-self: center;
+  border-bottom: 3px dotted var(--ink-soft);
+}
+:root[data-lp="b"] .program-note {
+  grid-column: 4;
+  grid-row: 1;
+}
+:root[data-lp="b"] .scenes {
+  grid-template-columns: 76px minmax(0, 1fr);
+}
+:root[data-lp="b"] .scenes > * {
+  grid-column: 2;
+}
+:root[data-lp="b"] .scenes > .scenes-crowd {
+  grid-row: auto;
+  justify-self: end;
+  width: 420px;
+  margin-top: 12px;
+}
+:root[data-lp="b"] .chain {
+  flex-direction: column;
+}
+:root[data-lp="b"] .chain-step {
+  grid-template-columns: 15em 1fr;
+  align-items: baseline;
+}
+:root[data-lp="b"] .chain-step + .chain-step {
+  margin: 26px 0 0;
+}
+:root[data-lp="b"] .chain-step + .chain-step::before {
+  top: -29px;
+  left: 40px;
+  width: 4px;
+  height: 26px;
+  box-shadow:
+    -2px 0 0 var(--ink),
+    2px 0 0 var(--ink);
+}
+:root[data-lp="b"] .chain-step + .chain-step::after {
+  top: -10px;
+  left: 35px;
+}
+
+/* 閉会：紙の下の端に、地面の帯を敷かずに置く */
+:root[data-lp="b"] .foot {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title links start"
+    "title credit start";
+  column-gap: 36px;
+  margin: 0;
+  padding: 36px 44px 40px;
+  border-top: 3px dotted var(--ink);
+  background: none;
+}
+:root[data-lp="b"] .foot > .sec-title {
+  grid-row: 1 / span 2;
+}
+
+@media (max-width: 640px), (pointer: coarse) and (max-height: 520px) {
+  :root[data-lp="b"] .lp {
+    width: calc(100% - 16px);
+    margin: 8px auto 24px;
+    border-width: 7px;
+    box-shadow: none;
+  }
+  :root[data-lp="b"] .hero {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "head"
+      "join"
+      "lede"
+      "scene";
+    gap: 14px;
+    padding: 22px 16px 26px;
+  }
+  :root[data-lp="b"] .join {
+    grid-area: join;
+  }
+  :root[data-lp="b"] .cover-label {
+    font-size: 18px;
+  }
+  :root[data-lp="b"] .title {
+    font-size: 56px;
+  }
+  /* スマホでは縦書きの列をやめ、項目の名前を藍の帯にして中身の上に置く */
+  :root[data-lp="b"] .sec,
+  :root[data-lp="b"] .scenes {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 26px 16px 30px;
+  }
+  :root[data-lp="b"] .sec > *,
+  :root[data-lp="b"] .scenes > * {
+    grid-column: 1;
+  }
+  :root[data-lp="b"] .sec > .sec-title,
+  :root[data-lp="b"] .foot > .sec-title {
+    grid-row: auto;
+    flex-direction: row;
+    align-items: baseline;
+    margin-bottom: 18px;
+    writing-mode: horizontal-tb;
+    font-size: 28px;
+    letter-spacing: 0.06em;
+  }
+  :root[data-lp="b"] .sec-title .sec-name {
+    font-size: 15px;
+  }
+  :root[data-lp="b"] .program-row {
+    grid-template-columns: auto 1fr;
+  }
+  :root[data-lp="b"] .program-row::after {
+    content: none;
+  }
+  :root[data-lp="b"] .program-note {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  :root[data-lp="b"] .scenes > .scenes-crowd {
+    width: 100%;
+  }
+  :root[data-lp="b"] .chain-step {
+    grid-template-columns: 1fr;
+  }
+  :root[data-lp="b"] .foot {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "title"
+      "links"
+      "credit";
+    padding: 26px 16px 30px;
+  }
+}

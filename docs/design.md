@@ -239,7 +239,7 @@
 
 ```
 src/
-  top/      トップのページ（`/`）の CSS。HTML は直下の `index.html`
+  top/      トップのページ（`/`。作品の LP）の CSS・絵、動画の設定（`videos.ts`）。HTML は直下の `index.html`
   shared/   メッセージの型定義と、共通の定数
   server/   サーバー（Hono のルーティングと、ルーム・ランキングの Durable Objects）
   net/      通信のクライアント（WebSocket の接続と再接続）
@@ -249,6 +249,7 @@ src/
     ui/     スクリーンの UI（React）
 public/     そのままの URL で配るファイル（ファビコン、リンクを共有したときの画像 `og.png`）。`index.html` などの `<head>` から読む
 ml/         強化学習（Python。[強化学習](ml.md)）
+public/     そのまま配る静的ファイル（トップのページの動画 `videos/`）
 scripts/    開発の道具（スマホの代わりにつなぐ `fake-phone.ts`、音を KV に上げる `upload-audio.ts` など）
 docs/       ドキュメント
 ```

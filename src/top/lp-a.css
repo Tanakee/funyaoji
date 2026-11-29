@@ -1,0 +1,87 @@
+/* 案 A（ポスター型・既定）：ロビーと同じ大きさの題と、校庭で糸に吊られて走るおじさんの一枚絵を先頭に置く */
+:root[data-lp="a"] .hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: 640px;
+  align-content: start;
+  gap: 22px;
+  height: clamp(640px, 100vh / var(--zoom), 860px);
+  padding: 64px var(--gutter) 0;
+  overflow: hidden;
+}
+:root[data-lp="a"] .hero > :not(.hero-scene) {
+  position: relative;
+  z-index: 1;
+}
+:root[data-lp="a"] .title {
+  font-size: 112px;
+}
+:root[data-lp="a"] .hero .start {
+  justify-items: start;
+  margin-top: 6px;
+}
+:root[data-lp="a"] .hero-scene {
+  position: absolute;
+  inset: 0;
+}
+/* 校舎は右の奥。地面の帯（高さ 48px）の上に建てる */
+:root[data-lp="a"] .scene-school {
+  right: -40px;
+  bottom: 48px;
+  width: 920px;
+  opacity: 0.75;
+}
+:root[data-lp="a"] .scene-crowd {
+  left: 24px;
+  bottom: 44px;
+  width: 520px;
+}
+:root[data-lp="a"] .scene-ground {
+  height: 48px;
+  border-top: 4px solid var(--ink);
+}
+/* おじさんは画面の高さいっぱいに置き、操り人形師の手を画面の上の端から下ろす */
+:root[data-lp="a"] .hero-scene .run {
+  right: max(-110px, (100% - 1500px) / 2);
+  bottom: 0;
+  height: 100%;
+  width: auto;
+  aspect-ratio: 380 / 300;
+}
+:root[data-lp="a"] .hero-scene .speed {
+  display: none;
+}
+
+@media (max-width: 640px), (pointer: coarse) and (max-height: 520px) {
+  :root[data-lp="a"] .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    height: auto;
+    padding: max(24px, env(safe-area-inset-top)) var(--gutter) 0;
+  }
+  :root[data-lp="a"] .title {
+    font-size: 60px;
+  }
+  :root[data-lp="a"] .hero-scene {
+    position: relative;
+    inset: auto;
+    height: 330px;
+    margin: 8px calc(var(--gutter) * -1) 0;
+  }
+  :root[data-lp="a"] .scene-school {
+    right: -120px;
+    bottom: 28px;
+    width: 520px;
+  }
+  :root[data-lp="a"] .scene-crowd {
+    left: -20px;
+    bottom: 26px;
+    width: 300px;
+  }
+  :root[data-lp="a"] .scene-ground {
+    height: 28px;
+  }
+  :root[data-lp="a"] .hero-scene .run {
+    right: -40px;
+  }
+}

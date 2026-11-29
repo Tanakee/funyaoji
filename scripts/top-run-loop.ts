@@ -1,7 +1,7 @@
-// トップのページ（/）の3コマ目の、おじさんが走るループを書き出す（docs/screens.md の「トップ」）。
-// トップは JavaScript を読まないので、お手本の歩き方（demoGait）の1周期を CSS のキーフレームに焼き込む。
+// トップのページ（/）の先頭の一枚絵と遊び方の3コマ目の、おじさんが走るループを書き出す（docs/screens.md の「トップ」）。
+// トップは物理演算を読まないので、お手本の歩き方（demoGait）の1周期を CSS のキーフレームに焼き込む。
 // 使い方：node scripts/top-run-loop.ts
-//   index.html の run-loop:start〜run-loop:end のあいだと、src/top/run-loop.css を書き直し、フォーマッターにかける。
+//   index.html の run-loop:start〜run-loop:end のあいだ（すべての組）と、src/top/run-loop.css を書き直し、フォーマッターにかける。
 //   読み込む値（src/screen/game/ と src/shared/uncle-figure/ の、部品の置き方・関節・お手本の歩き方）を変えたら流し直す
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -264,15 +264,22 @@ SEATS.forEach((joint) => {
 });
 
 const htmlPath = new URL("index.html", ROOT);
-const html = readFileSync(htmlPath, "utf8");
 const START = "<!-- run-loop:start -->";
 const END = "<!-- run-loop:end -->";
-const from = html.indexOf(START);
-const to = html.indexOf(END);
-if (from < 0 || to < from) throw new Error("index.html に run-loop:start と run-loop:end が無い");
+// LP の先頭の一枚絵と、遊び方の3コマ目の、どちらの組にも同じループを書く
+const parts = readFileSync(htmlPath, "utf8").split(START);
+if (parts.length < 2) throw new Error("index.html に run-loop:start と run-loop:end が無い");
+const body = `\n${indent}<!-- scripts/top-run-loop.ts が書く。手で直さない -->\n${svg.join("\n")}\n${indent}`;
 writeFileSync(
   htmlPath,
-  `${html.slice(0, from + START.length)}\n${indent}<!-- scripts/top-run-loop.ts が書く。手で直さない -->\n${svg.join("\n")}\n${indent}${html.slice(to)}`,
+  parts
+    .map((part, i) => {
+      if (i === 0) return part;
+      const to = part.indexOf(END);
+      if (to < 0) throw new Error("index.html の run-loop:start に対応する run-loop:end が無い");
+      return `${START}${body}${part.slice(to)}`;
+    })
+    .join(""),
 );
 
 // 足が地面を後ろへ送る速さ（SVG の単位/秒）。地面の線の点線を同じ速さで流す

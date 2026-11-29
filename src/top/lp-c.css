@@ -1,0 +1,118 @@
+/* 案 C（動画型）：上に細い題の帯を置き、その下の最初の画面にプレイ動画を大きく出す */
+:root[data-lp="c"] .hero {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: "head lede start";
+  align-items: center;
+  gap: 8px 36px;
+  width: min(100% - var(--gutter) * 2, 1172px);
+  margin: 0 auto;
+  padding: 28px 0 22px;
+  border-bottom: 4px solid var(--ink);
+}
+:root[data-lp="c"] .hero-head {
+  grid-area: head;
+}
+:root[data-lp="c"] .title {
+  font-size: 76px;
+}
+:root[data-lp="c"] .catch {
+  margin-top: 4px;
+  font-size: 22px;
+}
+:root[data-lp="c"] .lede {
+  grid-area: lede;
+  align-self: end;
+  font-size: 17px;
+}
+:root[data-lp="c"] .hero .start {
+  grid-area: start;
+}
+:root[data-lp="c"] .hero .button {
+  min-height: 64px;
+  padding: 0 32px;
+  font-size: 24px;
+}
+:root[data-lp="c"] .hero-scene {
+  display: none;
+}
+
+/* 動画：プレイ動画を左に大きく、右に紹介の動画と見出しを縦に積む */
+:root[data-lp="c"] .videos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 0 32px;
+  padding-top: 26px;
+}
+:root[data-lp="c"] .videos .sec-title {
+  display: none;
+}
+:root[data-lp="c"] .video-list {
+  display: contents;
+}
+:root[data-lp="c"] .video-play .video-frame {
+  /* 1280×720 の最初の画面に、動画の下の端まで入れる */
+  width: min(100%, (100vh / var(--zoom) - 250px) * 16 / 9);
+  min-width: 560px;
+}
+:root[data-lp="c"] .video-play .video-caption {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-top: 16px;
+}
+:root[data-lp="c"] .video-play .video-label {
+  display: inline;
+}
+:root[data-lp="c"] .video-pv {
+  align-self: start;
+}
+:root[data-lp="c"] .video-pv .video-frame {
+  box-shadow: 5px 5px 0 var(--ink-soft);
+}
+
+@media (max-width: 1000px) {
+  :root[data-lp="c"] .hero {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "head"
+      "lede"
+      "start";
+    justify-items: start;
+  }
+  :root[data-lp="c"] .videos {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  :root[data-lp="c"] .video-play .video-frame {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 640px), (pointer: coarse) and (max-height: 520px) {
+  :root[data-lp="c"] .hero {
+    grid-template-areas:
+      "head"
+      "join"
+      "lede";
+    gap: 14px;
+    width: calc(100% - var(--gutter) * 2);
+    padding: max(24px, env(safe-area-inset-top)) 0 22px;
+  }
+  :root[data-lp="c"] .join {
+    grid-area: join;
+  }
+  :root[data-lp="c"] .title {
+    font-size: 60px;
+  }
+  :root[data-lp="c"] .videos {
+    padding-top: 22px;
+  }
+  :root[data-lp="c"] .video-play .video-caption {
+    display: block;
+  }
+  :root[data-lp="c"] .video-play .video-label {
+    display: block;
+  }
+}
