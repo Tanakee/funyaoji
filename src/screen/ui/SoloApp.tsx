@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { screenGate } from "./gate.ts";
 import { GateScreen } from "./GateScreen.tsx";
 import type { ScreenSession } from "./session.ts";
-import { SoloControls } from "./SoloControls.tsx";
+import { SoloControls, SoloHud } from "./SoloControls.tsx";
 import { SoloLobby, SoloResult } from "./SoloPanels.tsx";
 import { SoundSettings } from "./SoundSettings.tsx";
 import "./screen.css";
@@ -47,6 +47,7 @@ export function SoloApp({ session }: { session: ScreenSession }) {
           <span className="finish-label">FINISH</span>
         </div>
       )}
+      <SoloHud session={session} />
       <SoloControls
         session={session}
         autoplay={view.debug.autoplay}

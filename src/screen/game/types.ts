@@ -61,6 +61,8 @@ export interface GameOptions {
   stringStyle?: StringStyle;
   /** 読み込みの段階が終わるたびに、終わった割合（0〜1）を渡す */
   onProgress?: (progress: number) => void;
+  /** true を返す間は、Canvas の左上の距離とタイム、右上の道のりを描かない（ひとりで遊ぶページの縦向きは、Canvas の外に出す） */
+  hideHud?: () => boolean;
 }
 
 export interface GamePerf {
@@ -100,6 +102,8 @@ export interface Game {
    * 走っている間（GO! のあと、終わるまで）だけ投げ、投げたら true
    */
   throwBall(): boolean;
+  /** いまの距離（m）とタイム（ms）。最後に描いたフレームの値 */
+  hud(): { distanceM: number; elapsedMs: number };
   /** Canvas と物理演算の世界を片付ける */
   destroy(): void;
 }

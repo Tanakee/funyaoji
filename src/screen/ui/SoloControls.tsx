@@ -1,6 +1,8 @@
 import { useEffect, useRef, type CSSProperties, type PointerEvent } from "react";
 import { JOINT_DISPLAY, SEATS } from "../../shared/joints.ts";
 import type { Joint } from "../../shared/messages.ts";
+import { formatDistance, formatTime } from "../game/format.ts";
+import { GOAL_M } from "../game/index.ts";
 import { KEYBOARD_KEYS } from "../game/keyboard.ts";
 import type { ScreenSession } from "./session.ts";
 
@@ -45,6 +47,7 @@ export function SoloControls({
           </button>
         </div>
       )}
+      <p className="solo-rotate-hint">スマホを横向きにすると、大きく遊べます</p>
       {[SEATS.slice(0, 2), SEATS.slice(2)].map((group) => (
         <div className="solo-keys" key={group[0]}>
           {group.map((joint) => (
@@ -52,6 +55,43 @@ export function SoloControls({
           ))}
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * 縦向きで、ゲームの画面の上の帯に出す距離・タイム・道のり。Canvas の中に描くと上から下りる手に重なるので、外に出す。
+ * 横向きと PC では出さず、Canvas の中の HUD を使う（solo.css）
+ */
+export function SoloHud({ session }: { session: ScreenSession }) {
+  const distance = useRef<HTMLElement>(null);
+  const time = useRef<HTMLSpanElement>(null);
+  const route = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let frame = requestAnimationFrame(function tick() {
+      const hud = session.gameHud();
+      if (hud && distance.current && time.current && route.current) {
+        distance.current.textContent = formatDistance(hud.distanceM);
+        time.current.textContent = `${formatTime(hud.elapsedMs)}秒`;
+        const progress = Math.min(1, Math.max(0, hud.distanceM / GOAL_M));
+        route.current.style.setProperty("--progress", String(progress));
+      }
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [session]);
+
+  return (
+    <div className="solo-hud" aria-hidden="true">
+      <p>
+        <strong ref={distance}>0.0</strong>m<span ref={time}>0.00秒</span>
+      </p>
+      <div className="solo-hud-route" ref={route}>
+        <span>0</span>
+        <i />
+        <span>{GOAL_M}m</span>
+      </div>
     </div>
   );
 }

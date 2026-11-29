@@ -227,6 +227,12 @@
   margin-top: 12px;
 }
 
+/* 距離とタイムの帯と、横向きにすすめる一言は、縦向きだけで出す */
+.solo-hud,
+.solo-rotate-hint {
+  display: none;
+}
+
 /* PC はキーで遊ぶので、関節のボタンは下の左右の角に、キーの札として控えめに置く（押しても効く） */
 .solo-controls {
   user-select: none;
@@ -482,22 +488,134 @@
     top: 84px;
     font-size: min(13vw, 56px);
   }
-  /* 縦向きでは、ゲームの画面を上に縮め、下の台にボタンをまとめる。ボタンがゲームの画面を隠さない */
+  /*
+   * 縦向きでは、ゲームの画面をいちばん狭い横向きのスマホと同じ形（568×320、16:9）で描き、幅に合わせて縮めて上に置く。
+   * 縦に長いまま描くと、空が大きく残り、おじさんが下に小さく出て、糸が長くなる。
+   * 縮める比 --solo-stage-scale は solo.tsx が渡す。プレイ中は、その上に距離とタイムの帯（.solo-hud）を置く
+   */
   html[data-solo] {
-    --key-size: min(76px, 20vw);
-    --solo-panel-h: calc(var(--key-size) + 76px + env(safe-area-inset-bottom));
+    --solo-hud-h: 0px;
+    --solo-stage-bottom: calc(var(--solo-hud-h) + 320px * var(--solo-stage-scale, 0.6));
   }
-  html[data-solo]:has(.solo-controls) #stage {
-    bottom: var(--solo-panel-h);
+  html[data-solo]:has(.solo-hud) {
+    --solo-hud-h: 48px;
+  }
+  html[data-solo] #stage {
+    top: var(--solo-hud-h);
+    right: auto;
+    bottom: auto;
+    width: 568px;
+    height: 320px;
+    transform: scale(var(--solo-stage-scale, 0.6));
+    transform-origin: 0 0;
+  }
+  html[data-solo] .countdown {
+    bottom: auto;
+    height: var(--solo-stage-bottom);
+  }
+  html[data-solo] .countdown-number {
+    font-size: min(40vw, 160px);
+  }
+  html[data-solo] .finish-label {
+    top: calc(var(--solo-hud-h) + 12px);
+    font-size: min(13vw, 56px);
+  }
+  .solo-hud {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    height: var(--solo-hud-h);
+    padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+    border-bottom: 3px solid var(--color-ink);
+    background: var(--color-bg);
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .solo-hud p {
+    display: flex;
+    align-items: baseline;
+    margin: 0;
+    font: 900 16px / 1 var(--font-display);
+    white-space: nowrap;
+  }
+  .solo-hud strong {
+    font-size: 30px;
+  }
+  .solo-hud p span {
+    margin-inline-start: 10px;
+    color: var(--color-ink-soft);
+    font-size: 15px;
+  }
+  .solo-hud-route {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 6px;
+    max-width: 200px;
+    font: 700 13px / 1 var(--font-display);
+  }
+  .solo-hud-route i {
+    position: relative;
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(var(--color-ink), var(--color-ink)) 0 0 /
+      calc(var(--progress, 0) * 100%) 100% no-repeat rgb(31 58 104 / 0.25);
+  }
+  .solo-hud-route i::after {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--progress, 0) * 100%);
+    width: 12px;
+    height: 12px;
+    border: 3px solid var(--color-ink);
+    border-radius: 50%;
+    background: var(--color-surface);
+    content: "";
+    transform: translate(-50%, -50%);
+  }
+
+  /* ロビーと結果は、ゲームの画面の下に札を並べ、そこだけを送る。はじめる・もう一度のボタンは下に留める */
+  html[data-solo] :is(.solo-lobby, .solo-result) {
+    top: var(--solo-stage-bottom);
+    border-top: 3px solid var(--color-ink);
+    background: var(--color-bg);
+  }
+  html[data-solo] :is(.solo-lobby, .solo-result) {
+    padding-bottom: 0;
+  }
+  .solo-heading h1 {
+    font-size: 36px;
+  }
+  .solo-heading p {
+    font-size: 14px;
+  }
+  :is(.solo-lobby, .solo-result) .solo-actions {
+    position: sticky;
+    bottom: 0;
+    margin-inline: calc(-1 * clamp(16px, 4vw, 65px));
+    padding: 10px 16px max(12px, env(safe-area-inset-bottom));
+    background: var(--color-bg);
+    border-top: 2px dotted var(--color-line-strong);
+  }
+
+  /*
+   * プレイ中は、ゲームの画面のすぐ下に「見本を見る」「やり直す」を置き、関節のボタンは親指の届く下に寄せる。
+   * 余った高さの分、ボタンを縦に伸ばして押しやすくする
+   */
+  html[data-solo] {
+    --key-size: min(84px, 21vw);
   }
   .solo-controls {
     position: absolute;
-    inset: auto 0 0;
+    inset: var(--solo-stage-bottom) 0 0;
     display: grid;
-    grid-template: auto 1fr / 1fr 1fr;
-    gap: 10px 8px;
-    height: var(--solo-panel-h);
-    padding: 10px max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
+    grid-template: auto 1fr auto / 1fr 1fr;
+    gap: 12px 8px;
+    padding: 12px max(10px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom))
       max(10px, env(safe-area-inset-left));
     border-top: 3px solid var(--color-ink);
     background: var(--color-bg);
@@ -508,19 +626,32 @@
     grid-column: 1 / -1;
     justify-self: center;
     transform: none;
+    font-size: 1rem;
   }
   .solo-run-actions .solo-button {
-    min-height: 36px;
+    min-height: 48px;
+    padding-inline: 14px;
+  }
+  .solo-rotate-hint {
+    display: block;
+    grid-column: 1 / -1;
+    align-self: start;
+    margin: 0;
+    color: var(--color-ink);
+    font-size: 0.8125rem;
+    text-align: center;
+    opacity: 0.75;
   }
   .solo-keys {
     position: static;
+    grid-row: 3;
     align-self: end;
   }
   .solo-keys:last-child {
     justify-self: end;
   }
-  .solo-guide {
-    grid-row: 2;
+  .solo-controls .solo-key {
+    height: clamp(var(--key-size) * 1.25, 24dvh, 180px);
   }
   .solo-guide-body .uncle-figure {
     max-width: 72px;

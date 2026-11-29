@@ -115,6 +115,7 @@ vi.mock("../game/index.ts", async () => {
           stopOptions.push(options);
           return stopDistance;
         },
+        hud: () => ({ distanceM: 0, elapsedMs: 0 }),
         perf: () => ({
           fps: 0,
           frameAvgMs: undefined,

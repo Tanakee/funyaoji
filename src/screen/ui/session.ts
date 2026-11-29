@@ -449,6 +449,11 @@ export class ScreenSession {
     return this.game?.perf();
   }
 
+  /** いまの距離とタイム。ひとりで遊ぶページの縦向きで、Canvas の外に出す */
+  gameHud() {
+    return this.game?.hud();
+  }
+
   usageEstimate() {
     return this.usage.read(Date.now());
   }
@@ -658,6 +663,8 @@ export class ScreenSession {
         ...(stringStyle === undefined ? {} : { stringStyle }),
         ...(slowmoStyle === undefined ? {} : { slowmoStyle }),
         ...(sfxStyle === undefined ? {} : { sfxStyle }),
+        // ひとりで遊ぶページの縦向きは、距離とタイムを Canvas の外の帯に出す（solo.css）
+        ...(this.view.solo ? { hideHud: () => matchMedia("(orientation: portrait)").matches } : {}),
         onProgress: (loadProgress) => this.update({ loadProgress }),
       });
       if (this.disposed) return game.destroy();

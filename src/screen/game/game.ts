@@ -69,6 +69,7 @@ export async function createGame({
   slowmoStyle,
   sfxStyle,
   onProgress,
+  hideHud,
 }: GameOptions): Promise<Game> {
   let loaded = 0;
   const step = () => onProgress?.(++loaded / LOAD_STEPS);
@@ -78,6 +79,7 @@ export async function createGame({
     bubbleStyle,
     stringStyle,
     sfxStyle,
+    hideHud,
     onStep: step,
   });
   const picker = new SpeechPicker();
@@ -112,6 +114,7 @@ export async function createGame({
   let pendingSeats: Seats | undefined;
   // 倒れたと知らせたハードルの数。走りを立て直すたびに 0 に戻す
   let hurdlesDown = 0;
+  let hud = { distanceM: 0, elapsedMs: 0 };
 
   function setScene(next: Scene, nowMs = performance.now()): void {
     scene = next;
@@ -202,6 +205,7 @@ export async function createGame({
     if (!moment.hitstop) resumeSeats();
     if (!moment.hitstop || !wasHitstop) {
       view.render(state, inputs, moment.hitstop ? 0 : dtSec, moment);
+      hud = { distanceM: state.distanceM, elapsedMs: state.elapsedMs };
     }
     wasHitstop = moment.hitstop;
 
@@ -242,6 +246,7 @@ export async function createGame({
   });
 
   return {
+    hud: () => hud,
     perf() {
       trimFrames(performance.now());
       let intervals = 0;

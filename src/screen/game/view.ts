@@ -284,10 +284,11 @@ export async function createView(
     bubbleStyle?: BubbleStyle;
     stringStyle?: StringStyle;
     sfxStyle?: SfxStyle;
+    hideHud?: () => boolean;
     onStep?: () => void;
   } = {},
 ): Promise<View> {
-  const { onStep } = options;
+  const { onStep, hideHud } = options;
   const loaded = await loadUncleArt(art);
   onStep?.();
   const app = new Application();
@@ -747,6 +748,7 @@ export async function createView(
         .stroke({ width: 3 * ui, color: COLORS.goal });
     }
 
+    hud.alpha = route.alpha = hideHud?.() ? 0 : 1;
     hud.scale.set(ui);
     hud.position.set(SCREEN_LAYOUT.safeX * ui, SCREEN_LAYOUT.safeY * ui);
     distanceText.text = formatDistance(state.distanceM);

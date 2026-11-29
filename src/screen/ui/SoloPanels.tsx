@@ -113,6 +113,7 @@ export function SoloLobby({ session, view }: { session: ScreenSession; view: Scr
         >
           はじめる <kbd>Space</kbd>
         </button>
+        <p className="solo-rotate-hint">スマホを横向きにすると、大きく遊べます</p>
         <a href="/screen">みんなで遊ぶ（スクリーンを開く）</a>
       </div>
     </main>
