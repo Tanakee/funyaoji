@@ -26,6 +26,7 @@ const view = (patch: Partial<ScreenView>): ScreenView => ({
   started: true,
   mode: "normal",
   input: "tilt",
+  opsOpen: false,
   debug: { enabled: false, autoplay: false },
   audio: { ready: false, muted: false, unavailable: false, volume: DEFAULT_VOLUME },
   heckles: [],

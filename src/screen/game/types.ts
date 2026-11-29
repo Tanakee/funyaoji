@@ -63,7 +63,17 @@ export interface GameOptions {
   onProgress?: (progress: number) => void;
 }
 
+export interface GamePerf {
+  fps: number;
+  frameAvgMs: number | undefined;
+  frameMaxMs: number | undefined;
+  callbackAvgMs: number | undefined;
+  stepAvgMs: number | undefined;
+}
+
 export interface Game {
+  /** 直近1秒の描画と物理演算の計測 */
+  perf(): GamePerf;
   /** 席の状態を、手・糸・部位の色に出す */
   setSeats(seats: Seats): void;
   /** おじさんをスタートラインに立たせ直し、止めて待つ。タイムは 0 に戻る。mode はこの走りのモード */

@@ -97,6 +97,16 @@ export async function createGame({
   let running = false;
   let readout: SimReadout | undefined;
   let lastFrameMs: number | undefined;
+  const frames: {
+    at: number;
+    intervalMs: number | undefined;
+    callbackMs: number;
+    advanceMs: number;
+    steps: number;
+  }[] = [];
+  const trimFrames = (now: number) => {
+    while (frames.length && frames[0].at <= now - 1_000) frames.shift();
+  };
   let wasHitstop = false;
   let pendingSeats: Seats | undefined;
   // 倒れたと知らせたハードルの数。走りを立て直すたびに 0 に戻す
@@ -142,10 +152,17 @@ export async function createGame({
 
   view.onFrame((dtSec) => {
     const nowMs = performance.now();
-    const realDtSec = lastFrameMs === undefined ? dtSec : (nowMs - lastFrameMs) / 1000;
+    const intervalMs = lastFrameMs === undefined ? undefined : nowMs - lastFrameMs;
+    const realDtSec = intervalMs === undefined ? dtSec : intervalMs / 1000;
     lastFrameMs = nowMs;
     const rate = running ? moments.rate(nowMs, (readout ??= sim.readout()).parts.torso) : 1;
-    if (!stopped) sim.advance(inputs, Math.min(dtSec, MAX_FRAME_S) * rate);
+    let steps = 0;
+    let advanceMs = 0;
+    if (!stopped) {
+      const advanceStartedAt = performance.now();
+      steps = sim.advance(inputs, Math.min(dtSec, MAX_FRAME_S) * rate);
+      advanceMs = performance.now() - advanceStartedAt;
+    }
     const state = sim.state();
     const down = state.hurdles?.filter((h) => h.knocked).length ?? 0;
     // 同じフレームに2本倒れても、1本につき1回知らせる
@@ -219,9 +236,37 @@ export async function createGame({
       if (ending.result.outcome !== "goal") setScene("result", nowMs);
       onEnd(ending.result, ending.speech);
     }
+    frames.push({ at: nowMs, intervalMs, callbackMs: performance.now() - nowMs, advanceMs, steps });
+    trimFrames(nowMs);
   });
 
   return {
+    perf() {
+      trimFrames(performance.now());
+      let intervals = 0;
+      let intervalTotal = 0;
+      let intervalMax = 0;
+      let callbackTotal = 0;
+      let advanceTotal = 0;
+      let steps = 0;
+      for (const frame of frames) {
+        if (frame.intervalMs !== undefined) {
+          intervals++;
+          intervalTotal += frame.intervalMs;
+          intervalMax = Math.max(intervalMax, frame.intervalMs);
+        }
+        callbackTotal += frame.callbackMs;
+        advanceTotal += frame.advanceMs;
+        steps += frame.steps;
+      }
+      return {
+        fps: frames.length,
+        frameAvgMs: intervals ? intervalTotal / intervals : undefined,
+        frameMaxMs: intervals ? intervalMax : undefined,
+        callbackAvgMs: frames.length ? callbackTotal / frames.length : undefined,
+        stepAvgMs: steps ? advanceTotal / steps : undefined,
+      };
+    },
     setSeats(seats) {
       if (wasHitstop) pendingSeats = seats;
       else view.setSeats(seats);
