@@ -719,22 +719,24 @@ export async function createView(
       shot ? Infinity : bottomRightControlsLeft(w, ui),
     );
     const { from, to } = LAYOUT.pegNumbers;
+    // 切り取り方を変えた画面（ひとりで遊ぶページの縦向き）は、Canvas を縮めて出すので、目盛りの数字を背景と同じだけ大きくする
+    const labelUi = shot ? sceneryUi : ui;
     for (let m = from; playing && m <= to; m++) {
       const x = screenX(m);
       const num = rulerLabel(`m${m}`, `${m}m`, 20, COLORS.text, true);
-      num.scale.set(ui);
-      num.position.set(x, groundY + 30 * ui);
+      num.scale.set(labelUi);
+      num.position.set(x, groundY + 30 * labelUi);
       // 右下のボタンにかかる所と、安全領域の外には出さない
       num.visible =
         x - num.width / 2 >= SCREEN_LAYOUT.safeX * ui && x + num.width / 2 <= labelLimit;
       if (!num.visible) continue;
       ruler
         .roundRect(
-          x - num.width / 2 - 5 * ui,
-          num.y - ui,
-          num.width + 10 * ui,
-          num.height + 2 * ui,
-          4 * ui,
+          x - num.width / 2 - 5 * labelUi,
+          num.y - labelUi,
+          num.width + 10 * labelUi,
+          num.height + 2 * labelUi,
+          4 * labelUi,
         )
         .fill(BACKDROP_COLORS.face);
     }

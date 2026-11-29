@@ -939,3 +939,161 @@
     font-size: 11px;
   }
 }
+
+/* 指で触る端末では、キーボードのキーの案内（Space・矢印キー）を出さない */
+@media (hover: none) and (pointer: coarse) {
+  .solo-lobby .event-board-keys,
+  :is(.solo-actions, .solo-run-actions) kbd {
+    display: none;
+  }
+}
+
+/*
+ * 縦向き。「見本を見る」「やり直す」は、ゲームの画面の下の地面の帯に重ねて置き（横向きと同じ）、
+ * 操作の段は関節のボタンだけにして、そのぶんゲームの画面を広げる
+ */
+@media (orientation: portrait) {
+  html[data-solo] {
+    --solo-controls-h: calc(10px + var(--key-h) + var(--solo-bottom));
+  }
+  .solo-controls {
+    grid-template: 1fr / auto 1fr auto;
+  }
+  .solo-run-actions {
+    position: absolute;
+    grid-area: auto;
+    top: calc(-3px - 8px - var(--solo-run-h));
+    bottom: auto;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .solo-keys {
+    grid-row: 1;
+  }
+  /* ボタンの間を2本の指で触っても、画面を拡大しない */
+  .solo-controls {
+    touch-action: none;
+  }
+}
+
+/* 指で触る端末では、ロビーや結果の札を続けて2回触っても拡大しない（2本の指での拡大はできる） */
+@media (hover: none) and (pointer: coarse) {
+  html[data-solo] {
+    touch-action: manipulation;
+  }
+}
+
+/*
+ * 縦向きの低い画面（320×568・375×667 など）。ロビーと結果の札が「はじめる」「もう一度」の帯の下に隠れないよう、
+ * ゲーム名の見出しを省き、記録を1行にし、ボタンを詰める。
+ * ロビーのゲームの画面は低くしない。低くすると、おじさんが小さくなって、頭が上の手に隠れる
+ */
+@media (orientation: portrait) and (max-height: 700px) {
+  html[data-solo]:has(.solo-result) {
+    --solo-stage-h: calc(var(--solo-vh) * 0.36);
+  }
+  html[data-solo] :is(.solo-lobby, .solo-result) {
+    gap: 8px;
+    padding-top: 8px;
+  }
+  /* ゲームの名前は、はじめる前の画面（SO1）とゲームの画面に出ているので省く */
+  .solo-heading {
+    display: none;
+  }
+  .solo-program {
+    gap: 8px;
+  }
+  .solo-card {
+    padding: 6px 10px;
+  }
+  .solo-scores {
+    font-size: 14px;
+  }
+  .solo-scores dl div {
+    padding: 1px 0;
+  }
+  .solo-scores p {
+    margin-top: 2px;
+    font-size: 12px;
+  }
+  /* ロビーの自己ベストと AI の記録は、札にせず1行にする */
+  .solo-lobby .solo-scores {
+    padding: 0 2px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 13px;
+  }
+  .solo-lobby .solo-scores dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+  }
+  .solo-lobby .solo-scores dl div {
+    gap: 0 6px;
+    padding: 0;
+  }
+  .solo-lobby .solo-scores dl div + div {
+    border: 0;
+  }
+  :is(.solo-lobby, .solo-result) .solo-actions {
+    gap: 2px 14px;
+    padding-top: 8px;
+  }
+  :is(.solo-lobby, .solo-result) .solo-actions .solo-primary {
+    min-height: 48px;
+    font-size: 24px;
+  }
+  /* 結果は、記録の見出しを省き、「もう一度」と「種目を変える」を横に並べる */
+  .solo-result .solo-scores h2 {
+    display: none;
+  }
+  .solo-result .solo-actions {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .solo-result .solo-actions .solo-primary {
+    flex: 1.4;
+    width: auto;
+  }
+  .solo-result .solo-actions .solo-button {
+    flex: 1;
+    width: auto;
+    padding-inline: 4px;
+  }
+  .solo-result :is(.certificate, .result-record) {
+    padding: 6px 12px;
+  }
+  .solo-result .certificate-time {
+    font-size: 38px;
+  }
+}
+
+/*
+ * 320×568 のような、さらに低い縦向き。ロビーの「本日の種目」の見出しと、スクリーンを開くリンク（小さなスマホでは使わない。トップのページにもある）も省き、
+ * 札の間を詰める
+ */
+@media (orientation: portrait) and (max-height: 600px) {
+  html[data-solo] .solo-lobby {
+    gap: 6px;
+    padding-top: 6px;
+  }
+  .solo-lobby .event-board-title,
+  .solo-lobby .solo-actions a {
+    display: none;
+  }
+  .solo-lobby .solo-actions {
+    padding-top: 4px;
+  }
+  .solo-guide-pad ul {
+    gap: 2px 6px;
+  }
+  .solo-guide-pad li span {
+    padding-block: 2px 3px;
+    font-size: 13px;
+  }
+  .solo-guide-pad small {
+    font-size: 11px;
+  }
+}

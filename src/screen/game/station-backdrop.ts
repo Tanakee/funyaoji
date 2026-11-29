@@ -224,9 +224,11 @@ export function createStationBackdrop(
     drawnKey = "";
   });
 
+  // [絵, 視差, 画面の中央に置く絵の x, 縦長の画面で中央に置く絵の x]。
+  // 縦長の画面は上の手が背景に大きくかかるので、屋根の駅名標を左の手の下から右の端に寄せる
   const layers = [
-    [roof, 0.12, 290],
-    [commuters, 0.3, 370],
+    [roof, 0.12, 290, -7],
+    [commuters, 0.3, 370, 370],
   ] as const;
   let lastOutcome: BackdropFrame["outcome"];
   let outcomeAt = 0;
@@ -316,9 +318,11 @@ export function createStationBackdrop(
           .stroke({ color: face, width: 3 * sceneryUi });
       }
 
-      for (const [sprite, parallax, center] of layers) {
+      for (const [sprite, parallax, center, framedCenter] of layers) {
         sprite.tilePosition.x =
-          width / 2 - center * sceneryUi + (worldOriginX - width / 2) * parallax;
+          width / 2 -
+          (frame.sceneryUi === undefined ? center : framedCenter) * sceneryUi +
+          (worldOriginX - width / 2) * parallax;
       }
       platform.tilePosition.x = worldOriginX;
       tactile.tilePosition.x = worldOriginX;
