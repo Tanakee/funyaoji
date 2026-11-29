@@ -106,7 +106,7 @@ export interface HurdlePose {
   knocked: boolean;
 }
 export const STAIR = { from: 4.3, count: 3, tread: 0.5, rise: 0.06, topWidth: 1.0 } as const;
-// 足の箱の角が段の縦の面に引っかかりにくいように、角を斜めに落とす（値は docs/game.md）
+// 足の箱の角が段の縦の面に引っかかりにくいように、角を斜めに落とす
 const STAIR_BEVEL = { run: 0.06, drop: 0.04 } as const;
 
 /** 障害物モードのコース。決まった場所に置く（毎回同じ） */
@@ -117,7 +117,7 @@ export const OBSTACLE_COURSE: readonly Block[] = [
 ];
 
 export const STATION_SILL = { width: 0.1, height: 0.06 } as const;
-// 足の箱の角が縁石に引っかかりにくいように、上の両角を斜めに落とす（値は docs/game.md）
+// 足の箱の角が縁石に引っかかりにくいように、上の両角を斜めに落とす
 const STATION_SILL_BEVEL = { run: 0.03, drop: 0.03 } as const;
 
 /** 駅のコース。改札側と電車側の縁石の間に階段を置く */
@@ -133,7 +133,7 @@ export function courseFor(mode: Mode): readonly Block[] {
   return mode === "obstacle" ? OBSTACLE_COURSE : [];
 }
 
-/** 段のすぐ外側にある面との高低差だけ、上の角を落とす。単位は m */
+/** 段の上の角を落とす大きさ。落とす深さは、すぐ外側にある面との高低差が上限。単位は m */
 export function stepBevels(
   course: readonly Block[],
   block: Block,
@@ -182,12 +182,27 @@ export function stepOutline(course: readonly Block[], block: Block): [number, nu
   return points;
 }
 
-/** x（m）の真上の、固定した段の上の面の高さ。段の無い所は地面（0）。動くハードルは入れない */
+/** 断面（stepOutline）の、x（m）の真上の上の端の高さ */
+function outlineTopAt(points: readonly [number, number][], x: number): number {
+  let top = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [ax, ay] = points[i]!;
+    const [bx, by] = points[(i + 1) % points.length]!;
+    if (ax === bx || x < Math.min(ax, bx) || x > Math.max(ax, bx)) continue;
+    top = Math.max(top, ay + ((by - ay) * (x - ax)) / (bx - ax));
+  }
+  return top;
+}
+
+/**
+ * x（m）の真上の、固定した段の上の面の高さ。斜めに落とした角では斜面の高さを返す（当たり判定と同じ形）。
+ * 段の無い所は地面（0）。動くハードルは入れない
+ */
 export function floorHeightAt(course: readonly Block[], x: number): number {
   let h = 0;
   for (const b of course) {
-    if (b.kind !== "step") continue;
-    if (x >= b.x && x <= b.x + b.width && b.height > h) h = b.height;
+    if (b.kind !== "step" || x < b.x || x > b.x + b.width) continue;
+    h = Math.max(h, outlineTopAt(stepOutline(course, b), x));
   }
   return h;
 }

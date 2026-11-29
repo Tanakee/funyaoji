@@ -83,8 +83,12 @@ describe("コース", () => {
         expected.map(([x, y]) => [expect.closeTo(x, 9), expect.closeTo(y, 9)]),
       );
     }
-    expect(floorHeightAt(OBSTACLE_COURSE, 4.33)).toBe(0.06);
-    expect(floorHeightAt(OBSTACLE_COURSE, 8.27)).toBe(0.06);
+    // 足元の面の高さは、落とした角では斜面の高さ（当たり判定と同じ形）
+    expect(floorHeightAt(OBSTACLE_COURSE, 4.3)).toBeCloseTo(0.02, 9);
+    expect(floorHeightAt(OBSTACLE_COURSE, 4.33)).toBeCloseTo(0.04, 9);
+    expect(floorHeightAt(OBSTACLE_COURSE, 4.36)).toBeCloseTo(0.06, 9);
+    expect(floorHeightAt(OBSTACLE_COURSE, 4.81)).toBeCloseTo(0.12 - 0.04 + 0.04 / 6, 9);
+    expect(floorHeightAt(OBSTACLE_COURSE, 8.27)).toBeCloseTo(0.04, 9);
   });
 
   test("駅の縁石は、上の両角を横 3cm・縦 3cm 落とす", () => {

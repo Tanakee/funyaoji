@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vite-plus/test";
 import { INITIAL_POSES } from "./body.ts";
-import { HURDLE, OBSTACLE_COURSE, STAIR } from "./course.ts";
+import { HURDLE, OBSTACLE_COURSE, STAIR, STATION_COURSE } from "./course.ts";
 import { createFootShadows } from "./foot-shadow-view.ts";
 import { footShadow, parseFootShadow, surfaceHeightAt } from "./foot-shadow.ts";
 
@@ -120,6 +120,13 @@ describe("足元の影", () => {
     expect(shadow?.surfaceY).toBeCloseTo(0.24, 6);
     expect(shadow?.strength).toBeCloseTo(1, 6);
     expect(surfaceHeightAt(OBSTACLE_COURSE, [], topX, topY - 0.02)).toBe(0);
+  });
+
+  test("縁石の斜めに落とした角では、影は斜面の高さに出る", () => {
+    const sill = STATION_COURSE[0]!;
+    // 左の角（横 3cm・縦 3cm）の真ん中。斜面の高さは 4.5cm、落とす前の箱の上の面は 6cm
+    const x = sill.x + 0.015;
+    expect(surfaceHeightAt(STATION_COURSE, [], x, 0.046)).toBeCloseTo(0.045, 9);
   });
 
   test("倒れたハードルの上面には影が出るが、立ったハードルは地面の高さを変えない", () => {
