@@ -161,6 +161,8 @@ export interface ScreenView {
   mode: Mode;
   /** 操作方法（docs/game.md の「操作方法」）。ロビーでだけ変えられ、phase でスマホに知らせる */
   input: InputMethod;
+  /** 野次が玉入れの玉を投げられるか（docs/game.md の「玉入れの玉」）。ロビーでだけ変えられ、プレイを始めるときの phase でスマホに知らせる */
+  balls: boolean;
   debug: DebugState;
   audio: AudioState;
   /** 転倒・座り込みで、おじさんが吹き出しで言ったセリフ。次の走りかロビーで消す */
@@ -294,6 +296,7 @@ export class ScreenSession {
     started: false,
     mode: "normal",
     input: "tilt",
+    balls: true,
     audio: { ready: false, muted: false, unavailable: false },
     recreation: { status: "idle" },
     debug: { enabled: false, autoplay: false },
@@ -466,6 +469,18 @@ export class ScreenSession {
     if (this.view.flow.kind !== "lobby" || input === this.view.input) return;
     this.update({ input });
     this.inputUnsent = !this.sendLobby();
+  }
+
+  /** 野次が玉を投げられるかを変える。変えられるのはロビーだけ。スマホには、次のプレイの phase で知らせる */
+  setBalls(balls: boolean): void {
+    if (this.view.flow.kind !== "lobby" || balls === this.view.balls) return;
+    this.update({ balls });
+  }
+
+  /** 野次の玉を投げる。玉ありのプレイ中（GO! のあと）だけ。デバッグの「玉を投げる」も呼ぶ */
+  throwBall(): void {
+    if (this.view.flow.kind !== "playing" || !this.view.balls) return;
+    this.game?.throwBall();
   }
 
   /** ロビーの phase を、いまの操作方法で送る */
@@ -782,6 +797,9 @@ export class ScreenSession {
         break;
       case "heckle":
         this.showHeckle(message.stamp);
+        break;
+      case "throw":
+        this.throwBall();
         break;
       case "tilt":
         // 待っている関節に古い tilt が遅れて届いても、入力は 0 のまま
@@ -1256,6 +1274,7 @@ export class ScreenSession {
             phase: "playing",
             mode: this.view.mode,
             input: this.view.input,
+            balls: this.view.balls,
             countdown: { kind, durationMs, remainingMs: leadMs + durationMs, delayMs },
           });
           this.scheduleCountdown();

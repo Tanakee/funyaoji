@@ -39,6 +39,7 @@ const resetModes: Mode[] = [];
 const practiceModes: Mode[] = [];
 const setSeats = vi.fn<Game["setSeats"]>();
 const cutSupport = vi.fn<Game["cutSupport"]>();
+const throwBall = vi.fn<Game["throwBall"]>(() => true);
 let stopDistance = 3.2;
 /** game.stop() に渡したもの。結果の画面にするかを見る */
 const stopOptions: unknown[] = [];
@@ -100,6 +101,7 @@ vi.mock("../game/index.ts", async () => {
         },
         start() {},
         cutSupport,
+        throwBall,
         practice: (mode: Mode) => {
           calls.push("practice");
           practiceModes.push(mode);
@@ -133,6 +135,7 @@ beforeEach(() => {
   practiceModes.length = 0;
   setSeats.mockClear();
   cutSupport.mockClear();
+  throwBall.mockClear();
   connectionOpen = true;
   keyboardControls = () => false;
   pendingFrames.clear();
@@ -205,6 +208,7 @@ describe("seatsOf", () => {
     debug: { enabled: false, autoplay: false },
     audio: { ready: false, muted: false, unavailable: false },
     heckles: [],
+    balls: true,
     recreation: { status: "idle" },
     speech: undefined,
     ranking: { status: "idle" },
@@ -2026,6 +2030,7 @@ describe("ScreenSession", () => {
         phase: "playing",
         mode: "normal",
         input: "tilt",
+        balls: true,
         countdown: {
           kind: "count",
           durationMs: 3_000,
@@ -2039,6 +2044,7 @@ describe("ScreenSession", () => {
         phase: "playing",
         mode: "normal",
         input: "tilt",
+        balls: true,
         countdown: { kind: "readyGo", durationMs: 1_500, remainingMs: 1_500, delayMs: {} },
       },
     ]);
@@ -2155,6 +2161,42 @@ describe("野次のスタンプ", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(session.getSnapshot().flow.kind).not.toBe("playing");
     expect(session.getSnapshot().heckles).toEqual([]);
+    session.dispose();
+  });
+});
+
+describe("野次の玉", () => {
+  it("玉ありのプレイ中だけ投げる。玉なしにできるのはロビーだけで、プレイの phase で知らせる", async () => {
+    const session = await open();
+    handlers.onMessage({ type: "throw" });
+    expect(throwBall).not.toHaveBeenCalled();
+
+    press("Enter");
+    // カウントダウンのあいだは投げない
+    handlers.onMessage({ type: "throw" });
+    expect(throwBall).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(session.getSnapshot().flow.kind).toBe("playing");
+    handlers.onMessage({ type: "throw" });
+    expect(throwBall).toHaveBeenCalledTimes(1);
+
+    // プレイ中は変えられない
+    session.setBalls(false);
+    expect(session.getSnapshot().balls).toBe(true);
+    session.dispose();
+  });
+
+  it("玉なしにすると、プレイ中でも投げず、phase で玉なしを知らせる", async () => {
+    const session = await open();
+    session.setBalls(false);
+    expect(session.getSnapshot().balls).toBe(false);
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    handlers.onMessage({ type: "throw" });
+    expect(throwBall).not.toHaveBeenCalled();
+    expect(sent.find((m) => m.type === "phase" && m.phase === "playing")).toMatchObject({
+      balls: false,
+    });
     session.dispose();
   });
 });

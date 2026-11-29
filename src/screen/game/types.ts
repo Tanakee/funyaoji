@@ -85,6 +85,11 @@ export interface Game {
    * showResult のときは、結果の画面の表示にする（距離とタイムを消し、止まった場所を映す）
    */
   stop(options?: { showResult?: boolean }): number;
+  /**
+   * 野次の玉入れの玉を、おじさんに向けて投げる（docs/game.md の「玉入れの玉」）。
+   * 走っている間（GO! のあと、終わるまで）だけ投げ、投げたら true
+   */
+  throwBall(): boolean;
   /** Canvas と物理演算の世界を片付ける */
   destroy(): void;
 }

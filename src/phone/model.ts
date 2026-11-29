@@ -21,7 +21,12 @@ export interface PhoneCountdown {
 /** ルームの進行。サーバーが phase を送らないうちは lobby とみなす */
 export type RoomPhase =
   | { kind: "lobby"; howto?: { ready: readonly Joint[] } }
-  | { kind: "playing"; countdown?: PhoneCountdown }
+  | {
+      kind: "playing";
+      countdown?: PhoneCountdown;
+      /** 野次が玉入れの玉を投げられるか。スクリーンがロビーで決め、playing の phase で知らせる */
+      balls?: boolean;
+    }
   | { kind: "result"; result: PlayResult };
 
 /** ページが取りうる状態は、この中のどれか1つだけ */
@@ -359,19 +364,27 @@ export function canHeckle(phase: RoomPhase | undefined, now: number): boolean {
   );
 }
 
+/** 玉入れの玉を投げられるか。玉ありのプレイ中で、カウントダウンが終わっているとき */
+export function canThrow(phase: RoomPhase | undefined, now: number): boolean {
+  return canHeckle(phase, now) && phase?.kind === "playing" && phase.balls === true;
+}
+
 /** joint が無いとき（順番待ちと野次専門）は、遅延を引かない */
 function toRoomPhase(message: PhaseMessage, joint: Joint | undefined, at: number): RoomPhase {
   switch (message.phase) {
     case "lobby":
       return { kind: "lobby" };
     case "playing": {
-      if (message.countdown === undefined) return { kind: "playing" };
+      // 席のスマホは玉を投げないので、玉のあり・なしは順番待ちと野次専門にだけ持たせる
+      const balls =
+        joint === undefined && message.balls !== undefined ? { balls: message.balls } : {};
+      if (message.countdown === undefined) return { kind: "playing", ...balls };
       const { kind, durationMs, remainingMs, delayMs } = message.countdown;
       const delay = Math.min(MAX_DELAY_MS, Math.max(0, (joint && delayMs[joint]) ?? 0));
       const endsAt = at + remainingMs - delay;
       return endsAt > at
-        ? { kind: "playing", countdown: { kind, durationMs, endsAt } }
-        : { kind: "playing" };
+        ? { kind: "playing", countdown: { kind, durationMs, endsAt }, ...balls }
+        : { kind: "playing", ...balls };
     }
     case "result":
       return { kind: "result", result: message.result };

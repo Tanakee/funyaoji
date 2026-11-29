@@ -345,3 +345,15 @@ test("野次は、席に入っていないときだけ送る", () => {
   expect(opened[0]!.sent).toHaveLength(1);
   session.stop();
 });
+
+test("玉は、席に入っていないときだけ投げる", () => {
+  const session = startSession("K7Q2", () => {}, { spectator: true });
+  opened[0]!.handlers.onOpen();
+  opened[0]!.handlers.onMessage(JSON.stringify({ type: "spectating" }));
+  expect(session.throwBall()).toBe(true);
+  expect(opened[0]!.sent).toEqual(['{"type":"throw"}']);
+  opened[0]!.handlers.onMessage(JOINED);
+  expect(session.throwBall()).toBe(false);
+  expect(opened[0]!.sent).toHaveLength(1);
+  session.stop();
+});

@@ -148,7 +148,7 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 満員かプレイ中に来たスマホは、つないだまま参加列に並ぶ。席が空いたら、サーバーが同じ接続に関節を渡す。
 
 - 並べたスマホには `queued` を送る。`reason` は、プレイ中（カウントダウンを含む）なら `playing`、それ以外は `full`。スクリーンから `phase` を受け取って理由が変わりうるときは、並んでいる全員に `queued` を送り直す
-- 並んだスマホは、関節を持たない。`room` の `joints` に入らず、`room`・`howto`・`team-name`・`status`・`ping` を受け取らない。`phase` は、野次（`heckle`）をプレイ中だけ送れるように受け取る。並べたときは `queued` のあとに、保持している `phase` を送る（カウントダウンの残りは計算し直す）。送ってきたメッセージは、`leave`・`spectate`・`heckle` のほかは捨てる
+- 並んだスマホは、関節を持たない。`room` の `joints` に入らず、`room`・`howto`・`team-name`・`status`・`ping` を受け取らない。`phase` は、野次（`heckle`）と玉（`throw`）をプレイ中だけ送れるように受け取る。並べたときは `queued` のあとに、保持している `phase` を送る（カウントダウンの残りは計算し直す）。送ってきたメッセージは、`leave`・`spectate`・`heckle`・`throw` のほかは捨てる
 - 席は、並んだ順（列に入った時刻の早い順）に渡す。プレイ中は渡さない。渡すときは、そのスマホに `joined`・`phase`（保持していれば）・`howto`（保持していれば）・`team-name`（保持していれば）・`room` の順に送り、ほかの全員に `room` を送る。新しく接続したときと同じ
 - 席が空くのは、「抜ける」・ID の無いスマホの切断・予約の期限切れ・プレイ中でなくなったとき（`phase` が `result` か `lobby` になった）。そのたびに、列の前から空いた席を渡す
 - 新しく来たスマホは、いったん列の後ろにつけてから、列の前から席を渡す。列に誰もいなければ、すぐ席に入る（今までどおり `joined` が届く）
@@ -164,7 +164,7 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 
 - 接続の URL に `spectator=1` を付けてつなぐと、野次専門として受け付け、`spectating` を送る。席が空いていても関節を渡さない
 - 野次専門は関節を持たず、参加列にも並ばない。`room` の `joints` に入らず、`room`・`howto`・`team-name`・`status`・`ping` を受け取らない。`phase` と `room-closed` は受け取る。`spectating` のあとに、保持している `phase` を送る
-- 送ってきたメッセージは、`leave`・`join-queue`・`heckle` のほかは捨てる
+- 送ってきたメッセージは、`leave`・`join-queue`・`heckle`・`throw` のほかは捨てる
 - `join-queue` を送ると、参加列の後ろにつく（「参加列に入る」）。席が空いていて列に誰もいなければ、そのまま `joined` が届く。そうでなければ `queued` が届く
 - `leave` を送ると、`left` を送って `4004` で閉じる
 - 野次専門が切れても、何もとっておかない。スマホは同じ ID で `spectator=1` を付けてつなぎ直し、また野次専門になる
@@ -239,6 +239,7 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 | `spectating` | サーバー → スマホ | 必要 |
 | `spectate`、`join-queue` | スマホ → サーバー | 必要 |
 | `heckle` | スマホ（参加列か野次専門）→ サーバー → スクリーン | 不要 |
+| `throw` | スマホ（参加列か野次専門）→ サーバー → スクリーン | 不要 |
 | `room` | サーバー → スクリーン、関節を持つすべてのスマホ | 必要 |
 | `phase` | スクリーン → サーバー → すべてのスマホ（参加列と野次専門も）。接続したときと、参加列から席に入ったときは、サーバー → スマホ。接続したときは、サーバー → スクリーン | 必要 |
 | `howto` | スクリーン → サーバー → 関節を持つすべてのスマホ。遊び方の間に接続したときと、参加列から席に入ったときは、サーバー → スマホ。新しいスマホに準備OK 済みの関節を渡したときは、サーバー → スクリーン、スマホ | 必要 |
@@ -325,6 +326,21 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 - 同じ接続から 0.9 秒より短い間隔で届いたものは捨てる。スマホは押してから1秒ボタンを押せなくする。届くまでの時間のゆらぎで、1秒あけて押したものを捨てないよう、サーバーは少し短くする。最後に中継した時刻はメモリだけに置くので、休止から戻ると1回多く通ることがある
 - 失われても次の野次で困らないので、到達保証は要らない
 
+### throw
+
+野次の玉入れの玉を投げる（[ゲームの進行](game.md) の「玉入れの玉」）。参加列に並んだスマホと野次専門のスマホが、振ったときに送り、サーバーがスクリーンに中継する。フィールドは無い。どこから飛ばすかはスクリーンが決める。
+
+```json
+{ "type": "throw" }
+```
+
+- サーバーは、誰が送ったかを付けずに、そのままスクリーンに送る
+- 中継するのは、保持している `phase` が `playing` で `balls` が `true`、かつカウントダウンが終わっているときだけ。それ以外は捨てる
+- 関節を持つスマホから届いたものは捨てる
+- 同じ接続から 2.9 秒より短い間隔で届いたものは捨てる。スマホは投げてから3秒投げない。`heckle` と同じく、届くまでのゆらぎのぶん少し短くし、最後に中継した時刻はメモリだけに置く
+- スクリーンも、玉ありのプレイ中（GO! のあと）でなければ捨てる
+- 失われても次の玉で困らないので、到達保証は要らない
+
 ### room
 
 ルームの参加者が変わった。
@@ -352,6 +368,7 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 | `phase` | `string` | `lobby`：ロビー。`playing`：カウントダウンかプレイ中。`result`：結果 |
 | `mode` | `string` | `playing` のときだけ。モード。`normal`（ノーマル）・`hard`（ハード）・`obstacle`（障害物）のどれか（[ゲームの進行](game.md)の「モード」） |
 | `input` | `string` | `lobby` と `playing` のとき。操作方法。`tilt`（傾き）か `camera`（カメラ）。スマホは受け取ると、その方法で読み始める（[ゲームの進行](game.md)の「操作方法」） |
+| `balls` | `boolean` | `playing` のときだけ。野次が玉入れの玉を投げられるか（[ゲームの進行](game.md)の「玉入れの玉」）。スクリーンは必ず付ける。前の版が保存した `phase` には無く、無いときは投げられない |
 | `countdown` | `object` | `playing` のときだけ。無ければプレイ中 |
 | `countdown.kind` | `string` | `count` は「3・2・1、GO!」、`readyGo` は「よーい、ドン！」 |
 | `countdown.durationMs` | `number` | カウントダウンの長さ。`count` は3000ms、`readyGo` は1500ms |
@@ -363,10 +380,10 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 
 ```json
 { "type": "phase", "phase": "lobby", "input": "camera" }
-{ "type": "phase", "phase": "playing", "mode": "normal", "input": "tilt",
+{ "type": "phase", "phase": "playing", "mode": "normal", "input": "tilt", "balls": true,
   "countdown": { "kind": "count", "durationMs": 3000, "remainingMs": 3130,
                  "delayMs": { "rightHip": 42, "leftKnee": 130 } } }
-{ "type": "phase", "phase": "playing", "mode": "normal", "input": "tilt" }
+{ "type": "phase", "phase": "playing", "mode": "normal", "input": "tilt", "balls": true }
 { "type": "phase", "phase": "result", "result": { "outcome": "goal", "distanceM": 10, "timeMs": 32500 } }
 ```
 

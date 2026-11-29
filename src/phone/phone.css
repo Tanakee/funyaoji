@@ -237,6 +237,29 @@ body {
 .heckle-button:disabled {
   opacity: 0.35;
 }
+/* 玉入れの玉。投げられるときは紅の枠にして、振ればよいと分かるようにする */
+.throw-pad {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 2px dashed var(--muted);
+  border-radius: 12px;
+}
+.throw-pad--ready {
+  border-style: solid;
+  border-color: var(--danger);
+}
+.throw-hint {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+}
+.throw-button {
+  min-height: 48px;
+  font-size: 20px;
+}
 .seat-waiting .big-button {
   flex-shrink: 0;
 }

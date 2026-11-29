@@ -52,6 +52,10 @@ export const HeckleMessage = v.object({
 });
 export type HeckleMessage = v.InferOutput<typeof HeckleMessage>;
 
+/** 野次の玉入れの玉を投げる（docs/game.md の「玉入れの玉」）。スマホ → サーバー → スクリーン。誰が投げたかは付けない */
+export const ThrowMessage = v.object({ type: v.literal("throw") });
+export type ThrowMessage = v.InferOutput<typeof ThrowMessage>;
+
 /** 参加列に並んだスマホが、列を抜けて野次専門になる（「参加列を抜ける」） */
 export const SpectateMessage = v.object({ type: v.literal("spectate") });
 export type SpectateMessage = v.InferOutput<typeof SpectateMessage>;
@@ -108,6 +112,8 @@ export const PhaseMessage = v.variant("phase", [
     phase: v.literal("playing"),
     mode: Mode,
     input: InputMethod,
+    /** 野次が玉入れの玉を投げられるか。スクリーンのロビーで決める。無いとき（前の版が保存した phase）は投げられない */
+    balls: v.optional(v.boolean()),
     countdown: v.optional(Countdown),
   }),
   v.object({ type: v.literal("phase"), phase: v.literal("result"), result: PlayResult }),
@@ -243,6 +249,7 @@ export const ServerToScreenMessage = v.variant("type", [
   RelayedSetTeamNameMessage,
   HowtoMessage,
   HeckleMessage,
+  ThrowMessage,
   HeartbeatMessage,
 ]);
 export type ServerToScreenMessage = v.InferOutput<typeof ServerToScreenMessage>;
@@ -259,6 +266,7 @@ export const PhoneToServerMessage = v.variant("type", [
   SpectateMessage,
   JoinQueueMessage,
   HeckleMessage,
+  ThrowMessage,
 ]);
 export type PhoneToServerMessage = v.InferOutput<typeof PhoneToServerMessage>;
 
