@@ -295,3 +295,38 @@ test("駅では練習を平地で行い、本番で駅のコースを使う", as
     game.destroy();
   }
 });
+
+test("駅では、座り込みとゴールで駅のセリフを言う", async () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const inputs = { rightHip: 1, leftHip: 1, rightKnee: 1, leftKnee: 1 };
+  const onImpact = vi.fn();
+  const onEnd = vi.fn();
+  const game = await createGame({ container: {} as HTMLElement, inputs, onImpact, onEnd });
+  try {
+    game.reset("station");
+    game.start();
+    for (let i = 0; i < 600 && onImpact.mock.calls.length === 0; i++) {
+      now = ((i + 1) * 1000) / 60;
+      frame?.(1 / 60);
+    }
+    now += 901;
+    frame?.(1 / 60);
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith({ outcome: "sat", distanceM: 0 }, "もう走れん…");
+
+    // 校庭のゴールでは吹き出しを出さないが、駅では扉が閉まる中から言う
+    onEnd.mockClear();
+    game.reset("station");
+    game.start();
+    for (let i = 0; i < 2400 && onEnd.mock.calls.length === 0; i++) {
+      Object.assign(inputs, demoGait((window.__funyaojiGame?.elapsedMs ?? 0) / 1000));
+      now += 1000 / 60;
+      frame?.(1 / 60);
+    }
+    expect(onEnd.mock.calls[0]?.[0]).toMatchObject({ outcome: "goal" });
+    expect(onEnd.mock.calls[0]?.[1]).toBe("セーフ！");
+    expect(window.__funyaojiGame?.speech).toBe("セーフ！");
+  } finally {
+    game.destroy();
+  }
+});

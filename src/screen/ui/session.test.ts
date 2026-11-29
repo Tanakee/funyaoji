@@ -5,6 +5,7 @@ import { GO_DISPLAY_MS } from "../../shared/countdown.ts";
 import type { Joint, Mode } from "../../shared/messages.ts";
 import type { Game, GameOptions, JointInputs } from "../game/types.ts";
 import type { ScreenAudio } from "./audio.ts";
+import { STATION_DEPARTURE_DELAY_MS } from "../game/station-motion.ts";
 import { parseResultMock } from "./resultMock.ts";
 import {
   formatAutoTeamName,
@@ -216,6 +217,7 @@ describe("seatsOf", () => {
     started: true,
     debug: { enabled: false, autoplay: false },
     audio: { ready: false, muted: false, unavailable: false },
+    heckles: [],
     recreation: { status: "idle" },
     speech: undefined,
     ranking: { status: "idle" },
@@ -1772,11 +1774,24 @@ describe("ScreenSession", () => {
       press("KeyR");
       await vi.advanceTimersByTimeAsync(1500);
       game.onImpact?.(outcome);
-      expect(audio.play.mock.calls.slice(-2)).toEqual([[outcome], ["stationDeparture"]]);
+      expect(audio.play).toHaveBeenLastCalledWith(outcome);
+      // 発車ベルは、電車が出る 0.8 秒後に鳴らす
+      await vi.advanceTimersByTimeAsync(STATION_DEPARTURE_DELAY_MS);
+      expect(audio.play).toHaveBeenLastCalledWith("stationDeparture");
       const sounds = audio.play.mock.calls.length;
       game.onEnd({ outcome, distanceM: 1 });
       expect(audio.play).toHaveBeenCalledTimes(sounds);
     }
+    // 電車が出る前にやり直したら、発車ベルは鳴らさない
+    press("KeyR");
+    await vi.advanceTimersByTimeAsync(1500);
+    game.onImpact?.("fell");
+    press("KeyR");
+    const departures = audio.play.mock.calls.filter(([e]) => e === "stationDeparture").length;
+    await vi.advanceTimersByTimeAsync(STATION_DEPARTURE_DELAY_MS * 2);
+    expect(audio.play.mock.calls.filter(([e]) => e === "stationDeparture")).toHaveLength(
+      departures,
+    );
     session.dispose();
   });
 
@@ -2175,6 +2190,36 @@ describe("「はじめる」の前", () => {
     session.begin();
     press("Space");
     expect(session.getSnapshot().flow.kind).not.toBe("lobby");
+    session.dispose();
+  });
+});
+
+describe("野次のスタンプ", () => {
+  it("プレイ中だけ出し、3秒で消す。多すぎたら古いものから消し、プレイが終わったら全部消す", async () => {
+    const session = await open();
+    handlers.onMessage({ type: "heckle", stamp: "cheer" });
+    expect(session.getSnapshot().heckles).toEqual([]);
+
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(session.getSnapshot().flow.kind).toBe("playing");
+    handlers.onMessage({ type: "heckle", stamp: "fall" });
+    const [first] = session.getSnapshot().heckles;
+    expect(first).toMatchObject({ stamp: "fall" });
+    expect(first!.x).toBeGreaterThanOrEqual(0.2);
+    expect(first!.x).toBeLessThanOrEqual(0.8);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(session.getSnapshot().heckles).toEqual([]);
+
+    for (let i = 0; i < 14; i++) handlers.onMessage({ type: "heckle", stamp: "go" });
+    const shown = session.getSnapshot().heckles;
+    expect(shown).toHaveLength(12);
+    expect(shown[0]!.id).toBeGreaterThan(first!.id + 2);
+
+    game.onEnd({ outcome: "fell", distanceM: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.getSnapshot().flow.kind).not.toBe("playing");
+    expect(session.getSnapshot().heckles).toEqual([]);
     session.dispose();
   });
 });

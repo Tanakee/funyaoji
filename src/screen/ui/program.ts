@@ -3,7 +3,7 @@ import type { Mode } from "../../shared/messages.ts";
 /**
  * ロビーの「本日の種目」の札（docs/screens.md の「ロビー」）。モード（Mode）を、種目と「おじさん」の難しさの2つの段に分けて見せる。
  * 持つ値はモードのままで、種目と難しさはモードから決まる。10m走×ノーマルは normal、10m走×もっとふにゃふにゃは hard、
- * 障害物競走は obstacle、駆け込み乗車は station。どちらも難しさはノーマルのみ
+ * 障害物競走は obstacle、駆け込み乗車は station。障害物競走と駆け込み乗車のもっとふにゃふにゃは物理が無いので選べない
  */
 export type Course = "dash" | "obstacle" | "station";
 export type Difficulty = "normal" | "floppy";
@@ -40,13 +40,13 @@ export const courseOf = (mode: Mode): Course =>
 
 export const difficultyOf = (mode: Mode): Difficulty => (mode === "hard" ? "floppy" : "normal");
 
-/** その組を選べるか。難しさを選べるのは10m走だけ */
+/** その組を選べるか。障害物競走と駆け込み乗車はノーマルだけ */
 export const canChoose = (course: Course, difficulty: Difficulty): boolean =>
   course === "dash" || difficulty === "normal";
 
 /**
  * 種目を変えたあとのモード。難しさは、その種目で選べればそのまま残し、選べなければノーマルにする。
- * 障害物競走はノーマルだけなので、障害物競走から 10m走に戻るとノーマルになる（札に出ていた難しさのまま）
+ * 障害物競走と駆け込み乗車はノーマルだけなので、そこから 10m走に戻るとノーマルになる（札に出ていた難しさのまま）
  */
 export function withCourse(mode: Mode, course: Course): Mode {
   const difficulty = difficultyOf(mode);

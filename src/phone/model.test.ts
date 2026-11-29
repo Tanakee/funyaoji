@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  canHeckle,
   initialState,
   isHowtoReady,
   parseRoom,
@@ -535,5 +536,98 @@ describe("抜ける", () => {
         message({ type: "joined", joint: "leftKnee" }),
       ]),
     ).toMatchObject({ kind: "joined", link: "rejoining", leaving: true });
+  });
+});
+
+describe("野次専門", () => {
+  const watching = () => run([{ type: "tap-watch" }, message({ type: "spectating" })]);
+
+  it("野次で見るを押すと、許可を求めずにつなぎ、spectating で野次専門の画面になる", () => {
+    expect(reduce(initialState("K7Q2"), { type: "tap-watch" })).toEqual({ kind: "connecting" });
+    expect(watching()).toEqual({ kind: "spectating", joiningQueue: false });
+  });
+
+  it("参加列を抜けると、返事を待たずに野次専門の画面になる", () => {
+    const waiting = run([...grantedEvents, message({ type: "queued", reason: "full" })]);
+    expect(reduce(waiting, { type: "tap-spectate" })).toEqual({
+      kind: "spectating",
+      joiningQueue: false,
+    });
+  });
+
+  it("参加列に入るを押すと、queued で順番待ちに、joined で参加中になる", () => {
+    const joining = reduce(watching(), { type: "tap-join-queue" });
+    expect(joining).toEqual({ kind: "spectating", joiningQueue: true });
+    expect(reduce(joining, { type: "tap-join-queue" })).toBe(joining);
+    expect(reduce(joining, message({ type: "queued", reason: "playing" }))).toEqual({
+      kind: "waiting",
+      reason: "playing",
+    });
+    expect(reduce(joining, message({ type: "joined", joint: "leftHip" }))).toMatchObject({
+      kind: "joined",
+      joint: "leftHip",
+    });
+  });
+
+  it("参加列に入るときに傾きを使えなければ、その理由の画面にする", () => {
+    const joining = reduce(watching(), { type: "tap-join-queue" });
+    expect(reduce(joining, { type: "queue-blocked", reason: "permission-denied" })).toEqual({
+      kind: "permission-denied",
+    });
+    expect(reduce(joining, { type: "queue-blocked", reason: "unsupported" })).toEqual({
+      kind: "unsupported",
+    });
+  });
+
+  it("やめると参加前の画面に戻り、置き換えられたら別のタブの画面になる", () => {
+    expect(reduce(watching(), { type: "cancel-wait" })).toEqual({ kind: "ready" });
+    expect(reduce(watching(), connection({ status: "closed", code: 4000, reason: "" }))).toEqual({
+      kind: "closed",
+      replaced: true,
+    });
+  });
+});
+
+describe("野次", () => {
+  const playing = message(
+    {
+      type: "phase",
+      phase: "playing",
+      mode: "normal",
+      input: "tilt",
+      countdown: { kind: "count", durationMs: 3000, remainingMs: 3000, delayMs: {} },
+    },
+    100,
+  );
+
+  it("順番待ちと野次専門も phase を覚え、行き来しても引き継ぐ", () => {
+    const waiting = run([
+      ...grantedEvents,
+      message({ type: "queued", reason: "playing" }),
+      playing,
+    ]);
+    expect(waiting).toMatchObject({
+      kind: "waiting",
+      phase: { kind: "playing", countdown: { endsAt: 3100 } },
+    });
+    const spectating = reduce(waiting, { type: "tap-spectate" });
+    expect(spectating).toMatchObject({ kind: "spectating", phase: { kind: "playing" } });
+    expect(reduce(spectating, message({ type: "queued", reason: "full" }))).toMatchObject({
+      kind: "waiting",
+      phase: { kind: "playing" },
+    });
+  });
+
+  it("送れるのは、プレイ中でカウントダウンが終わってから", () => {
+    expect(canHeckle(undefined, 0)).toBe(false);
+    expect(canHeckle({ kind: "lobby" }, 0)).toBe(false);
+    expect(canHeckle({ kind: "result", result: { outcome: "fell", distanceM: 1 } }, 0)).toBe(false);
+    expect(canHeckle({ kind: "playing" }, 0)).toBe(true);
+    const counting = {
+      kind: "playing",
+      countdown: { kind: "count", durationMs: 3000, endsAt: 3100 },
+    } as const;
+    expect(canHeckle(counting, 3099)).toBe(false);
+    expect(canHeckle(counting, 3100)).toBe(true);
   });
 });

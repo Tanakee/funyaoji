@@ -143,6 +143,45 @@ describe("障害物のある Sim", () => {
     sim.free();
   });
 
+  test("お手本の歩き方で、ハードルを2本とも蹴って倒し、倒れたハードルは地面に残る", () => {
+    const sim = new Sim({ course: OBSTACLE_COURSE });
+    const standing = sim.state().hurdles;
+    expect(standing?.map((h) => h.knocked)).toEqual([false, false]);
+    const s = run(sim, gait, 90);
+    expect(s.result).toMatchObject({ outcome: "goal" });
+    expect(s.hurdles?.map((h) => h.knocked)).toEqual([true, true]);
+    for (const h of s.hurdles ?? []) {
+      // 寝ている（傾きが約90度）。台の上の、支柱の根元は地面の近くにある
+      expect(Math.abs(Math.cos(h.rot))).toBeLessThan(0.5);
+      expect(h.y).toBeLessThan(0.1);
+    }
+    sim.free();
+  });
+
+  test("ハードルは物理で動いても、同じ入力なら同じ結果になり、作り直すと元の位置に立って戻る", () => {
+    const play = () => {
+      const sim = new Sim({ course: OBSTACLE_COURSE });
+      const s = run(sim, gait, 12);
+      sim.free();
+      return s;
+    };
+    const a = play();
+    expect(play()).toEqual(a);
+    expect(a.hurdles?.[0]?.knocked).toBe(true);
+    const fresh = new Sim({ course: OBSTACLE_COURSE });
+    expect(fresh.state().hurdles?.map((h) => [h.rot, h.knocked])).toEqual([
+      [0, false],
+      [0, false],
+    ]);
+    fresh.free();
+  });
+
+  test("ハードルの無いコースでは、state に hurdles を入れない（物理の指紋が state をそのまま読む）", () => {
+    const sim = new Sim();
+    expect("hurdles" in sim.state()).toBe(false);
+    sim.free();
+  });
+
   test("脚を上げずにハードルの手前で止まっても、脚を上げる歩き方に変えれば、越えるか転ぶかで先に進む", () => {
     const sim = new Sim({ course: OBSTACLE_COURSE });
     const hurdle = OBSTACLE_COURSE[0] as Block;

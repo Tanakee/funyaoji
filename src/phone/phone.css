@@ -211,6 +211,32 @@ body {
   font-size: 20px;
   font-weight: 700;
 }
+.heckle-pad {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.heckle-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+}
+.heckle-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.heckle-button {
+  min-height: 56px;
+  font-size: 22px;
+}
+/* 押せないとき（プレイ中でない・押したあとの1秒）は薄くする。押せるかが色で分かるように */
+.heckle-button:disabled {
+  opacity: 0.35;
+}
 .seat-waiting .big-button {
   flex-shrink: 0;
 }

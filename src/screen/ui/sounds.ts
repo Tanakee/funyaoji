@@ -10,7 +10,9 @@ export type SoundSlot =
   | "cheer"
   | "fell"
   | "sat"
-  | "groan";
+  | "groan"
+  | "hurdle"
+  | "stationBell";
 
 export interface SoundFile {
   url: string;
@@ -21,7 +23,8 @@ export interface SoundFile {
 const audioUrl = (key: string): string => `/audio/${key}`;
 
 // gain はマスター音量に掛ける倍率。短い効果音はピーク -1 dBFS、BGM と歓声は -18 LUFS に調整済み。
-export const SOUND_FILES: Record<SoundSlot, SoundFile> = {
+// ハードルが倒れる音（hurdle）と駅の発車ベル・扉の合図（station〜）はファイルが無く、合成音で鳴らす。
+export const SOUND_FILES: Partial<Record<SoundSlot, SoundFile>> = {
   bgm: { url: audioUrl("bgm/tengoku-to-jigoku.mp3"), gain: 0.3 },
   join: { url: audioUrl("sfx/taiko-kaka.mp3"), gain: 0.5 },
   countdown: { url: audioUrl("sfx/whistle-pip.mp3"), gain: 0.4 },
@@ -34,13 +37,20 @@ export const SOUND_FILES: Record<SoundSlot, SoundFile> = {
   groan: { url: audioUrl("sfx/crowd-aa.mp3"), gain: 0.6 },
 };
 
-type FileEffect = "join" | "countdown" | "countdownLast" | "start" | "goal" | "fell" | "sat";
-
-export type StationSoundEffect = "stationGoal" | "stationDeparture";
-export type SoundEffect = FileEffect | StationSoundEffect;
+export type SoundEffect =
+  | "join"
+  | "countdown"
+  | "countdownLast"
+  | "start"
+  | "goal"
+  | "fell"
+  | "sat"
+  | "hurdle"
+  | "stationGoal"
+  | "stationDeparture";
 
 // 最初の音だけ、ファイルを使えないときに合成音で鳴らす。
-export const EFFECT_LAYERS: Record<FileEffect, readonly { slot: SoundSlot; delayS: number }[]> = {
+export const EFFECT_LAYERS: Record<SoundEffect, readonly { slot: SoundSlot; delayS: number }[]> = {
   join: [{ slot: "join", delayS: 0 }],
   countdown: [{ slot: "countdown", delayS: 0 }],
   countdownLast: [{ slot: "countdownLast", delayS: 0 }],
@@ -57,4 +67,8 @@ export const EFFECT_LAYERS: Record<FileEffect, readonly { slot: SoundSlot; delay
     { slot: "sat", delayS: 0 },
     { slot: "groan", delayS: 0.3 },
   ],
+  hurdle: [{ slot: "hurdle", delayS: 0 }],
+  // 駅のゴールは、ファンファーレと歓声の代わりに発車ベルと扉の閉まる合図
+  stationGoal: [{ slot: "stationBell", delayS: 0 }],
+  stationDeparture: [{ slot: "stationBell", delayS: 0 }],
 };

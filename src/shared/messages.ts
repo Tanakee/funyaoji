@@ -1,6 +1,7 @@
 // メッセージの仕様は docs/api.md
 import * as v from "valibot";
 import { COUNTDOWN_KINDS } from "./countdown.ts";
+import { HECKLE_STAMPS } from "./heckle.ts";
 import { TeamName } from "./team-name.ts";
 
 // 参加順に割り当てる順番
@@ -33,6 +34,31 @@ export const QueuedMessage = v.object({
   reason: v.picklist(["full", "playing"]),
 });
 export type QueuedMessage = v.InferOutput<typeof QueuedMessage>;
+
+/**
+ * 野次専門として受け付けた。接続の URL に spectator=1 を付けてつないだときと、参加列から spectate を送ったときに送る。
+ * 席が空いても joined は届かない
+ */
+export const SpectatingMessage = v.object({ type: v.literal("spectating") });
+export type SpectatingMessage = v.InferOutput<typeof SpectatingMessage>;
+
+/**
+ * 野次のスタンプ。参加列に並んだスマホと野次専門のスマホが、プレイ中に送る。
+ * サーバーはそのままスクリーンに中継する。誰が送ったかは付けない
+ */
+export const HeckleMessage = v.object({
+  type: v.literal("heckle"),
+  stamp: v.picklist(HECKLE_STAMPS),
+});
+export type HeckleMessage = v.InferOutput<typeof HeckleMessage>;
+
+/** 参加列に並んだスマホが、列を抜けて野次専門になる（「参加列を抜ける」） */
+export const SpectateMessage = v.object({ type: v.literal("spectate") });
+export type SpectateMessage = v.InferOutput<typeof SpectateMessage>;
+
+/** 野次専門のスマホが、参加列の後ろにつく（「参加列に入る」） */
+export const JoinQueueMessage = v.object({ type: v.literal("join-queue") });
+export type JoinQueueMessage = v.InferOutput<typeof JoinQueueMessage>;
 
 export const RoomMessage = v.object({
   type: v.literal("room"),
@@ -190,6 +216,7 @@ export const ServerToPhoneMessage = v.variant("type", [
   RoomClosedMessage,
   RejectedMessage,
   QueuedMessage,
+  SpectatingMessage,
   RoomMessage,
   PhaseMessage,
   HowtoMessage,
@@ -215,6 +242,7 @@ export const ServerToScreenMessage = v.variant("type", [
   RelayedReadyMessage,
   RelayedSetTeamNameMessage,
   HowtoMessage,
+  HeckleMessage,
   HeartbeatMessage,
 ]);
 export type ServerToScreenMessage = v.InferOutput<typeof ServerToScreenMessage>;
@@ -228,6 +256,9 @@ export const PhoneToServerMessage = v.variant("type", [
   SetTeamNameMessage,
   HeartbeatMessage,
   LeaveMessage,
+  SpectateMessage,
+  JoinQueueMessage,
+  HeckleMessage,
 ]);
 export type PhoneToServerMessage = v.InferOutput<typeof PhoneToServerMessage>;
 

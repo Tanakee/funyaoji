@@ -1,15 +1,21 @@
 // 駅の縁石と階段。当たり判定の上端から、画面の手前だけに奥行きを付ける
 import { Container, Graphics, type Text } from "pixi.js";
 import { BACKDROP_COLORS } from "./backdrop.ts";
-import { landmarks, STATION_SILL, type Block } from "./course.ts";
+import { landmarks, type Block } from "./course.ts";
 import { COURSE_ART, type CourseView } from "./course-view.ts";
 
 const CM = 100;
 const { face, ink, inkSoft } = BACKDROP_COLORS;
 const { lean, beamDepthM, matDepthM, signDepthPx, signFontSize, dotPitch, dotRadius } = COURSE_ART;
 
-function drawStep(art: Graphics, step: Block, previousHeight: number): void {
-  const sill = step.width === STATION_SILL.width;
+const touches = (left: Block, right: Block) => Math.abs(left.x + left.width - right.x) < 1e-9;
+
+/** 両隣に接する段が無い、1つだけの段。駅では縁石（段差）に描き、続いた段は階段に描く */
+function isSill(step: Block, steps: readonly Block[]): boolean {
+  return !steps.some((other) => other !== step && (touches(other, step) || touches(step, other)));
+}
+
+function drawStep(art: Graphics, step: Block, previousHeight: number, sill: boolean): void {
   const x = step.x * CM;
   const w = step.width * CM;
   const h = step.height * CM;
@@ -53,7 +59,7 @@ function drawStep(art: Graphics, step: Block, previousHeight: number): void {
 
 export function createStationCourseView(
   label: (text: string, size: number, color: number, bold?: boolean) => Text,
-): CourseView {
+): Pick<CourseView, "art" | "signs" | "setCourse" | "layout" | "rebuildTexts"> {
   const art = new Graphics();
   art.scale.set(1 / CM);
   const signs = new Container();
@@ -87,13 +93,17 @@ export function createStationCourseView(
       // 奥にある右の段から描き、接する段があれば左の面は高低差だけを出す
       for (const [i, step] of steps.entries()) {
         const previous = steps[i + 1];
-        const adjacent = previous && Math.abs(step.x - (previous.x + previous.width)) < 1e-9;
-        drawStep(art, step, adjacent ? previous.height : 0);
+        drawStep(
+          art,
+          step,
+          previous && touches(previous, step) ? previous.height : 0,
+          isSill(step, steps),
+        );
       }
-      const sills = steps.filter((step) => step.width === STATION_SILL.width);
+      const sills = steps.filter((step) => isSill(step, steps));
       marks = [
         ...sills.map((step) => ({ name: "段差", x: step.x + step.width / 2 })),
-        ...landmarks(steps.filter((step) => step.width !== STATION_SILL.width)),
+        ...landmarks(steps.filter((step) => !sills.includes(step))),
       ];
       buildSigns();
     },

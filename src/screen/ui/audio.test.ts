@@ -247,10 +247,8 @@ describe("ScreenAudioPlayer", () => {
 
     audio.play("stationDeparture");
     expect(ctx.oscillators).toHaveLength(42);
-    expect(ctx.oscillators[26]!.start).toHaveBeenCalledWith(ctx.currentTime + 0.8);
-    expect(ctx.oscillators[41]!.stop).toHaveBeenCalledWith(
-      ctx.currentTime + 0.8 + 0.75 + 0.05 + 0.01,
-    );
+    expect(ctx.oscillators[26]!.start).toHaveBeenCalledWith(ctx.currentTime);
+    expect(ctx.oscillators[41]!.stop).toHaveBeenCalledWith(ctx.currentTime + 0.75 + 0.05 + 0.01);
     expect(load).not.toHaveBeenCalled();
     expect(ctx.bufferSources).toHaveLength(0);
     audio.dispose();

@@ -1,5 +1,6 @@
 // スクリーンのページの React の外側。通信・入力・ゲームをつなぎ、進行（flow.ts）の遷移に合わせて副作用を起こす。
 // React には、画面を変える値（view）だけを渡す。tilt のたびに state は変えない（docs/design.md の「フロントエンド」）
+import { HECKLE_MAX_SHOWN, HECKLE_SHOW_MS, type HeckleStamp } from "../../shared/heckle.ts";
 import * as v from "valibot";
 import { CreateRoomError, createRoom, fetchRankings, submitRanking } from "../../net/api.ts";
 import type { CreateRoomRejected, RankingEntry } from "../../shared/api.ts";
@@ -35,6 +36,7 @@ import {
 import { parseSfxStyle, parseSlowmoStyle } from "../game/moments.ts";
 import { parseBubbleStyle } from "../game/speech.ts";
 import { parseStringStyle } from "../game/strings.ts";
+import { STATION_DEPARTURE_DELAY_MS } from "../game/station-motion.ts";
 import { SUPPORT } from "../game/support.ts";
 import {
   tiltToInput,
@@ -175,6 +177,17 @@ export interface ScreenView {
   /** ロビーの「出場チーム」の欄を、運営が開いて打っている間 */
   teamNameEditing: boolean;
   recreation: { status: "idle" | "creating" | "closing" } | { status: "failed"; message: string };
+  /** 画面に出している野次のスタンプ。古い順。プレイ中だけ持つ */
+  heckles: readonly ShownHeckle[];
+}
+
+/** 画面に出している野次のスタンプ1つ。x・y は画面の幅と高さに対する割合（0〜1）、tilt は傾き（度） */
+export interface ShownHeckle {
+  id: number;
+  stamp: HeckleStamp;
+  x: number;
+  y: number;
+  tilt: number;
 }
 
 /** ゲームの用意ができていて、サーバーにつながっているときだけ、開始・やり直しを受け付ける */
@@ -291,8 +304,12 @@ export class ScreenSession {
     teamNameError: undefined,
     teamName: undefined,
     teamNameEditing: false,
+    heckles: [],
   };
   private readonly listeners = new Set<() => void>();
+  /** 野次のスタンプの番号と、消すタイマー */
+  private nextHeckleId = 0;
+  private readonly heckleTimers = new Map<number, ReturnType<typeof setTimeout>>();
   private game: Game | undefined;
   private seats: Seats | undefined;
   private connection: Connection<ScreenSent> | undefined;
@@ -322,6 +339,8 @@ export class ScreenSession {
   private countdownTimer: ReturnType<typeof setTimeout> | undefined;
   /** もっとふにゃふにゃのカウントダウンで、支え糸を切る予約（開始の合図の SUPPORT.cut.beforeStartMs 前） */
   private supportCutTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 駆け込み乗車で、転倒・座り込みのあと電車が出るときに鳴らす発車ベルの予約。すぐやり直したら鳴らさない */
+  private departureBellTimer: ReturnType<typeof setTimeout> | undefined;
   /** カウントダウンの最初の表示（「3」「よーい」）を出す時刻（performance.now()） */
   private countdownStartedAt = 0;
   /**
@@ -509,7 +528,9 @@ export class ScreenSession {
     clearInterval(this.statusTimer);
     clearTimeout(this.countdownTimer);
     clearTimeout(this.supportCutTimer);
+    clearTimeout(this.departureBellTimer);
     this.clearAbsent();
+    this.clearHeckles();
     cancelAnimationFrame(this.frame);
     if (this.view.debug.enabled) delete document.documentElement.dataset.debug;
     this.connection?.close();
@@ -531,8 +552,15 @@ export class ScreenSession {
         // 転倒・座り込みの音は、結果に移る前の、終わった瞬間に鳴らす。座り込みは「ドサッ」の音にする
         onImpact: (outcome) => {
           this.audio.play(outcome);
-          if (this.view.mode === "station") this.audio.play("stationDeparture");
+          if (this.view.mode !== "station") return;
+          clearTimeout(this.departureBellTimer);
+          this.departureBellTimer = setTimeout(
+            () => this.audio.play("stationDeparture"),
+            STATION_DEPARTURE_DELAY_MS,
+          );
         },
+        // ハードルが倒れて地面に当たる音（合成音だけ）
+        onHurdleDown: () => this.audio.play("hurdle"),
         onEnd: (result, speech) => {
           if (this.view.flow.kind !== "playing") return;
           this.update({ speech });
@@ -768,6 +796,9 @@ export class ScreenSession {
         break;
       case "retry":
         if (this.view.flow.kind === "result" && isFull(this.view.joints)) this.restart();
+        break;
+      case "heckle":
+        this.showHeckle(message.stamp);
         break;
       case "tilt":
         // 待っている関節に古い tilt が遅れて届いても、入力は 0 のまま
@@ -1064,6 +1095,42 @@ export class ScreenSession {
     return this.autoTeamNumber;
   }
 
+  /**
+   * 野次のスタンプを、画面の中心のまわりのランダムな位置に出し、HECKLE_SHOW_MS で消す。
+   * 出すのはプレイ中だけ。HECKLE_MAX_SHOWN を超えたら、古いものから消す
+   */
+  private showHeckle(stamp: HeckleStamp): void {
+    if (this.view.flow.kind !== "playing") return;
+    const id = this.nextHeckleId++;
+    const heckle: ShownHeckle = {
+      id,
+      stamp,
+      x: 0.2 + Math.random() * 0.6,
+      y: 0.2 + Math.random() * 0.5,
+      tilt: Math.random() * 16 - 8,
+    };
+    const shown = [...this.view.heckles, heckle];
+    for (const old of shown.splice(0, Math.max(0, shown.length - HECKLE_MAX_SHOWN))) {
+      clearTimeout(this.heckleTimers.get(old.id));
+      this.heckleTimers.delete(old.id);
+    }
+    this.heckleTimers.set(
+      id,
+      setTimeout(() => {
+        this.heckleTimers.delete(id);
+        this.update({ heckles: this.view.heckles.filter((h) => h.id !== id) });
+      }, HECKLE_SHOW_MS),
+    );
+    this.update({ heckles: shown });
+  }
+
+  /** 画面に出している野次を全部消す */
+  private clearHeckles(): void {
+    for (const timer of this.heckleTimers.values()) clearTimeout(timer);
+    this.heckleTimers.clear();
+    if (this.view.heckles.length > 0) this.update({ heckles: [] });
+  }
+
   private dispatch(event: FlowEvent): void {
     const prev = this.view.flow;
     const next = reduce(prev, event);
@@ -1091,6 +1158,8 @@ export class ScreenSession {
     const speech =
       next.kind === "countdown" || next.kind === "lobby" ? undefined : this.view.speech;
     this.update({ flow: next, startLabel, howtoRemainingSec, speech, ...autoTeam });
+    // 野次はプレイ中だけ出す。ゴールや転倒の瞬間は見せたいので、プレイ中でなくなったら消す
+    if (next.kind !== "playing") this.clearHeckles();
     this.runEffects(next, event);
     this.syncAbsent();
     this.checkSeatTimers(performance.now());
@@ -1187,6 +1256,7 @@ export class ScreenSession {
           // 前の走りのキーボードの入力を持ち越さない。スマホの関節は、次の tilt で上書きされる
           clearTimeout(this.countdownTimer);
           clearTimeout(this.supportCutTimer);
+          clearTimeout(this.departureBellTimer);
           // 待ちは数え直す。いま抜けている関節は、syncAbsent が改めて待ち始める
           this.clearAbsent();
           Object.assign(this.inputs, NEUTRAL_INPUTS);

@@ -9,6 +9,7 @@ import type {
   SetTeamNameMessage,
   StartMessage,
 } from "../shared/messages.ts";
+import type { HeckleStamp } from "../shared/heckle.ts";
 import { startCamera } from "./camera/camera.ts";
 import { RECONNECT_GRACE_MS, type PhoneEvent } from "./model.ts";
 import { setLatestAngle, startReadingTilt, startSendingTilt } from "./tilt.ts";
@@ -25,6 +26,12 @@ interface PhoneSession {
    * 切れていて知らせられなければ、ID を作り直す。サーバーに残った列の位置を、次に参加したときに引き継がない
    */
   withdraw(): void;
+  /** 参加列を抜けて、野次専門になる。切れていれば、つなぎ直すときに野次専門としてつなぐ */
+  spectate(): void;
+  /** 野次専門をやめて、参加列の後ろにつく。切れていれば、つなぎ直すときに参加列に並ぶ */
+  joinQueue(): void;
+  /** 野次のスタンプを送る。送れたら true */
+  heckle(stamp: HeckleStamp): boolean;
   send(message: StartMessage | RetryMessage | ReadyMessage | SetTeamNameMessage): boolean;
   /** 操作方法を切り替える。スクリーンが phase で知らせてくる。同じものなら何もしない */
   setInput(input: InputMethod): void;
@@ -35,7 +42,13 @@ function startReading(input: InputMethod): () => void {
 }
 
 /** ルームにつなぐ。stop でつなぎ直しも含めて終了する */
-export function startSession(room: string, emit: (event: PhoneEvent) => void): PhoneSession {
+export function startSession(
+  room: string,
+  emit: (event: PhoneEvent) => void,
+  { spectator: startAsSpectator = false }: { spectator?: boolean } = {},
+): PhoneSession {
+  /** 野次専門としてつなぐか。つなぎ直すときも、この値で URL を作る */
+  let spectator = startAsSpectator;
   // 参加したときは傾き。スクリーンがカメラを選んでいれば、phase を受け取ってから切り替える
   let input: InputMethod | undefined = "tilt";
   let stopInput = startReading(input);
@@ -91,7 +104,11 @@ export function startSession(room: string, emit: (event: PhoneEvent) => void): P
           // サーバーが関節を返したので、room を待つあいだに60秒を過ぎても切らない
           stopCountdown();
           releaseWakeLock ??= holdWakeLock();
-        } else if (message.type === "rejected" || message.type === "queued") {
+        } else if (
+          message.type === "rejected" ||
+          message.type === "queued" ||
+          message.type === "spectating"
+        ) {
           joined = false;
           holdingJoint = false;
           readyAttempted = false;
@@ -123,7 +140,9 @@ export function startSession(room: string, emit: (event: PhoneEvent) => void): P
         emit({ type: "message", message, at });
         if (leaving && message.type === "joined") connection.send({ type: "leave" });
         // 抜けるを押したあとに列に並べられたら、列からも抜ける。left が届いて終わる
-        if (leaving && message.type === "queued") connection.send({ type: "leave" });
+        if (leaving && (message.type === "queued" || message.type === "spectating")) {
+          connection.send({ type: "leave" });
+        }
         if (leaving && message.type === "rejected") connection.close();
       },
       onStateChange(state) {
@@ -159,6 +178,7 @@ export function startSession(room: string, emit: (event: PhoneEvent) => void): P
       // 予約が切れてからつなぐと別の関節を取り、閉じるとそれを60秒予約させる。
       // 止まっていたページはタイマーより先につなぎ直すので、つなぐ前にも見る
       shouldReconnect: () => !deadlinePassed(),
+      spectator: () => spectator,
     },
   );
   let lastTick = Date.now();
@@ -182,6 +202,19 @@ export function startSession(room: string, emit: (event: PhoneEvent) => void): P
     withdraw() {
       if (!connection.send({ type: "leave" })) renewPhoneClientId();
       this.stop();
+    },
+    spectate() {
+      spectator = true;
+      connection.send({ type: "spectate" });
+    },
+    joinQueue() {
+      spectator = false;
+      connection.send({ type: "join-queue" });
+    },
+    heckle(stamp) {
+      // 席に入っているときは送らない。サーバーも捨てる
+      if (joined || leaving) return false;
+      return connection.send({ type: "heckle", stamp });
     },
     leave() {
       if (leaving) return;
