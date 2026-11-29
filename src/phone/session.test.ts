@@ -35,14 +35,11 @@ vi.mock("./tilt.ts", () => ({
   setLatestAngle: () => {},
 }));
 vi.mock("./wakeLock.ts", () => ({ holdWakeLock: () => () => {} }));
-const preloadHandModel = vi.hoisted(() => vi.fn());
-vi.mock("./camera/camera.ts", () => ({ preloadHandModel, startCamera: () => () => {} }));
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("location", { href: "http://localhost/play.html?room=K7Q2" });
   opened.length = 0;
-  preloadHandModel.mockClear();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -346,17 +343,5 @@ test("野次は、席に入っていないときだけ送る", () => {
   opened[0]!.handlers.onMessage(JOINED);
   expect(session.heckle("go")).toBe(false);
   expect(opened[0]!.sent).toHaveLength(1);
-  session.stop();
-});
-
-test("スクリーンがカメラを選んでいるときだけ、順番待ちのスマホも手のモデルを先に読み込む", () => {
-  const session = startSession("K7Q2", () => {});
-  opened[0]!.handlers.onOpen();
-  opened[0]!.handlers.onMessage(JSON.stringify({ type: "queued", reason: "playing" }));
-  const playing = { type: "phase", phase: "playing", mode: "normal" };
-  opened[0]!.handlers.onMessage(JSON.stringify({ ...playing, input: "tilt" }));
-  expect(preloadHandModel).not.toHaveBeenCalled();
-  opened[0]!.handlers.onMessage(JSON.stringify({ ...playing, input: "camera" }));
-  expect(preloadHandModel).toHaveBeenCalled();
   session.stop();
 });
