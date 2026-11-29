@@ -27,3 +27,11 @@ it("転倒とゴールの結果は力んだ顔より優先する", () => {
   expect(face.update(NEUTRAL_INPUTS, 100, "fell")).toBe("fell");
   expect(face.update(strong, 200, "goal")).toBe("goal");
 });
+
+it("ハードでは中立でも力んだ顔にし、転倒とゴールの顔を優先する", () => {
+  const face = new UncleExpression({ alwaysStrain: true });
+  expect(face.update(NEUTRAL_INPUTS, 0)).toBe("strain");
+  expect(face.update(NEUTRAL_INPUTS, 1000)).toBe("strain");
+  expect(face.update(NEUTRAL_INPUTS, 1100, "fell")).toBe("fell");
+  expect(face.update(NEUTRAL_INPUTS, 1200, "goal")).toBe("goal");
+});

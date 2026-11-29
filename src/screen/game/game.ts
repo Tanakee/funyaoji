@@ -9,6 +9,7 @@ import { modeSimOptions, type ModeSimOptions } from "./modes.ts";
 import { Moments } from "./moments.ts";
 import { Sim, initPhysics, type SimReadout } from "./sim.ts";
 import { SPEECH, SpeechPicker, speechTrigger } from "./speech.ts";
+import { hasSupport, type SupportState } from "./support.ts";
 import type { Game, GameOptions, GameResult, Seats } from "./types.ts";
 import { UNCLE_ART } from "./uncle-art/uncle-art.ts";
 import { createView } from "./view.ts";
@@ -41,6 +42,7 @@ declare global {
       mode: Mode;
       /** 障害物モードのハードルの位置と傾き。無いコースでは空 */
       hurdles: HurdlePose[];
+      support: SupportState;
       torso: Pose;
       /** 関節の角度（rad） */
       joints: Record<Joint, number>;
@@ -98,6 +100,8 @@ export async function createGame({
 
   function setScene(next: Scene, nowMs = performance.now()): void {
     scene = next;
+    // 切らずにカウントダウンを出たとき（結果のモック、ルームを閉じたとき）は、支え糸を上へ引き上げる
+    if (scene !== "countdown" && view.support === "attached") view.setSupport("none");
     if (scene === "result") moments.showResult(nowMs);
     view.setScene(scene, moments.visualTime(nowMs));
     // 自動の確認が、次のフレームを待たずに読めるように
@@ -111,8 +115,8 @@ export async function createGame({
   }
 
   function resetExpression(): void {
-    uncleExpression = new UncleExpression();
-    setExpression("normal");
+    uncleExpression = new UncleExpression({ alwaysStrain: mode === "hard" });
+    setExpression(mode === "hard" ? "strain" : "normal");
   }
 
   function resumeSeats(): void {
@@ -190,6 +194,9 @@ export async function createGame({
         practice: practicing,
         mode,
         hurdles: state.hurdles ?? [],
+        get support() {
+          return view.support;
+        },
         torso: state.poses.torso,
         joints: Object.fromEntries(
           Object.entries(readout!.joints).map(([joint, { angle }]) => [joint, angle]),
@@ -221,12 +228,19 @@ export async function createGame({
       stopped = false;
       resetExpression();
       resetMoments();
+      view.setSupport(hasSupport(mode) ? "attached" : "none");
+      view.setSweating(mode === "hard");
       setScene("countdown");
     },
     start() {
       sim.start();
       running = !stopped && sim.state().status === "running";
+      // 合図の前に切りそこねても（タイマーの遅れ）、プレイ中に吊ったままにしない
+      if (hasSupport(mode)) view.setSupport("cut");
       setScene("playing");
+    },
+    cutSupport() {
+      if (scene === "countdown" && hasSupport(mode)) view.setSupport("cut");
     },
     practice(nextMode) {
       mode = nextMode;
@@ -240,6 +254,8 @@ export async function createGame({
       stopped = false;
       resetExpression();
       resetMoments();
+      view.setSupport("none");
+      view.setSweating(mode === "hard");
       setScene("lobby");
     },
     stop(options) {
