@@ -49,6 +49,13 @@ const FALL_NOTES: readonly Note[] = [
   [0, 330, 0.4, 82.41],
   [0.1, 196, 0.35, 65.41],
 ];
+// 失敗のオチの「ワワワワー」。B♭3 から半音ずつ下がる
+const OOPS_NOTES: readonly Note[] = [
+  [0, 233.08, 0.3],
+  [0.34, 220, 0.3],
+  [0.68, 207.65, 0.3],
+  [1.02, 196, 0.9, 185],
+];
 // 電鈴の「ジリリリ」。高い2音を 50ms ごとに交互に鳴らす
 const bell = (pulses: number): Note[] =>
   Array.from({ length: pulses }, (_, i) => [i * 0.05, i % 2 === 0 ? 1568 : 1976, 0.05]);
@@ -71,6 +78,7 @@ const EFFECTS: Record<SoundEffect, readonly Note[]> = {
   ],
   fell: FALL_NOTES,
   sat: FALL_NOTES,
+  disconnected: OOPS_NOTES,
   // 角材が倒れて地面で跳ねる「カラン、コロン」
   hurdle: [
     [0, 1480, 0.07, 990],
@@ -81,6 +89,8 @@ const EFFECTS: Record<SoundEffect, readonly Note[]> = {
   stationGoal: [...bell(24), [0.35, 988, 0.15], [0.5, 784, 0.35]],
   stationDeparture: bell(16),
 };
+// 2つ目以降の音で、ファイルを使えないときに合成音で鳴らすもの
+const LAYER_NOTES: Partial<Record<SoundSlot, readonly Note[]>> = { oops: OOPS_NOTES };
 // 120 BPM、8小節。跳ねる短いメロディーとベースを低い音量で繰り返す。
 const MELODY = [
   72, 0, 76, 79, 0, 76, 74, 0, 72, 76, 0, 79, 81, 0, 79, 0, 69, 0, 72, 76, 0, 72, 71, 0, 69, 72, 0,
@@ -176,8 +186,10 @@ export class ScreenAudioPlayer implements ScreenAudio {
       const at = now + delayS;
       if (this.playFile(ctx, slot, at)) {
         this.logPlayback(effect, slot, "file", at);
-      } else if (index === 0) {
-        for (const [offset, frequency, duration, end] of EFFECTS[effect]) {
+      } else {
+        const notes = index === 0 ? EFFECTS[effect] : LAYER_NOTES[slot];
+        if (!notes) return;
+        for (const [offset, frequency, duration, end] of notes) {
           this.note(at + offset, frequency, duration, 0.13, false, end);
         }
         this.logPlayback(effect, slot, "synth", at);
