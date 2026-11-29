@@ -7,7 +7,6 @@ import { Sim, initPhysics } from "./sim.ts";
 
 beforeAll(initPhysics);
 
-// 11/29 の物理では 17.071 秒で完走した
 test("見本の値をキーの押し離しに置き換えると、通常の10m走を60秒以内に完走する", () => {
   const frame = 1 / 60;
   const inputs = { ...NEUTRAL_INPUTS };

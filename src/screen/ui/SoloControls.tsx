@@ -44,9 +44,14 @@ export function SoloControls({
           >
             見本を見る
           </button>
-          <span>
-            <kbd>Space</kbd> やり直す
-          </span>
+          <button
+            type="button"
+            className="solo-button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => session.restart()}
+          >
+            やり直す <kbd>Space</kbd>
+          </button>
         </div>
       )}
       {[SEATS.slice(0, 2), SEATS.slice(2)].map((group) => (

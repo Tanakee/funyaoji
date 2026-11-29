@@ -1,4 +1,5 @@
 import type { Mode, PlayResult } from "../../shared/messages.ts";
+import { GOAL_M } from "../game/index.ts";
 
 export type SoloBest = { kind: "goal"; timeMs: number } | { kind: "distance"; distanceM: number };
 
@@ -13,21 +14,18 @@ export interface SoloRecord extends SoloBestRead {
 
 const keyOf = (mode: Mode) => `funyaoji:solo-best:${mode}`;
 
+/** 形が合っていても、走りで出ない値（0秒のゴール、ゴールより先の距離など）は無いものとして扱う */
 function parseBest(value: string | null): SoloBest | undefined {
   if (value === null) return;
   try {
     const best = JSON.parse(value) as Partial<SoloBest> | null;
-    if (
-      best?.kind === "goal" &&
-      typeof best.timeMs === "number" &&
-      Number.isFinite(best.timeMs) &&
-      best.timeMs >= 0
-    )
-      return { kind: "goal", timeMs: best.timeMs };
+    if (best?.kind === "goal" && Number.isSafeInteger(best.timeMs) && best.timeMs! > 0)
+      return { kind: "goal", timeMs: best.timeMs! };
     if (
       best?.kind === "distance" &&
       typeof best.distanceM === "number" &&
-      Number.isFinite(best.distanceM)
+      best.distanceM >= 0 &&
+      best.distanceM < GOAL_M
     )
       return { kind: "distance", distanceM: best.distanceM };
   } catch {
@@ -47,7 +45,7 @@ export function soloBestOf(result: PlayResult): SoloBest | undefined {
   if (result.outcome === "disconnected") return;
   return result.outcome === "goal"
     ? { kind: "goal", timeMs: result.timeMs }
-    : { kind: "distance", distanceM: result.distanceM };
+    : { kind: "distance", distanceM: Math.max(0, result.distanceM) };
 }
 
 export function recordSoloResult(

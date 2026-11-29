@@ -251,11 +251,6 @@
   pointer-events: auto;
 }
 
-.solo-run-actions > span {
-  padding: 2px 4px;
-  background: var(--color-bg);
-}
-
 .solo-run-actions kbd,
 .solo-actions .solo-button kbd {
   padding: 0 0.4em;
@@ -343,7 +338,8 @@
   pointer-events: none;
 }
 
-@media (max-height: 480px) and (min-width: 601px) {
+/* 横向きのスマホ。幅ではなく向きと高さで決め、568×320 のような狭い横向きも入れる */
+@media (orientation: landscape) and (max-height: 480px) {
   .solo-lobby,
   .solo-result {
     padding-block: 8px;
@@ -413,7 +409,39 @@
   }
 }
 
-@media (max-width: 600px) {
+/* 568×320 のような幅の狭い横向きでは、見出しを折らず、キーを1列にして説明を名前の横に並べる */
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
+  .solo-heading {
+    padding: 2px 8px;
+    white-space: nowrap;
+  }
+  .solo-heading h1 {
+    font-size: 24px;
+  }
+  .solo-heading p {
+    font-size: 12px;
+  }
+  .solo-guide-body ul {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .solo-guide-body li {
+    font-size: 14px;
+    line-height: 1.15;
+  }
+  .solo-guide-body kbd {
+    font-size: 13px;
+  }
+  .solo-guide > p {
+    font-size: 11px;
+  }
+  .solo-guide-body small {
+    display: inline;
+    margin-inline-start: 0.5em;
+  }
+}
+
+@media (orientation: portrait) {
   .solo-lobby,
   .solo-result {
     grid-template-columns: minmax(0, 400px);
@@ -438,11 +466,13 @@
     top: 84px;
     font-size: min(13vw, 56px);
   }
+  /* 縦向きでは真ん中が狭く、下に置くとつまみに重なる。距離とタイムの下にボタンの行を取り、つまみはその下から始める */
   .solo-controls {
-    --strip-top: 140px;
+    --strip-top: 152px;
   }
   .solo-run-actions {
-    top: 84px;
+    top: 100px;
+    bottom: auto;
   }
   .solo-guide {
     grid-row: 2;

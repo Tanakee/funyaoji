@@ -2562,7 +2562,7 @@ describe("ひとりで遊ぶ", () => {
     }
   });
 
-  it("カウントダウンで見本を入れて切った走りも保存せず、次の走りは保存する", async () => {
+  it("見本はプレイ中に入れた走りだけ保存せず、カウントダウンで入れて切った走りは保存する", async () => {
     const setItem = vi.fn();
     vi.stubGlobal("localStorage", { getItem: () => null, setItem });
     const session = await openSolo();
@@ -2571,14 +2571,67 @@ describe("ひとりで遊ぶ", () => {
     expect(JOINTS.some(keyboardControls)).toBe(false);
     session.setAutoplay(false);
     await vi.advanceTimersByTimeAsync(3_000);
+    await goal(9_000);
+    expect(session.getSnapshot().soloRecord).toMatchObject({ demo: false, isNew: true });
+    expect(setItem).toHaveBeenCalledWith(bestKey, JSON.stringify({ kind: "goal", timeMs: 9_000 }));
+    setItem.mockClear();
+    session.restart();
+    await vi.advanceTimersByTimeAsync(3_000);
+    session.setAutoplay(true);
+    session.setAutoplay(false);
     await goal(8_000);
     expect(session.getSnapshot().soloRecord).toMatchObject({ demo: true, isNew: false });
     expect(setItem).not.toHaveBeenCalled();
-    session.restart();
+    session.dispose();
+  });
+
+  it("見本で走った結果からやり直し、よーいの間に見本を切ると、その走りを保存する", async () => {
+    const setItem = vi.fn();
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem });
+    const session = await openSolo();
+    session.start();
+    session.setAutoplay(true);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(8_000);
+    expect(session.getSnapshot().soloRecord).toMatchObject({ demo: true });
+    press("Space");
+    expect(session.getSnapshot().flow.kind).toBe("countdown");
+    session.setAutoplay(false);
     await vi.advanceTimersByTimeAsync(3_000);
     await goal(9_000);
     expect(session.getSnapshot().soloRecord).toMatchObject({ demo: false, isNew: true });
     expect(setItem).toHaveBeenCalledWith(bestKey, JSON.stringify({ kind: "goal", timeMs: 9_000 }));
+    session.dispose();
+  });
+
+  it("つまみをつかんだまま結果に移っても、やり直した走りではキーで関節を動かせる", async () => {
+    const session = await openSolo();
+    session.start();
+    await vi.advanceTimersByTimeAsync(3_000);
+    session.grab("rightHip", true);
+    expect(keyboardControls("rightHip")).toBe(false);
+    game.onEnd({ outcome: "fell", distanceM: 2 });
+    await vi.advanceTimersByTimeAsync(FINISH_MS);
+    expect(session.getSnapshot().flow.kind).toBe("result");
+    press("Space");
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(session.getSnapshot().flow.kind).toBe("playing");
+    expect(keyboardControls("rightHip")).toBe(true);
+    fire("keydown", "KeyQ");
+    frames(2);
+    expect(session.readInput("rightHip")).toBe(0.8);
+    fire("keyup", "KeyQ");
+    session.dispose();
+  });
+
+  it("4つの関節を、参加している席として見せる", async () => {
+    const session = await openSolo();
+    for (const joint of JOINTS) {
+      expect(seatsOf(session.getSnapshot())[joint]).toMatchObject({
+        state: { kind: "joined", active: true },
+        key: expect.any(String),
+      });
+    }
     session.dispose();
   });
 });

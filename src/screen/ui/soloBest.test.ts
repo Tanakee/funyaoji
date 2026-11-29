@@ -51,6 +51,24 @@ it.each(["{", "null", "42", '{"kind":"goal","timeMs":"300"}'])(
   },
 );
 
+it.each([
+  '{"kind":"goal","timeMs":0}',
+  '{"kind":"goal","timeMs":-1}',
+  '{"kind":"goal","timeMs":1.5}',
+  '{"kind":"goal","timeMs":1e100}',
+  '{"kind":"distance","distanceM":-0.5}',
+  '{"kind":"distance","distanceM":10}',
+  '{"kind":"distance","distanceM":1e100}',
+])("走りで出ない記録 %s は無いものとして扱い、次の走りで書き換える", (value) => {
+  const { getStorage, values } = memory();
+  values.set("funyaoji:solo-best:normal", value);
+  expect(readSoloBest(getStorage, "normal").best).toBeUndefined();
+  expect(recordSoloResult(getStorage, "normal", { outcome: "fell", distanceM: 1 })).toMatchObject({
+    best: { kind: "distance", distanceM: 1 },
+    isNew: true,
+  });
+});
+
 it("切断は記録しない", () => {
   const { getStorage, setItem } = memory();
   expect(
