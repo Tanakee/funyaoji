@@ -80,7 +80,7 @@
   gap: 28px;
   align-items: start;
 }
-/* PV が無いあいだは、プレイ動画1本だけを置く */
+/* 紹介の動画（PV）を左に大きく、プレイ動画を右に小さく置く。PV が無いあいだは、プレイ動画1本だけを置く */
 .video-list:not(:has(.video-pv:not([hidden]))) {
   grid-template-columns: minmax(0, 820px);
 }

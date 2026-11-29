@@ -37,7 +37,7 @@ export const TOP_VIDEOS: { play: TopVideo; pv?: TopVideo } = {
   // 44秒・音あり・1280×720。README の PV と同じもの。押すと音つきで流れる
   pv: {
     label: "紹介の動画",
-    caption: "音声：VOICEVOX:ぞん子　音楽：天国と地獄（オッフェンバック）",
+    caption: "44秒。押すと音が出ます",
     source: { type: "file", src: "/videos/pv.mp4", poster: "/videos/pv.webp", loop: false },
   },
 };
