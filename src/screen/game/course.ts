@@ -100,8 +100,18 @@ export const OBSTACLE_COURSE: readonly Block[] = [
   { kind: "hurdle", x: 9.0, ...HURDLE },
 ];
 
+export const STATION_SILL = { width: 0.1, height: 0.06 } as const;
+
+/** 駅のコース。改札側と電車側の縁石の間に階段を置く */
+export const STATION_COURSE: readonly Block[] = [
+  { kind: "step", x: 2.4, ...STATION_SILL },
+  ...stairs(STAIR.from, STAIR.count, STAIR.tread, STAIR.rise, STAIR.topWidth),
+  { kind: "step", x: 9.0, ...STATION_SILL },
+];
+
 /** モードのコース。障害物の無いモードは空 */
 export function courseFor(mode: Mode): readonly Block[] {
+  if (mode === "station") return STATION_COURSE;
   return mode === "obstacle" ? OBSTACLE_COURSE : [];
 }
 

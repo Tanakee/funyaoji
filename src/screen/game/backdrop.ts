@@ -122,10 +122,10 @@ const GOAL_POST_M = 1.2;
 const TRACK_FAR = 9;
 const TRACK_NEAR = 106;
 /** 地面の目盛りを描いておく範囲（m）。カメラがこの外に出ることはない */
-const MARKS_FROM_M = -30;
-const MARKS_TO_M = 80;
+export const MARKS_FROM_M = -30;
+export const MARKS_TO_M = 80;
 
-function bakeTile(renderer: Renderer, target: Graphics, width: number, height: number) {
+export function bakeTile(renderer: Renderer, target: Graphics, width: number, height: number) {
   const texture = renderer.generateTexture({
     target,
     frame: new Rectangle(0, 0, width, height),
@@ -238,7 +238,13 @@ function dustTexture(): Texture {
   return new Texture({ source: new CanvasSource({ resource: canvas, resolution }) });
 }
 
-function drawChalkMark(g: Graphics, x: number, y: number, width: number, height: number): void {
+export function drawChalkMark(
+  g: Graphics,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): void {
   const left = x - width / 2;
   const right = x + width / 2;
   const lean = height * LINE_LEAN;

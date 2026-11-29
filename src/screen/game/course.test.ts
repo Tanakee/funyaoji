@@ -1,11 +1,41 @@
 import { describe, expect, test } from "vite-plus/test";
-import { OBSTACLE_COURSE, courseFor, floorHeightAt, landmarks, type Block } from "./course.ts";
+import {
+  OBSTACLE_COURSE,
+  STATION_COURSE,
+  courseFor,
+  floorHeightAt,
+  landmarks,
+  type Block,
+} from "./course.ts";
 
 describe("コース", () => {
-  test("障害物モードだけに障害物があり、ほかのモードは平らな地面", () => {
+  test("障害物モードと駅のモードにコースがあり、ノーマルとハードは平らな地面", () => {
     expect(courseFor("normal")).toEqual([]);
     expect(courseFor("hard")).toEqual([]);
     expect(courseFor("obstacle")).toBe(OBSTACLE_COURSE);
+    expect(courseFor("station")).toBe(STATION_COURSE);
+  });
+
+  test("駅のコースは縁石と階段を固定の段差で置く", () => {
+    const dimensions = [
+      [2.4, 0.1, 0.06],
+      [4.3, 0.5, 0.06],
+      [4.8, 0.5, 0.12],
+      [5.3, 0.5, 0.18],
+      [5.8, 1.0, 0.24],
+      [6.8, 0.5, 0.18],
+      [7.3, 0.5, 0.12],
+      [7.8, 0.5, 0.06],
+      [9.0, 0.1, 0.06],
+    ];
+    expect(STATION_COURSE).toHaveLength(dimensions.length);
+    for (const [i, block] of STATION_COURSE.entries()) {
+      const [x, width, height] = dimensions[i]!;
+      expect(block.kind).toBe("step");
+      expect(block.x).toBeCloseTo(x);
+      expect(block.width).toBeCloseTo(width);
+      expect(block.height).toBeCloseTo(height);
+    }
   });
 
   test("障害物はスタートとゴールの間にあり、重ならない", () => {

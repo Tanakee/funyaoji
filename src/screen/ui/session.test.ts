@@ -5,6 +5,7 @@ import { GO_DISPLAY_MS } from "../../shared/countdown.ts";
 import type { Joint, Mode } from "../../shared/messages.ts";
 import type { Game, GameOptions, JointInputs } from "../game/types.ts";
 import type { ScreenAudio } from "./audio.ts";
+import { STATION_DEPARTURE_DELAY_MS } from "../game/station-motion.ts";
 import { parseResultMock } from "./resultMock.ts";
 import {
   formatAutoTeamName,
@@ -189,6 +190,18 @@ async function open(audio?: ScreenAudio, teamName = "テスト", debugEnabled = 
   handlers.onStateChange?.({ status: "open" });
   return session;
 }
+
+it("stage=station で開くと、デバッグなしでも駅で練習を始める", async () => {
+  vi.stubGlobal("location", {
+    href: "http://localhost/screen?stage=station",
+    search: "?stage=station",
+  });
+  const session = await open(undefined, "テスト", false);
+  expect(session.getSnapshot().mode).toBe("station");
+  expect(practiceModes).toEqual(["station"]);
+  session.setMode("normal");
+  expect(practiceModes).toEqual(["station", "normal"]);
+});
 
 describe("seatsOf", () => {
   const lobby: ScreenView = {
@@ -708,7 +721,14 @@ describe("ScreenSession", () => {
     expect(session.getSnapshot().mode).toBe("obstacle");
     press("ArrowRight");
     expect(session.getSnapshot().mode).toBe("obstacle");
+    // 番外の駆け込み乗車が下の端。ノーマルだけ
     press("ArrowDown");
+    expect(session.getSnapshot().mode).toBe("station");
+    press("ArrowRight");
+    expect(session.getSnapshot().mode).toBe("station");
+    press("ArrowDown");
+    expect(session.getSnapshot().mode).toBe("station");
+    press("ArrowUp");
     expect(session.getSnapshot().mode).toBe("obstacle");
     // 10m走に戻ると、札に出ていたノーマルのまま
     press("ArrowUp");
@@ -734,6 +754,10 @@ describe("ScreenSession", () => {
     expect(session.getSnapshot().mode).toBe("obstacle");
     session.setDifficulty("floppy");
     expect(session.getSnapshot().mode).toBe("obstacle");
+    session.setCourse("station");
+    expect(session.getSnapshot().mode).toBe("station");
+    session.setDifficulty("floppy");
+    expect(session.getSnapshot().mode).toBe("station");
     session.setCourse("dash");
     expect(session.getSnapshot().mode).toBe("normal");
     session.dispose();
@@ -1729,6 +1753,47 @@ describe("ScreenSession", () => {
       session.dispose();
     },
   );
+
+  it("駅ではゴール音を差し替え、転倒と座り込みの音に発車ベルを重ねる", async () => {
+    const audio = {
+      unlock: vi.fn(),
+      play: vi.fn(),
+      setPlaying: vi.fn(),
+      setMuted: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const session = await open(audio);
+    session.setMode("station");
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    game.onEnd({ outcome: "goal", distanceM: 10, timeMs: 4000 });
+    expect(audio.play).toHaveBeenLastCalledWith("stationGoal");
+    expect(audio.play).not.toHaveBeenCalledWith("goal");
+    await vi.advanceTimersByTimeAsync(FINISH_MS);
+    for (const outcome of ["fell", "sat"] as const) {
+      press("KeyR");
+      await vi.advanceTimersByTimeAsync(1500);
+      game.onImpact?.(outcome);
+      expect(audio.play).toHaveBeenLastCalledWith(outcome);
+      // 発車ベルは、電車が出る 0.8 秒後に鳴らす
+      await vi.advanceTimersByTimeAsync(STATION_DEPARTURE_DELAY_MS);
+      expect(audio.play).toHaveBeenLastCalledWith("stationDeparture");
+      const sounds = audio.play.mock.calls.length;
+      game.onEnd({ outcome, distanceM: 1 });
+      expect(audio.play).toHaveBeenCalledTimes(sounds);
+    }
+    // 電車が出る前にやり直したら、発車ベルは鳴らさない
+    press("KeyR");
+    await vi.advanceTimersByTimeAsync(1500);
+    game.onImpact?.("fell");
+    press("KeyR");
+    const departures = audio.play.mock.calls.filter(([e]) => e === "stationDeparture").length;
+    await vi.advanceTimersByTimeAsync(STATION_DEPARTURE_DELAY_MS * 2);
+    expect(audio.play.mock.calls.filter(([e]) => e === "stationDeparture")).toHaveLength(
+      departures,
+    );
+    session.dispose();
+  });
 
   it("ロビーのクリックでも音を有効にでき、切断の結果で BGM を止める", async () => {
     const audio = {
