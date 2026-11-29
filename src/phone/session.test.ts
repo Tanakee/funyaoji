@@ -4,7 +4,7 @@ import type { PhoneEvent } from "./model.ts";
 import { phoneClientId } from "../net/phone.ts";
 import { startSession } from "./session.ts";
 
-const opened: { handlers: TransportHandlers; closed: boolean; sent: string[] }[] = [];
+const opened: { handlers: TransportHandlers; closed: boolean; sent: string[]; url: URL }[] = [];
 
 vi.mock("../net/client.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../net/client.ts")>();
@@ -13,8 +13,8 @@ vi.mock("../net/client.ts", async (importOriginal) => {
     connectPhone: (...[room, handlers, options]: Parameters<typeof actual.connectPhone>) =>
       actual.connectPhone(room, handlers, {
         ...options,
-        transport: () => (handlers) => {
-          const transport = { handlers, closed: false, sent: [] as string[] };
+        transport: (url) => (handlers) => {
+          const transport = { handlers, closed: false, sent: [] as string[], url };
           opened.push(transport);
           return {
             send: (data) => {
@@ -295,5 +295,41 @@ test("列で待っているあいだに joined が届いたら、同じ接続で
   opened[0]!.handlers.onMessage(JOINED);
   expect(session.send({ type: "start" })).toBe(true);
   expect(opened).toHaveLength(1);
+  session.stop();
+});
+
+test("野次専門で始めると spectator=1 でつなぎ、参加列に入ったあとのつなぎ直しでは付けない", () => {
+  const session = startSession("K7Q2", () => {}, { spectator: true });
+  expect(opened[0]!.url.searchParams.get("spectator")).toBe("1");
+  opened[0]!.handlers.onOpen();
+  opened[0]!.handlers.onMessage(JSON.stringify({ type: "spectating" }));
+  session.joinQueue();
+  expect(opened[0]!.sent).toEqual(['{"type":"join-queue"}']);
+  opened[0]!.handlers.onClose({ code: 1006, reason: "" });
+  vi.advanceTimersByTime(1_000);
+  expect(opened[1]!.url.searchParams.has("spectator")).toBe(false);
+
+  // 参加列を抜けたら、次のつなぎ直しは野次専門として
+  opened[1]!.handlers.onOpen();
+  opened[1]!.handlers.onMessage(JSON.stringify({ type: "queued", reason: "full" }));
+  session.spectate();
+  expect(opened[1]!.sent).toEqual(['{"type":"spectate"}']);
+  opened[1]!.handlers.onClose({ code: 1006, reason: "" });
+  vi.advanceTimersByTime(1_000);
+  expect(opened[2]!.url.searchParams.get("spectator")).toBe("1");
+  session.stop();
+});
+
+test("野次専門は、切れても60秒を過ぎてもつなぎ直す", () => {
+  const events: PhoneEvent[] = [];
+  const session = startSession("K7Q2", (event) => events.push(event), { spectator: true });
+  for (let i = 0; i < 10; i++) {
+    opened[i]!.handlers.onOpen();
+    opened[i]!.handlers.onMessage(JSON.stringify({ type: "spectating" }));
+    opened[i]!.handlers.onClose({ code: 1006, reason: "" });
+    vi.advanceTimersByTime(10_000);
+  }
+  expect(opened).toHaveLength(11);
+  expect(events.some((e) => e.type === "connection" && e.state.status === "closed")).toBe(false);
   session.stop();
 });

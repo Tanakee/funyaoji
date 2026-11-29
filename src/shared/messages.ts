@@ -34,6 +34,21 @@ export const QueuedMessage = v.object({
 });
 export type QueuedMessage = v.InferOutput<typeof QueuedMessage>;
 
+/**
+ * 野次専門として受け付けた。接続の URL に spectator=1 を付けてつないだときと、参加列から spectate を送ったときに送る。
+ * 席が空いても joined は届かない
+ */
+export const SpectatingMessage = v.object({ type: v.literal("spectating") });
+export type SpectatingMessage = v.InferOutput<typeof SpectatingMessage>;
+
+/** 参加列に並んだスマホが、列を抜けて野次専門になる（「参加列を抜ける」） */
+export const SpectateMessage = v.object({ type: v.literal("spectate") });
+export type SpectateMessage = v.InferOutput<typeof SpectateMessage>;
+
+/** 野次専門のスマホが、参加列の後ろにつく（「参加列に入る」） */
+export const JoinQueueMessage = v.object({ type: v.literal("join-queue") });
+export type JoinQueueMessage = v.InferOutput<typeof JoinQueueMessage>;
+
 export const RoomMessage = v.object({
   type: v.literal("room"),
   roomCode: v.string(),
@@ -190,6 +205,7 @@ export const ServerToPhoneMessage = v.variant("type", [
   RoomClosedMessage,
   RejectedMessage,
   QueuedMessage,
+  SpectatingMessage,
   RoomMessage,
   PhaseMessage,
   HowtoMessage,
@@ -228,6 +244,8 @@ export const PhoneToServerMessage = v.variant("type", [
   SetTeamNameMessage,
   HeartbeatMessage,
   LeaveMessage,
+  SpectateMessage,
+  JoinQueueMessage,
 ]);
 export type PhoneToServerMessage = v.InferOutput<typeof PhoneToServerMessage>;
 

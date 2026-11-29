@@ -45,6 +45,12 @@ export type PhoneState =
   | { kind: "connecting" }
   /** 参加列に並んでいる。満員（full）かプレイ中（playing）。席が空けば、サーバーが joined を送ってくる。reason は最後に届いた queued の理由 */
   | { kind: "waiting"; reason: "full" | "playing" }
+  /** 野次専門。席が空いても入らない。「参加列に入る」で参加列の後ろにつく */
+  | {
+      kind: "spectating";
+      /** 「参加列に入る」を押して、傾きの許可やサーバーの返事（queued か joined）を待っている */
+      joiningQueue: boolean;
+    }
   | {
       kind: "joined";
       joint: Joint;
@@ -79,6 +85,14 @@ export type PhoneState =
 
 export type PhoneEvent =
   | { type: "tap-join" }
+  /** 参加前の画面の「野次で見る」。傾きの許可は求めず、すぐ野次専門としてつなぐ */
+  | { type: "tap-watch" }
+  /** 順番待ちの画面の「参加列を抜ける」。サーバーの返事（spectating）を待たずに野次専門の画面にする */
+  | { type: "tap-spectate" }
+  /** 野次専門が「参加列に入る」を押したが、傾きを使えなかった。参加列には入らずに、その理由の画面にする */
+  | { type: "queue-blocked"; reason: "permission-denied" | "unsupported" }
+  /** 野次専門の画面の「参加列に入る」 */
+  | { type: "tap-join-queue" }
   | { type: "cancel-wait" }
   | { type: "tap-leave" }
   | { type: "tap-ready" }
@@ -123,9 +137,21 @@ export function reduce(state: PhoneState, event: PhoneEvent): PhoneState {
   switch (event.type) {
     case "tap-join":
       return state.kind === "ready" ? { kind: "asking-permission" } : state;
+    case "tap-watch":
+      return state.kind === "ready" ? { kind: "connecting" } : state;
+    case "tap-spectate":
+      return state.kind === "waiting" ? { kind: "spectating", joiningQueue: false } : state;
+    case "tap-join-queue":
+      return state.kind === "spectating" && !state.joiningQueue
+        ? { ...state, joiningQueue: true }
+        : state;
+    case "queue-blocked":
+      return state.kind === "spectating" ? { kind: event.reason } : state;
     case "cancel-wait":
       // 押したのと同時に joined が届いて、先に反映されることがある。押した人はやめたいので、それでも参加前に戻す
-      return state.kind === "waiting" || state.kind === "joined" ? { kind: "ready" } : state;
+      return state.kind === "waiting" || state.kind === "spectating" || state.kind === "joined"
+        ? { kind: "ready" }
+        : state;
     case "tap-leave":
       // 押した直後に phase が変わっても、送る session とずれないよう phase は見ない
       return state.kind === "joined" && !state.leaving ? { ...state, leaving: true } : state;
@@ -172,7 +198,12 @@ function onConnection(state: PhoneState, connection: ConnectionState, at: number
       }
       // 断られたあとに閉じるので、断った理由を残す
       if (state.kind === "rejected" || state.kind === "invalid-room") return state;
-      if (state.kind === "joined" || state.kind === "connecting" || state.kind === "waiting") {
+      if (
+        state.kind === "joined" ||
+        state.kind === "connecting" ||
+        state.kind === "waiting" ||
+        state.kind === "spectating"
+      ) {
         return { kind: "closed", replaced: connection.code === REPLACED };
       }
       return state;
@@ -201,7 +232,12 @@ function onMessage(state: PhoneState, message: PhoneReceived, at: number): Phone
           link: state.link === "open" ? "open" : "rejoining",
         };
       }
-      if (state.kind === "connecting" || state.kind === "rejected" || state.kind === "waiting") {
+      if (
+        state.kind === "connecting" ||
+        state.kind === "rejected" ||
+        state.kind === "waiting" ||
+        state.kind === "spectating"
+      ) {
         return {
           kind: "joined",
           joint: message.joint,
@@ -225,7 +261,8 @@ function onMessage(state: PhoneState, message: PhoneReceived, at: number): Phone
         state.kind !== "connecting" &&
         state.kind !== "joined" &&
         state.kind !== "rejected" &&
-        state.kind !== "waiting"
+        state.kind !== "waiting" &&
+        state.kind !== "spectating"
       ) {
         return state;
       }
@@ -236,12 +273,27 @@ function onMessage(state: PhoneState, message: PhoneReceived, at: number): Phone
         return { kind: "ended", reason: "left", joint: state.joint };
       }
       // 参加していたスマホも、つなぎ直したときに列に並べられることがある（60秒を過ぎて、次のプレイが始まっていたなど）
-      if (state.kind !== "connecting" && state.kind !== "joined" && state.kind !== "waiting") {
+      if (
+        state.kind !== "connecting" &&
+        state.kind !== "joined" &&
+        state.kind !== "waiting" &&
+        state.kind !== "spectating"
+      ) {
         return state;
       }
       return state.kind === "waiting" && state.reason === message.reason
         ? state
         : { kind: "waiting", reason: message.reason };
+    case "spectating":
+      // 抜けるを押したあと、つなぎ直して野次専門として受け付けられた（session が leave を送り直す）
+      if (state.kind === "joined" && state.leaving) {
+        return { kind: "ended", reason: "left", joint: state.joint };
+      }
+      if (state.kind === "spectating") return state;
+      if (state.kind !== "connecting" && state.kind !== "waiting" && state.kind !== "joined") {
+        return state;
+      }
+      return { kind: "spectating", joiningQueue: false };
     case "room":
       if (state.kind !== "joined") return state;
       return state.link === "rejoining"

@@ -12,6 +12,7 @@ import {
   type LeftMessage,
   type PhaseMessage,
   type QueuedMessage,
+  type SpectatingMessage,
   type RejectedMessage,
   type RelayedPongMessage,
   type RelayedTiltMessage,
@@ -26,19 +27,22 @@ import { upgradeStoredPhase, type StoredPhase } from "./stored-phase.ts";
 /**
  * WebSocket に付けておく情報。休止（Hibernation）から戻っても残る。connectedAt は接続した時刻（ミリ秒）。
  * clientId は、スマホが接続の URL の client に付けてきた ID。付けていなければ無い。
- * スマホは、関節（joint）を持つか、参加列に並んでいる（queuedAt）かのどちらか。queuedAt は列に入った時刻で、小さいほど前。
+ * スマホは、関節（joint）を持つか、参加列に並んでいる（queuedAt）か、野次専門（spectator）かのどれか1つ。
+ * queuedAt は列に入った時刻で、小さいほど前。野次専門は、席が空いても関節を受け取らない。
  * departed は、切断を処理した、抜けるを受け付けた、または置き換えた接続のとき true
  */
 type Attachment = { connectedAt: number; departed?: true } & (
   | { role: "screen" }
   | ({ role: "phone"; clientId?: string } & (
-      | { joint: Joint; queuedAt?: undefined }
-      | { joint?: undefined; queuedAt: number }
+      | { joint: Joint; queuedAt?: undefined; spectator?: undefined }
+      | { joint?: undefined; queuedAt: number; spectator?: undefined }
+      | { joint?: undefined; queuedAt?: undefined; spectator: true }
     ))
 );
 
 type SeatedAttachment = Attachment & { role: "phone"; joint: Joint };
 type QueuedAttachment = Attachment & { role: "phone"; joint?: undefined; queuedAt: number };
+type SpectatorAttachment = Attachment & { role: "phone"; spectator: true };
 
 /** 切れたスマホのためにとっておく関節。expiresAt（ミリ秒）を過ぎたら無いものとして扱う */
 type Reservation = { clientId: string; joint: Joint; expiresAt: number };
@@ -161,8 +165,13 @@ export class Room extends DurableObject<Env> {
       const clientId = parseClientId(params.get("client"));
       const now = Date.now();
       const reservations = await this.liveReservations(now);
-      const returning = this.findReturning(clientId, reservations);
-      if (returning !== undefined) {
+      const returning =
+        params.get("spectator") === "1" ? undefined : this.findReturning(clientId, reservations);
+      if (params.get("spectator") === "1") {
+        await this.acceptSpectator(server, roomCode, clientId, now);
+      } else if (returning !== undefined) {
+        // 同じ ID の野次専門の接続や、列に並んだ接続は置き換える。1台のスマホは1つの役だけ
+        this.replaceSameClient(clientId, "spectator", "queued");
         if (returning.old !== undefined) this.replacePhone(returning.old);
         if (returning.reservation !== undefined) {
           await this.saveReservations(reservations.filter((r) => r !== returning.reservation));
@@ -177,6 +186,7 @@ export class Room extends DurableObject<Env> {
           { returning: true },
         );
       } else {
+        this.replaceSameClient(clientId, "spectator");
         const queuedAt = await this.takeQueuePosition(clientId, now);
         this.ctx.acceptWebSocket(server, ["phone"]);
         server.serializeAttachment({
@@ -197,6 +207,60 @@ export class Room extends DurableObject<Env> {
       await this.cancelDeletion();
     }
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /**
+   * 野次専門として受け付ける。同じ ID のスマホのほかの接続（席・列・野次専門）は置き換える。
+   * 席を持つ接続を置き換えたら、その席は予約せずに空け、列の前から渡す。
+   * 同じ ID の関節の予約と列の位置の予約も消す。野次専門を選んだので、席や列には戻らない
+   */
+  private async acceptSpectator(
+    ws: WebSocket,
+    roomCode: string,
+    clientId: string | undefined,
+    now: number,
+  ): Promise<void> {
+    const vacated = this.replaceSameClient(clientId, "seated", "queued", "spectator");
+    if (clientId !== undefined) {
+      const reservations = await this.liveReservations(now);
+      const kept = reservations.filter((r) => r.clientId !== clientId);
+      if (kept.length !== reservations.length) await this.saveReservations(kept);
+      const positions = await this.liveQueueReservations(now);
+      const keptPositions = positions.filter((r) => r.clientId !== clientId);
+      if (keptPositions.length !== positions.length) {
+        await this.saveQueueReservations(keptPositions);
+      }
+    }
+    this.ctx.acceptWebSocket(ws, ["phone"]);
+    ws.serializeAttachment({
+      role: "phone",
+      ...(clientId !== undefined && { clientId }),
+      spectator: true,
+      connectedAt: now,
+    } satisfies Attachment);
+    this.log({ event: "spectating", hasClientId: clientId !== undefined });
+    send(ws, { type: "spectating" } satisfies SpectatingMessage);
+    if (vacated) {
+      this.broadcastRoom(roomCode);
+      await this.admitQueuedFromStorage();
+    }
+  }
+
+  /**
+   * 同じ ID のスマホの、まだ切断を処理していない接続のうち、kinds の役のものを置き換える（4000）。
+   * 席を持つ接続を置き換えたら true。その席は予約しない
+   */
+  private replaceSameClient(clientId: string | undefined, ...kinds: PhoneKind[]): boolean {
+    if (clientId === undefined) return false;
+    let vacated = false;
+    for (const ws of this.ctx.getWebSockets("phone")) {
+      if (isDeparted(ws) || phoneAttachment(ws).clientId !== clientId) continue;
+      const kind = phoneKind(ws);
+      if (!kinds.includes(kind)) continue;
+      this.replacePhone(ws);
+      if (kind === "seated") vacated = true;
+    }
+    return vacated;
   }
 
   /**
@@ -305,7 +369,7 @@ export class Room extends DurableObject<Env> {
       .filter(
         (ws) =>
           !isDeparted(ws) &&
-          !isQueued(ws) &&
+          phoneKind(ws) === "seated" &&
           phoneAttachment(ws).clientId === clientId &&
           !held.includes(phoneJoint(ws)) &&
           !reserved.includes(phoneJoint(ws)),
@@ -430,10 +494,12 @@ export class Room extends DurableObject<Env> {
       }
       return;
     }
-    if (attachment?.role === "phone" && attachment.joint === undefined) {
+    if (attachment?.role === "phone" && attachment.joint !== undefined) {
+      await this.receiveFromPhone(ws, attachment.joint, message);
+    } else if (attachment?.role === "phone" && attachment.queuedAt !== undefined) {
       await this.receiveFromQueued(ws, message);
     } else if (attachment?.role === "phone") {
-      await this.receiveFromPhone(ws, attachment.joint, message);
+      await this.receiveFromSpectator(ws, message);
     } else if (attachment?.role === "screen") {
       await this.receiveFromScreen(message);
     }
@@ -475,18 +541,46 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  /** 参加列に並んでいるスマホから届いたもの。受け付けるのは leave だけで、ほかは捨てる */
+  /** 参加列に並んでいるスマホから届いたもの。受け付けるのは leave と spectate だけで、ほかは捨てる */
   private async receiveFromQueued(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    if (parseMessage(PhoneToServerMessage, message)?.type === "leave") {
+    const type = parseMessage(PhoneToServerMessage, message)?.type;
+    if (type === "leave") {
       await this.leave(ws, undefined);
+    } else if (type === "spectate") {
+      // 参加列を抜けて、野次専門になる。列の位置はとっておかない
+      const { queuedAt: _, ...rest } = queuedAttachment(ws);
+      ws.serializeAttachment({ ...rest, spectator: true } satisfies Attachment);
+      this.log({ event: "spectating", hasClientId: rest.clientId !== undefined, fromQueue: true });
+      send(ws, { type: "spectating" } satisfies SpectatingMessage);
     }
   }
 
-  /** 抜けるを受け付ける。joint が無いのは、参加列に並んでいたスマホ。列から外し、位置を予約しない */
+  /** 野次専門のスマホから届いたもの。受け付けるのは leave と join-queue だけで、ほかは捨てる */
+  private async receiveFromSpectator(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const type = parseMessage(PhoneToServerMessage, message)?.type;
+    if (type === "leave") {
+      await this.leave(ws, undefined);
+    } else if (type === "join-queue") {
+      // 参加列の後ろにつく。席が空いていて列に誰もいなければ、そのまま席に入る
+      const { spectator: _, ...rest } = spectatorAttachment(ws);
+      const queuedAt = Date.now();
+      ws.serializeAttachment({ ...rest, queuedAt } satisfies Attachment);
+      await this.admitQueuedFromStorage();
+      if (isQueued(ws)) {
+        const phase = upgradeStoredPhase(await this.ctx.storage.get<StoredPhase>(PHASE_KEY));
+        const reason = queueReason(phase);
+        this.log({ event: "queued", reason, hasClientId: rest.clientId !== undefined, queuedAt });
+        send(ws, { type: "queued", reason } satisfies QueuedMessage);
+        await this.scheduleReservationCheck();
+      }
+    }
+  }
+
+  /** 抜けるを受け付ける。joint が無いのは、参加列に並んでいたか、野次専門のスマホ。位置を予約しない */
   private async leave(ws: WebSocket, joint: Joint | undefined): Promise<void> {
     // あとの切断処理で関節や列の位置を予約しない
     markDeparted(ws);
-    this.log({ event: "left", ...(joint !== undefined ? { joint } : { queued: true }) });
+    this.log({ event: "left", ...(joint !== undefined ? { joint } : { kind: phoneKind(ws) }) });
     if (joint !== undefined) {
       const roomCode = await this.ctx.storage.get<string>(ROOM_CODE_KEY);
       // 閉じかけの接続の関節は、切断を処理する前でも新しいスマホに渡ることがある。そのときは空いていない
@@ -705,11 +799,11 @@ export class Room extends DurableObject<Env> {
     if (isDeparted(ws)) return false;
     markDeparted(ws);
     const attachment = ws.deserializeAttachment() as Attachment | null;
-    if (attachment?.role === "phone" && attachment.joint === undefined) {
+    if (attachment?.role === "phone" && attachment.queuedAt !== undefined) {
       if (attachment.clientId !== undefined) {
         await this.reserveQueuePosition(ws, attachment.clientId, attachment.queuedAt);
       }
-    } else if (attachment?.role === "phone") {
+    } else if (attachment?.role === "phone" && attachment.joint !== undefined) {
       if (attachment.clientId !== undefined) {
         await this.reserve(ws, attachment.clientId, attachment.joint);
       }
@@ -831,11 +925,11 @@ export class Room extends DurableObject<Env> {
     ws.close(CLOSE_REJECTED, reason);
   }
 
-  /** 参加者が変わったことを、スクリーンと、関節を持つすべてのスマホに知らせる。参加列のスマホには送らない */
+  /** 参加者が変わったことを、スクリーンと、関節を持つすべてのスマホに知らせる。列と野次専門のスマホには送らない */
   private broadcastRoom(roomCode: string, closing?: WebSocket, vacated?: Joint): void {
     const message = this.roomMessage(roomCode, closing, vacated);
     for (const ws of this.ctx.getWebSockets()) {
-      if (ws !== closing && !isQueued(ws)) send(ws, message);
+      if (ws !== closing && (isScreen(ws) || phoneKind(ws) === "seated")) send(ws, message);
     }
   }
 
@@ -854,9 +948,9 @@ export class Room extends DurableObject<Env> {
     return this.openPhones(closing).map(phoneJoint);
   }
 
-  /** 関節を持つ、接続中のスマホ。閉じかけ・閉じた接続と、departed の接続、参加列のスマホは除く */
+  /** 関節を持つ、接続中のスマホ。閉じかけ・閉じた接続と、departed の接続、列と野次専門のスマホは除く */
   private openPhones(closing?: WebSocket): WebSocket[] {
-    return this.openSockets(closing, "phone").filter((ws) => !isQueued(ws));
+    return this.openSockets(closing, "phone").filter((ws) => phoneKind(ws) === "seated");
   }
 
   /** 参加列に並んでいる、接続中のスマホ。前（queuedAt が小さい順）から並べる */
@@ -913,10 +1007,27 @@ function queuedAttachment(ws: WebSocket): QueuedAttachment {
   return ws.deserializeAttachment() as QueuedAttachment;
 }
 
+function spectatorAttachment(ws: WebSocket): SpectatorAttachment {
+  return ws.deserializeAttachment() as SpectatorAttachment;
+}
+
+/** スマホの役。seated は関節を持つ、queued は参加列に並んでいる、spectator は野次専門 */
+type PhoneKind = "seated" | "queued" | "spectator";
+
+function phoneKind(ws: WebSocket): PhoneKind {
+  const attachment = phoneAttachment(ws);
+  if (attachment.joint !== undefined) return "seated";
+  return attachment.queuedAt !== undefined ? "queued" : "spectator";
+}
+
+function isScreen(ws: WebSocket): boolean {
+  return (ws.deserializeAttachment() as Attachment | null)?.role === "screen";
+}
+
 /** 参加列に並んでいるスマホの接続か */
 function isQueued(ws: WebSocket): boolean {
   const attachment = ws.deserializeAttachment() as Attachment | null;
-  return attachment?.role === "phone" && attachment.joint === undefined;
+  return attachment?.role === "phone" && attachment.queuedAt !== undefined;
 }
 
 /** 参加列で待っている理由。プレイ中（カウントダウンを含む）なら playing、それ以外は満員なので full */
@@ -925,13 +1036,17 @@ function queueReason(phase: PhaseMessage | undefined): QueuedMessage["reason"] {
 }
 
 /** ログに書く、接続の役割と関節 */
-function socketFields(ws: WebSocket): { role?: Attachment["role"]; joint?: Joint } {
+function socketFields(ws: WebSocket): {
+  role?: Attachment["role"];
+  joint?: Joint;
+  kind?: PhoneKind;
+} {
   const attachment = ws.deserializeAttachment() as Attachment | null;
   if (attachment === null) return {};
   if (attachment.role === "screen") return { role: "screen" };
   return attachment.joint !== undefined
     ? { role: "phone", joint: attachment.joint }
-    : { role: "phone" };
+    : { role: "phone", kind: attachment.queuedAt !== undefined ? "queued" : "spectator" };
 }
 
 /** 関節を持つスマホの関節。参加列のスマホには使わない */

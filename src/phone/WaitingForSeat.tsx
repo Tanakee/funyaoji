@@ -6,12 +6,15 @@ const TITLES = {
   playing: "いまプレイ中です",
 } as const;
 
-/** P2a 順番待ち。満員かプレイ中に来たとき。席が空けば、つなぎ直しで自動で入る */
+/** P2a 順番待ち。満員かプレイ中に来たとき。席が空けば、来た順に自動で入る。「参加列を抜ける」で野次専門になる */
 export function WaitingForSeat({
   reason,
+  onSpectate,
   onCancel,
 }: {
   reason: keyof typeof TITLES;
+  /** 「参加列を抜ける」。野次専門になる */
+  onSpectate: () => void;
   onCancel: () => void;
 }) {
   return (
@@ -19,6 +22,9 @@ export function WaitingForSeat({
       <Waiting title={TITLES[reason]}>
         <p className="seat-waiting-hint">席が空くまで待とう</p>
       </Waiting>
+      <button type="button" className="phone-button leave-button" onClick={onSpectate}>
+        参加列を抜ける
+      </button>
       <button type="button" className="big-button" onClick={onCancel}>
         やめる
       </button>
