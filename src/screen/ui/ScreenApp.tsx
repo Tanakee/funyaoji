@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { COUNTDOWN_GUIDANCE } from "../../shared/countdown.ts";
 import { DebugControls } from "./DebugControls.tsx";
 import { DebugPanel } from "./DebugPanel.tsx";
-import { screenGate } from "./gate.ts";
+import { parseGateLayout, screenGate } from "./gate.ts";
 import { GateScreen } from "./GateScreen.tsx";
 import { Heckles } from "./Heckles.tsx";
 import { HowTo } from "./HowTo.tsx";
@@ -11,7 +11,10 @@ import { Lobby } from "./Lobby.tsx";
 import { OperatorControls } from "./OperatorControls.tsx";
 import { ResultScreen } from "./ResultScreen.tsx";
 import type { ScreenSession } from "./session.ts";
+import { StartSettings } from "./StartSettings.tsx";
 import "./screen.css";
+
+const gateLayout = parseGateLayout(location.search);
 
 /**
  * スクリーンの UI。ゲームの Canvas は #stage に React の外で置いてあり、ここは、その上に重ねる画面を出す。
@@ -24,7 +27,13 @@ export function ScreenApp({ session }: { session: ScreenSession }) {
   return (
     <>
       {gate ? (
-        <GateScreen gate={gate} onStart={() => session.begin()} />
+        <GateScreen
+          gate={gate}
+          onStart={() => session.begin()}
+          settings={
+            gateLayout === "a" ? <StartSettings session={session} view={view} /> : undefined
+          }
+        />
       ) : (
         <>
           {flow.kind === "lobby" && <Lobby session={session} view={view} />}
@@ -58,7 +67,7 @@ export function ScreenApp({ session }: { session: ScreenSession }) {
           <DebugPanel session={session} view={view} />
         </>
       )}
-      <OperatorControls session={session} view={view} />
+      <OperatorControls session={session} view={view} gateLayout={gateLayout} />
     </>
   );
 }

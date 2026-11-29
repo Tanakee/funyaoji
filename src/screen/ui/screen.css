@@ -714,6 +714,61 @@ kbd {
   color: var(--color-ink-soft);
 }
 
+.sound-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  line-height: 1.2;
+}
+.sound-field legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+.sound-field button,
+.operator-menu .sound-field button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: clamp(44px, calc(48 * var(--u)), 56px);
+  height: clamp(44px, calc(48 * var(--u)), 56px);
+  min-height: 0;
+  padding: 0;
+  border: 2px solid var(--color-ink);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.sound-field svg {
+  width: 55%;
+  height: 55%;
+}
+.sound-field input {
+  flex: 0 1 calc(200 * var(--u));
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--color-ink);
+}
+.sound-field output {
+  min-width: 2ch;
+  font-weight: 900;
+  text-align: right;
+}
+.sound-field[data-muted] :is(input, output) {
+  opacity: 0.45;
+}
+.sound-field p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-ink-soft);
+  font-size: 16px;
+}
+
 /* カウントダウン。ゲームの Canvas の上に重ねる */
 .countdown {
   display: flex;
@@ -1642,6 +1697,28 @@ html[data-debug] .restart-hint {
   flex-direction: column;
   align-items: center;
   gap: calc(20 * var(--u));
+}
+.gate-copy:has(.start-settings) {
+  gap: calc(12 * var(--u));
+}
+.start-settings {
+  box-sizing: border-box;
+  display: grid;
+  gap: calc(10 * var(--u));
+  width: min(100%, calc(460 * var(--u)));
+  padding: calc(12 * var(--u)) calc(16 * var(--u));
+  border: calc(3 * var(--u)) solid var(--color-ink);
+  background: var(--color-surface);
+  box-shadow: calc(5 * var(--u)) calc(5 * var(--u)) 0
+    color-mix(in srgb, var(--color-ink) 25%, transparent);
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  text-align: left;
+}
+.start-settings h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: max(20px, calc(24 * var(--u)));
 }
 .gate-figure {
   width: 100%;

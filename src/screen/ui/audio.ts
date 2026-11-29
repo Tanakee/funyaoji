@@ -27,14 +27,21 @@ export interface AudioState {
   ready: boolean;
   muted: boolean;
   unavailable: boolean;
+  volume: number;
 }
 export interface ScreenAudio {
   unlock(): void;
   play(effect: SoundEffect): void;
   setPlaying(playing: boolean): void;
   setMuted(muted: boolean): void;
+  setVolume(volume: number): void;
   dispose(): void;
 }
+
+export const DEFAULT_VOLUME = 0.6;
+
+export const clampVolume = (volume: number): number =>
+  Number.isNaN(volume) ? DEFAULT_VOLUME : Math.min(1, Math.max(0, volume));
 
 // [開始秒, 周波数 Hz, 長さ秒, 終わりの周波数 Hz（滑降音だけ）]
 type Note = readonly [number, number, number, number?];
@@ -100,6 +107,8 @@ export class ScreenAudioPlayer implements ScreenAudio {
   private timer: ReturnType<typeof setInterval> | undefined;
   private playing = false;
   private muted = false;
+  private volume = DEFAULT_VOLUME;
+  private unavailable = false;
   private disposed = false;
   private resuming = false;
   private step = 0;
@@ -128,7 +137,7 @@ export class ScreenAudioPlayer implements ScreenAudio {
       if (!this.context) {
         this.context = new AudioContext();
         this.master = this.context.createGain();
-        this.master.gain.value = this.muted ? 0 : 0.6;
+        this.master.gain.value = this.muted ? 0 : this.volume;
         this.master.connect(this.context.destination);
         this.context.onstatechange = () => {
           if (this.disposed) return;
@@ -136,6 +145,7 @@ export class ScreenAudioPlayer implements ScreenAudio {
           this.syncMusic();
         };
         this.loadFiles(this.context);
+        this.unavailable = false;
       }
       if (this.context.state === "running") return;
       this.resuming = true;
@@ -152,7 +162,8 @@ export class ScreenAudioPlayer implements ScreenAudio {
           if (!this.disposed) this.notify();
         });
     } catch {
-      this.onChange({ ready: false, muted: this.muted, unavailable: true });
+      this.unavailable = true;
+      this.notify();
     }
   }
 
@@ -183,12 +194,18 @@ export class ScreenAudioPlayer implements ScreenAudio {
   setMuted(muted: boolean): void {
     if (this.disposed || this.muted === muted) return;
     this.muted = muted;
-    if (this.context && this.master) {
-      this.master.gain.setValueAtTime(muted ? 0 : 0.6, this.context.currentTime);
-    }
+    this.updateGain();
     // ミュート中に予約済みだった効果音を、解除したときに鳴らさない。
     if (muted) this.stopVoices(false);
     this.syncMusic();
+    this.notify();
+  }
+
+  setVolume(volume: number): void {
+    const level = clampVolume(volume);
+    if (this.disposed || this.volume === level) return;
+    this.volume = level;
+    this.updateGain();
     this.notify();
   }
 
@@ -204,11 +221,18 @@ export class ScreenAudioPlayer implements ScreenAudio {
     }
   }
 
+  private updateGain(): void {
+    if (this.context && this.master) {
+      this.master.gain.setValueAtTime(this.muted ? 0 : this.volume, this.context.currentTime);
+    }
+  }
+
   private notify(): void {
     this.onChange({
-      ready: this.context?.state === "running",
+      ready: !this.unavailable && this.context?.state === "running",
       muted: this.muted,
-      unavailable: false,
+      unavailable: this.unavailable,
+      volume: this.volume,
     });
   }
 

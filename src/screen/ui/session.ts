@@ -49,7 +49,13 @@ import { INITIAL_FLOW, isFull, reduce, type Flow, type FlowEvent } from "./flow.
 import { screenGate } from "./gate.ts";
 import { prepareScreen } from "./roomConnection.ts";
 import type { ResultMock } from "./resultMock.ts";
-import { ScreenAudioPlayer, type AudioState, type ScreenAudio } from "./audio.ts";
+import {
+  clampVolume,
+  DEFAULT_VOLUME,
+  ScreenAudioPlayer,
+  type AudioState,
+  type ScreenAudio,
+} from "./audio.ts";
 import {
   COURSES,
   courseOf,
@@ -295,7 +301,7 @@ export class ScreenSession {
     started: false,
     mode: "normal",
     input: "tilt",
-    audio: { ready: false, muted: false, unavailable: false },
+    audio: { ready: false, muted: false, unavailable: false, volume: DEFAULT_VOLUME },
     recreation: { status: "idle" },
     debug: { enabled: false, autoplay: false },
     speech: undefined,
@@ -920,6 +926,22 @@ export class ScreenSession {
     const muted = !this.view.audio.muted;
     this.audio.setMuted(muted);
     this.update({ audio: { ...this.view.audio, muted } });
+  }
+
+  /** 音量（0〜1）を変える。消していたら音を戻す。ページを開いている間だけ保つ */
+  setVolume(volume: number): void {
+    this.unlockAudio();
+    const level = clampVolume(volume);
+    this.audio.setVolume(level);
+    const { muted } = this.view.audio;
+    if (muted && level > 0) this.audio.setMuted(false);
+    this.update({ audio: { ...this.view.audio, volume: level, muted: muted && level === 0 } });
+  }
+
+  /** 音量のつまみを離したときに、参加の音を1回鳴らす。操作の中で呼ぶので、はじめる前でも鳴る */
+  previewVolume(): void {
+    this.unlockAudio();
+    this.audio.play("join");
   }
 
   /** 4人そろっているときの開始 */

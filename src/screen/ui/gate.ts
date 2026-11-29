@@ -1,6 +1,16 @@
 // ゲームの画面の代わりに出す画面（「はじめる」・待つ型・お知らせ型）を、ScreenView から決める
 import type { ScreenView } from "./session.ts";
 
+/**
+ * 「はじめる」の画面の設定の置き方。本人が見比べて選ぶまで、?gate=b で B に切り替える。
+ * A は画面の中に「はじめる前に」の札を出す。B は札を出さず、右下の運営のボタンを出す
+ */
+export type GateLayout = "a" | "b";
+
+export function parseGateLayout(search: string): GateLayout {
+  return new URLSearchParams(search).get("gate") === "b" ? "b" : "a";
+}
+
 export type ScreenGate =
   | { kind: "loading"; progress: number }
   | { kind: "start" }
