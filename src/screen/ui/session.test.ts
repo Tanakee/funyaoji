@@ -16,8 +16,10 @@ import {
   RECONNECT_WAIT_MS,
   ScreenSession,
   seatsOf,
+  soloPortraitOptions,
   type ScreenView,
 } from "./session.ts";
+import { SOLO_PORTRAIT_FRAMING } from "../game/camera.ts";
 
 const sent: ScreenSent[] = [];
 /** session.ts の FINISH_MS */
@@ -204,6 +206,13 @@ async function open(audio?: ScreenAudio, teamName = "テスト", debugEnabled = 
   handlers.onStateChange?.({ status: "open" });
   return session;
 }
+
+it("4人用のスクリーンは、縦向きの描き方（HUD を隠す・切り取り方）を渡さない", async () => {
+  const session = await open();
+  expect(game.hideHud).toBeUndefined();
+  expect(game.framing).toBeUndefined();
+  session.dispose();
+});
 
 it("stage=station で開くと、デバッグなしでも駅で練習を始める", async () => {
   vi.stubGlobal("location", {
@@ -2429,6 +2438,18 @@ describe("野次の玉", () => {
       balls: false,
     });
     session.dispose();
+  });
+});
+
+describe("soloPortraitOptions", () => {
+  it("縦向きの間だけ、Canvas の HUD を隠し、縦向きの切り取り方を渡す", () => {
+    let portrait = true;
+    const options = soloPortraitOptions(() => portrait);
+    expect(options.hideHud?.()).toBe(true);
+    expect(options.framing?.()).toBe(SOLO_PORTRAIT_FRAMING);
+    portrait = false;
+    expect(options.hideHud?.()).toBe(false);
+    expect(options.framing?.()).toBeUndefined();
   });
 });
 

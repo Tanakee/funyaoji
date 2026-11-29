@@ -11,12 +11,19 @@ for (const [key, value] of Object.entries(screenLayoutCssVars())) {
   document.documentElement.style.setProperty(key, value);
 }
 
-// 縦向きでは、ゲームの画面を 568×320（いちばん狭い横向きのスマホと同じ 16:9）で描き、幅に合わせて縮めて上に置く（solo.css の #stage）。
-// 幅の比は CSS だけでは出せないので、ここで渡す
+// 縦向きでは、ゲームの画面を幅 568px（いちばん狭い横向きのスマホと同じ幅）の縦長で描き、幅に合わせて縮めて上に置く（solo.css の #stage）。
+// 手と札の大きさを横向きのスマホとそろえるため。幅の比は CSS だけでは出せないので、ここで渡す
 const SOLO_STAGE_WIDTH = 568;
+const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+const portrait = matchMedia("(orientation: portrait)");
 function fitStage() {
   const scale = document.documentElement.clientWidth / SOLO_STAGE_WIDTH;
   document.documentElement.style.setProperty("--solo-stage-scale", String(scale));
+  // 縦向きだけ、ノッチと下のバーの所まで使い、env(safe-area-inset-*) で避ける（solo.css）。横向きは今までどおり
+  viewport?.setAttribute(
+    "content",
+    `width=device-width, initial-scale=1.0${portrait.matches ? ", viewport-fit=cover" : ""}`,
+  );
 }
 fitStage();
 window.addEventListener("resize", fitStage);

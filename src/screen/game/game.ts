@@ -70,6 +70,7 @@ export async function createGame({
   sfxStyle,
   onProgress,
   hideHud,
+  framing,
 }: GameOptions): Promise<Game> {
   let loaded = 0;
   const step = () => onProgress?.(++loaded / LOAD_STEPS);
@@ -80,6 +81,7 @@ export async function createGame({
     stringStyle,
     sfxStyle,
     hideHud,
+    framing,
     onStep: step,
   });
   const picker = new SpeechPicker();

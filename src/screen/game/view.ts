@@ -20,7 +20,7 @@ import {
   type Expression,
   type UncleArt,
 } from "./art.ts";
-import { BACKDROP_COLORS } from "./backdrop.ts";
+import { BACKDROP_COLORS, BUNTING_ABOVE_GROUND } from "./backdrop.ts";
 import { createBallView } from "./ball-view.ts";
 import {
   INITIAL_POSES,
@@ -33,7 +33,7 @@ import {
 } from "./body.ts";
 import { formatDistance, formatTime } from "./format.ts";
 import { createHowtoLabels } from "./howto-labels.ts";
-import { CAMERA, Camera, type Scene } from "./camera.ts";
+import { Camera, frameLayout, type Framing, type Scene } from "./camera.ts";
 import type { Block } from "./course.ts";
 import { createCourseView } from "./course-view.ts";
 import { parseFootShadow } from "./foot-shadow.ts";
@@ -42,12 +42,7 @@ import type { Stage } from "./stage.ts";
 import { createStageBackdrop } from "./stage-backdrop.ts";
 import { createStationCourseView } from "./station-course-view.ts";
 import { STATION_NOTICE } from "./station-motion.ts";
-import {
-  bottomRightControlsLeft,
-  parseResultLayout,
-  SCREEN_LAYOUT,
-  screenScale,
-} from "./layout.ts";
+import { bottomRightControlsLeft, parseResultLayout, SCREEN_LAYOUT } from "./layout.ts";
 import { MOMENT_CHARS, createMomentsView } from "./moments-view.ts";
 import type { MomentFrame, SfxStyle } from "./moments.ts";
 import { createPuppeteer } from "./puppeteer.ts";
@@ -88,10 +83,6 @@ const PART_ART_SLOTS: Record<PartName, Exclude<ArtSlot, "head">> = {
 };
 
 const LAYOUT = {
-  /** 画面の幅に入れたい長さ（m）。高さが足りないときは縮む */
-  visibleWidthM: 9,
-  /** 地面から画面の上までに入れたい高さ（m） */
-  visibleHeightM: 3.6,
   /** 地面の目盛りに数字を出す範囲（m） */
   pegNumbers: { from: 2, to: 6 },
   /** 右上の道のり。値は 1280×720 でのもの（画面設計の S6）。fromRight は線の左端の、画面の右端からの距離 */
@@ -285,10 +276,11 @@ export async function createView(
     stringStyle?: StringStyle;
     sfxStyle?: SfxStyle;
     hideHud?: () => boolean;
+    framing?: () => Framing | undefined;
     onStep?: () => void;
   } = {},
 ): Promise<View> {
-  const { onStep, hideHud } = options;
+  const { onStep, hideHud, framing } = options;
   const loaded = await loadUncleArt(art);
   onStep?.();
   const app = new Application();
@@ -561,14 +553,19 @@ export async function createView(
 
   function render(state: SimState, inputs: JointInputs, dtSec: number, moment: MomentFrame): void {
     const { width: w, height: h } = app.screen;
-    const ui = screenScale(w, h);
-    const baseGroundY = h - SCREEN_LAYOUT.bandHeight * ui;
-    const basePxPerM = Math.min(w / LAYOUT.visibleWidthM, baseGroundY / LAYOUT.visibleHeightM);
+    const shot = framing?.();
+    const {
+      ui,
+      sceneryUi,
+      groundY: baseGroundY,
+      pxPerM: basePxPerM,
+      followX,
+    } = frameLayout(w, h, shot);
     // 一時的に描画領域が潰れたときは、目盛りの範囲を計算できない
     if (basePxPerM <= 0) return;
     const torso = state.poses.torso;
-    const camX = camera.centerM(torso.x, w, basePxPerM, moment.nowMs);
-    const baseOriginX = w * CAMERA.followX - camX * basePxPerM;
+    const camX = camera.centerM(torso.x, w, basePxPerM, moment.nowMs, followX);
+    const baseOriginX = w * followX - camX * basePxPerM;
     // ゴールで寄るときは、胴の画面上の位置を動かさずに、地面ごと拡大する
     const pxPerM = basePxPerM * moment.zoom;
     const worldOriginX = baseOriginX + torso.x * (basePxPerM - pxPerM);
@@ -585,7 +582,9 @@ export async function createView(
       poses: state.poses,
       outcome: state.result?.outcome,
     };
-    backdrop.update(frame);
+    backdrop.update(
+      shot ? { ...frame, sceneryUi, buntingY: groundY - BUNTING_ABOVE_GROUND * sceneryUi } : frame,
+    );
     if (stage === "station") {
       stationCourse.layout({ screenX, groundY, ui });
       // B の横長の賞状と記録の札を避ける
@@ -699,7 +698,11 @@ export async function createView(
     // 1m ごとの杭は backdrop が描く。数字はプレイ中だけ、紙色の下地を敷いて出す
     ruler.clear();
     for (const t of rulerLabels.values()) t.visible = false;
-    const labelLimit = Math.min(w - SCREEN_LAYOUT.safeX * ui, bottomRightControlsLeft(w, ui));
+    // 切り取り方を変えた画面（ひとりで遊ぶページの縦向き）は、右下のボタンを Canvas の外に置く
+    const labelLimit = Math.min(
+      w - SCREEN_LAYOUT.safeX * ui,
+      shot ? Infinity : bottomRightControlsLeft(w, ui),
+    );
     const { from, to } = LAYOUT.pegNumbers;
     for (let m = from; playing && m <= to; m++) {
       const x = screenX(m);

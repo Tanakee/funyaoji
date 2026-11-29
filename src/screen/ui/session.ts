@@ -33,6 +33,7 @@ import {
   PLACEHOLDER_ART,
   type KeyboardHandle,
 } from "../game/index.ts";
+import { SOLO_PORTRAIT_FRAMING } from "../game/camera.ts";
 import { parseSfxStyle, parseSlowmoStyle } from "../game/moments.ts";
 import { parseBubbleStyle } from "../game/speech.ts";
 import { parseStringStyle } from "../game/strings.ts";
@@ -41,6 +42,7 @@ import { SUPPORT } from "../game/support.ts";
 import {
   tiltToInput,
   type Game,
+  type GameOptions,
   type JointInputs,
   type Seats,
   type SeatView,
@@ -116,6 +118,16 @@ const NO_TEAM_NAME = {
 const isBlankTeamName = (input: string): boolean => input.normalize("NFKC").trim() === "";
 
 /** 自動で付けるチーム名 */
+/** ひとりで遊ぶページだけで渡す、縦向きの描き方。向きは遊んでいる途中でも変わるので、描くたびに見る */
+export function soloPortraitOptions(
+  portrait: () => boolean = () => matchMedia("(orientation: portrait)").matches,
+): Pick<GameOptions, "hideHud" | "framing"> {
+  return {
+    hideHud: portrait,
+    framing: () => (portrait() ? SOLO_PORTRAIT_FRAMING : undefined),
+  };
+}
+
 export function formatAutoTeamName(number: number): string {
   // 3桁の番号は空白を省き、チーム名の10文字に収める
   return `町内会チーム${number < 100 ? " " : ""}${number}号`;
@@ -663,8 +675,8 @@ export class ScreenSession {
         ...(stringStyle === undefined ? {} : { stringStyle }),
         ...(slowmoStyle === undefined ? {} : { slowmoStyle }),
         ...(sfxStyle === undefined ? {} : { sfxStyle }),
-        // ひとりで遊ぶページの縦向きは、距離とタイムを Canvas の外の帯に出す（solo.css）
-        ...(this.view.solo ? { hideHud: () => matchMedia("(orientation: portrait)").matches } : {}),
+        // ひとりで遊ぶページの縦向きは、距離とタイムを Canvas の外の帯に出し、縦長の画面に合わせて寄って映す（solo.css）
+        ...(this.view.solo ? soloPortraitOptions() : {}),
         onProgress: (loadProgress) => this.update({ loadProgress }),
       });
       if (this.disposed) return game.destroy();

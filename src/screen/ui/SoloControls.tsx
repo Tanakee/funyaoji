@@ -47,7 +47,6 @@ export function SoloControls({
           </button>
         </div>
       )}
-      <p className="solo-rotate-hint">スマホを横向きにすると、大きく遊べます</p>
       {[SEATS.slice(0, 2), SEATS.slice(2)].map((group) => (
         <div className="solo-keys" key={group[0]}>
           {group.map((joint) => (
