@@ -28,11 +28,15 @@ class Client {
   /** つながったか。開く前に error になるか閉じたら false */
   readonly opened: Promise<boolean>;
 
-  /** role を省くと、クエリに role を付けない。clientId を渡すと、クエリの client に付ける */
-  constructor(roomCode: string, role?: string, clientId?: string) {
+  /**
+   * role を省くと、クエリに role を付けない。clientId を渡すと、クエリの client に付ける。
+   * spectator が true なら、クエリに spectator=1 を付ける（野次専門）
+   */
+  constructor(roomCode: string, role?: string, clientId?: string, spectator = false) {
     const url = new URL(`/api/rooms/${roomCode}/ws`, serverUrl);
     if (role !== undefined) url.searchParams.set("role", role);
     if (clientId !== undefined) url.searchParams.set("client", clientId);
+    if (spectator) url.searchParams.set("spectator", "1");
     url.protocol = "ws:";
     this.ws = new WebSocket(url);
     openClients.add(this);
@@ -914,6 +918,98 @@ describe("参加列", () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(screen.pending).toBe(0);
     await closeAll([screen, ...phones, fifth]);
+  });
+});
+
+describe("野次専門", () => {
+  const allJoints = ["rightHip", "leftHip", "rightKnee", "leftKnee"];
+
+  class SpectatorClient extends Client {
+    constructor(roomCode: string, clientId?: string) {
+      super(roomCode, "phone", clientId, true);
+    }
+  }
+  test("spectator=1 でつなぐと spectating が届き、席が空いていても関節を受け取らない", async () => {
+    const roomCode = await createRoom();
+    const screen = new Client(roomCode, "screen");
+    await screen.next();
+    const watcher = new SpectatorClient(roomCode, "w");
+    expect(await watcher.next()).toEqual({ type: "spectating" });
+    const phone = new Client(roomCode, "phone", "p");
+    expect(await phone.next()).toEqual({ type: "joined", joint: "rightHip" });
+    expect(await screen.next()).toEqual({ type: "room", roomCode, joints: ["rightHip"] });
+    // 野次専門には room も phase も送らない
+    await screen.send(JSON.stringify({ type: "phase", phase: "lobby", input: "tilt" }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(watcher.pending).toBe(0);
+    await closeAll([screen, watcher, phone]);
+  });
+
+  test("参加列の spectate で野次専門になり、席が空いても渡さない。join-queue で列の後ろにつく", async () => {
+    const roomCode = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, ["a", "b", "c", "d"]);
+    const first = new Client(roomCode, "phone", "q1");
+    expect(await first.next()).toEqual({ type: "queued", reason: "full" });
+    const second = new Client(roomCode, "phone", "q2");
+    expect(await second.next()).toEqual({ type: "queued", reason: "full" });
+
+    await first.send(JSON.stringify({ type: "spectate" }));
+    expect(await first.next()).toEqual({ type: "spectating" });
+    await phones[0]!.send(JSON.stringify({ type: "leave" }));
+    expect(await second.next()).toEqual({ type: "joined", joint: "rightHip" });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(first.pending).toBe(0);
+
+    // 野次専門から列に戻ると、列の後ろ（ここでは先頭）につき、空けば席に入る
+    await first.send(JSON.stringify({ type: "join-queue" }));
+    expect(await first.next()).toEqual({ type: "queued", reason: "full" });
+    await phones[1]!.send(JSON.stringify({ type: "leave" }));
+    expect(await first.next()).toEqual({ type: "joined", joint: "leftHip" });
+    expect(await first.next()).toEqual({ type: "room", roomCode, joints: allJoints });
+    await closeAll([screen, phones[2]!, phones[3]!, first, second]);
+  });
+
+  test("席が空いているときに join-queue を送ると、すぐ席に入る", async () => {
+    const roomCode = await createRoom();
+    const screen = new Client(roomCode, "screen");
+    await screen.next();
+    const watcher = new SpectatorClient(roomCode, "w");
+    expect(await watcher.next()).toEqual({ type: "spectating" });
+    await watcher.send(JSON.stringify({ type: "join-queue" }));
+    expect(await watcher.next()).toEqual({ type: "joined", joint: "rightHip" });
+    await closeAll([screen, watcher]);
+  });
+
+  test("同じ ID で野次専門としてつなぐと、席を持つ接続を置き換えて、席を予約せずに空ける", async () => {
+    const roomCode = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, ["a", "b", "c", "d"]);
+    const queued = new Client(roomCode, "phone", "q1");
+    expect(await queued.next()).toEqual({ type: "queued", reason: "full" });
+    const watcher = new SpectatorClient(roomCode, "b");
+    expect(await watcher.next()).toEqual({ type: "spectating" });
+    // 空いた leftHip は、列のスマホに渡す
+    expect(await queued.next()).toEqual({ type: "joined", joint: "leftHip" });
+    phones[1]!.dispose();
+    await closeAll([screen, phones[0]!, phones[2]!, phones[3]!, queued, watcher]);
+  });
+
+  test("野次専門の leave は left を送って閉じ、ほかのメッセージは捨てる", async () => {
+    const roomCode = await createRoom();
+    const screen = new Client(roomCode, "screen");
+    await screen.next();
+    const watcher = new SpectatorClient(roomCode);
+    expect(await watcher.next()).toEqual({ type: "spectating" });
+    for (const type of ["start", "retry", "ready", "spectate"]) {
+      await watcher.send(JSON.stringify({ type }));
+    }
+    await watcher.send(JSON.stringify({ type: "tilt", seq: 1, angle: 0 }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.pending).toBe(0);
+    expect(watcher.pending).toBe(0);
+    await watcher.send(JSON.stringify({ type: "leave" }));
+    expect(await watcher.next()).toEqual({ type: "left" });
+    expect(await watcher.closed).toBe(4004);
+    await closeAll([screen]);
   });
 });
 

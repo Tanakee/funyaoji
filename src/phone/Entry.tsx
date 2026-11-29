@@ -4,9 +4,12 @@ import { needsTiltPermission } from "./tilt.ts";
 export function Entry({
   askingPermission,
   onJoin,
+  onWatch,
 }: {
   askingPermission: boolean;
   onJoin: () => void;
+  /** 「野次で見る」。傾きの許可は求めない */
+  onWatch: () => void;
 }) {
   return (
     <section className="entry phone-content" aria-label="参加前">
@@ -24,6 +27,14 @@ export function Entry({
         ) : null}
         <button className="big-button" type="button" onClick={onJoin} disabled={askingPermission}>
           参加する
+        </button>
+        <button
+          className="phone-button leave-button"
+          type="button"
+          onClick={onWatch}
+          disabled={askingPermission}
+        >
+          野次で見る
         </button>
       </div>
     </section>

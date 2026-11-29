@@ -10,6 +10,7 @@ import { Playing } from "./Playing.tsx";
 import { Reconnecting } from "./Reconnecting.tsx";
 import { Result } from "./Result.tsx";
 import { startSession } from "./session.ts";
+import { Spectating } from "./Spectating.tsx";
 import { Notice, Waiting } from "./templates.tsx";
 import { requestTiltPermission, waitForTilt } from "./tilt.ts";
 import { WaitingForSeat } from "./WaitingForSeat.tsx";
@@ -80,6 +81,31 @@ export function PhoneApp({ room }: { room: string | undefined }) {
     session.current = undefined;
   }, []);
 
+  const spectate = useCallback(() => {
+    dispatch({ type: "tap-spectate" });
+    session.current?.spectate();
+  }, []);
+  const joinQueue = async () => {
+    dispatch({ type: "tap-join-queue" });
+    // 席に入ったら傾きで動かすので、参加するときと同じく、タップの中で許可を求め、傾きが届くかを確かめる
+    const granted = await requestTiltPermission();
+    const supported = granted && (await waitForTilt());
+    if (!supported) {
+      dispatch({ type: "queue-blocked", reason: granted ? "unsupported" : "permission-denied" });
+      session.current?.withdraw();
+      session.current = undefined;
+      return;
+    }
+    session.current?.joinQueue();
+  };
+
+  const watch = () => {
+    if (room === undefined) return;
+    dispatch({ type: "tap-watch" });
+    session.current?.stop();
+    session.current = startSession(room, dispatch, { spectator: true });
+  };
+
   const onLeave = useCallback(() => {
     dispatch({ type: "tap-leave" });
     session.current?.leave();
@@ -112,6 +138,9 @@ export function PhoneApp({ room }: { room: string | undefined }) {
         state={state}
         room={room}
         onJoin={join}
+        onWatch={watch}
+        onSpectate={spectate}
+        onJoinQueue={joinQueue}
         onStart={start}
         onSetTeamName={setTeamName}
         onRetry={retry}
@@ -127,6 +156,9 @@ function Body({
   state,
   room,
   onJoin,
+  onWatch,
+  onSpectate,
+  onJoinQueue,
   onStart,
   onSetTeamName,
   onRetry,
@@ -137,6 +169,9 @@ function Body({
   state: PhoneState;
   room: string | undefined;
   onJoin: () => void;
+  onWatch: () => void;
+  onSpectate: () => void;
+  onJoinQueue: () => void;
   onStart: () => void;
   onSetTeamName: (name: string) => void;
   onRetry: () => void;
@@ -157,7 +192,13 @@ function Body({
       );
     case "ready":
     case "asking-permission":
-      return <Entry askingPermission={state.kind === "asking-permission"} onJoin={onJoin} />;
+      return (
+        <Entry
+          askingPermission={state.kind === "asking-permission"}
+          onJoin={onJoin}
+          onWatch={onWatch}
+        />
+      );
     case "permission-denied":
       // iOS は、ブラウザを開き直すまで許可の画面を出さない。開き直し方を知らない人が多いので、手順も出す
       return (
@@ -175,7 +216,17 @@ function Body({
     case "connecting":
       return <Waiting title="つないでいます" />;
     case "waiting":
-      return <WaitingForSeat reason={state.reason} onCancel={onCancelWait} />;
+      return (
+        <WaitingForSeat reason={state.reason} onSpectate={onSpectate} onCancel={onCancelWait} />
+      );
+    case "spectating":
+      return (
+        <Spectating
+          joiningQueue={state.joiningQueue}
+          onJoinQueue={onJoinQueue}
+          onCancel={onCancelWait}
+        />
+      );
     case "ended":
       return (
         <>
