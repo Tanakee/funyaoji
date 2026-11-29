@@ -77,6 +77,9 @@ function SoloScores({
   );
 }
 
+/** スマホの「あそびかた」の説明。| の所（文節の切れ目）でだけ折り返す（solo.css の word-break: keep-all） */
+const PAD_GUIDE_TEXT = "プレイ中に出る札。|押している間だけ、|糸を引く";
+
 /**
  * スマホの「あそびかた」。キーの字は出さず、プレイ中の下の4つの札と同じ並び・色で、部位の名前の帯と動き方を並べる
  */
@@ -84,7 +87,11 @@ function PadGuide({ letters }: { letters: boolean }) {
   return (
     <section className="solo-card solo-guide solo-guide-pad">
       <h2>あそびかた</h2>
-      <p>プレイ中は画面の下の4つの札を押す。押している間だけ、同じ色の手が糸を引く</p>
+      <p>
+        {PAD_GUIDE_TEXT.split("|").flatMap((phrase, index) =>
+          index === 0 ? [phrase] : [<wbr key={index} />, phrase],
+        )}
+      </p>
       <ul>
         {SEATS.map((joint) => {
           const { name, color, textOnColor } = JOINT_DISPLAY[joint];
