@@ -115,7 +115,7 @@ describe("町内会のお父さんの部位画像", () => {
   it.each([
     { slot: "torso", image: torso, px: 135.1, py: 195.9, center: torsoCenter },
     { slot: "thigh", image: thigh, px: 74.5, py: 199.7, center: PART_SHAPES.rightThigh[0] },
-    { slot: "shin", image: shin, px: 51.0, py: 143.6, center: PART_SHAPES.rightShin[0] },
+    { slot: "shin", image: shin, px: 173.0, py: 149.7, center: PART_SHAPES.rightShin[0] },
     ...EXPRESSIONS.map((expression) => ({
       slot: "head" as const,
       image: head[expression],
@@ -134,6 +134,18 @@ describe("町内会のお父さんの部位画像", () => {
     );
     expect(point.x).toBeCloseTo(test.center.ox, 9);
     expect(point.y).toBeCloseTo(test.center.oy, 9);
+  });
+
+  it("すねの画像の靴の裏の両端が、物理の足の裏の両端に 1 cm 以内で重なる", () => {
+    const foot = PART_SHAPES.rightShin.find((shape) => shape.tag === "foot")!;
+    if (foot.kind !== "box") throw new Error("足は箱の形");
+    const size = pngSize(shin.src);
+    // 画像の靴の、かかとの端・つま先の端・裏の px（295×293 の画像で、不透明な所の端）
+    const heel = imagePointInPart(shin, size, "shin", 9 / size.width, 290 / size.height);
+    const toe = imagePointInPart(shin, size, "shin", 234 / size.width, 290 / size.height);
+    expect(Math.abs(heel.x - (foot.ox - foot.hw))).toBeLessThan(0.01);
+    expect(Math.abs(toe.x - (foot.ox + foot.hw))).toBeLessThan(0.01);
+    expect(Math.abs(heel.y - (foot.oy - foot.hh))).toBeLessThan(0.01);
   });
 
   it("4つの頭の画像は寸法と置き方がそろっている", () => {

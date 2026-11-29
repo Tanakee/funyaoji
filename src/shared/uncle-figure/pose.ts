@@ -27,7 +27,7 @@ export const PART_SIZES = {
   head: { width: 237, height: 243 },
   torso: { width: 270, height: 444 },
   thigh: { width: 140, height: 376 },
-  shin: { width: 173, height: 293 },
+  shin: { width: 295, height: 293 },
 };
 
 export const DRAW_ORDER = [
