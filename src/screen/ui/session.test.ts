@@ -719,7 +719,14 @@ describe("ScreenSession", () => {
     expect(session.getSnapshot().mode).toBe("obstacle");
     press("ArrowRight");
     expect(session.getSnapshot().mode).toBe("obstacle");
+    // 番外の駆け込み乗車が下の端。ノーマルだけ
     press("ArrowDown");
+    expect(session.getSnapshot().mode).toBe("station");
+    press("ArrowRight");
+    expect(session.getSnapshot().mode).toBe("station");
+    press("ArrowDown");
+    expect(session.getSnapshot().mode).toBe("station");
+    press("ArrowUp");
     expect(session.getSnapshot().mode).toBe("obstacle");
     // 10m走に戻ると、札に出ていたノーマルのまま
     press("ArrowUp");
@@ -745,6 +752,10 @@ describe("ScreenSession", () => {
     expect(session.getSnapshot().mode).toBe("obstacle");
     session.setDifficulty("floppy");
     expect(session.getSnapshot().mode).toBe("obstacle");
+    session.setCourse("station");
+    expect(session.getSnapshot().mode).toBe("station");
+    session.setDifficulty("floppy");
+    expect(session.getSnapshot().mode).toBe("station");
     session.setCourse("dash");
     expect(session.getSnapshot().mode).toBe("normal");
     session.dispose();

@@ -8,6 +8,7 @@ import {
   COURSE_LABELS,
   COURSES,
   courseOf,
+  isExtraCourse,
   DIFFICULTIES,
   DIFFICULTY_LABELS,
   difficultyOf,
@@ -87,7 +88,8 @@ function Join({ roomCode, empty }: { roomCode: string; empty: boolean }) {
 
 /**
  * 右上の「本日の種目」の札。運動会のプログラムのように種目を並べ、選んでいる種目に「出」の判子を押す。
- * 種目の下に「おじさん」の段を置き、難しさを選ぶ。障害物競走では、もっとふにゃふにゃを薄くして選べなくする。
+ * 運動会の種目のあとに、線で区切って「番外」の駆け込み乗車を置く。
+ * 種目の下に「おじさん」の段を置き、難しさを選ぶ。障害物競走と駆け込み乗車では、もっとふにゃふにゃを薄くして選べなくする。
  * 札の下に、変えるキーを小さく出す（session.ts の PROGRAM_KEYS）
  */
 function EventBoard({ session, view }: { session: ScreenSession; view: ScreenView }) {
@@ -105,7 +107,7 @@ function EventBoard({ session, view }: { session: ScreenSession; view: ScreenVie
             const label = COURSE_LABELS[item];
             const selected = course === item;
             return (
-              <li key={item}>
+              <li key={item} className={isExtraCourse(item) ? "event-board-extra" : undefined}>
                 <button
                   type="button"
                   role="radio"
@@ -146,7 +148,9 @@ function EventBoard({ session, view }: { session: ScreenSession; view: ScreenVie
                   onClick={() => session.setDifficulty(item)}
                 >
                   <span className="difficulty-name">{label.name}</span>
-                  <small>{canChoose(course, item) ? label.note : "障害物競走には無い"}</small>
+                  <small>
+                    {canChoose(course, item) ? label.note : `${COURSE_LABELS[course].name}には無い`}
+                  </small>
                 </button>
               );
             })}

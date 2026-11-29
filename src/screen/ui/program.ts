@@ -8,14 +8,18 @@ import type { Mode } from "../../shared/messages.ts";
 export type Course = "dash" | "obstacle" | "station";
 export type Difficulty = "normal" | "floppy";
 
-// 駆け込み乗車は URL の初期値で選ぶ。本日の種目の札には既存の2種目を並べる
-export const COURSES = ["dash", "obstacle"] as const;
+/** 運動会の種目のあとに、線で区切って「番外」の駆け込み乗車を置く */
+export const COURSES: readonly Course[] = ["dash", "obstacle", "station"];
 export const DIFFICULTIES: readonly Difficulty[] = ["normal", "floppy"];
 
-export const COURSE_LABELS: Record<(typeof COURSES)[number], { order: string; name: string }> = {
+export const COURSE_LABELS: Record<Course, { order: string; name: string }> = {
   dash: { order: "第一種目", name: "10m走" },
   obstacle: { order: "第二種目", name: "障害物競走" },
+  station: { order: "番外", name: "駆け込み乗車" },
 };
+
+/** 運動会の種目ではない、番外の種目。札では線で区切った下の欄に置く */
+export const isExtraCourse = (course: Course): boolean => course === "station";
 
 /** 「おじさん」の段の呼び名と、その下に添える一言 */
 export const DIFFICULTY_LABELS: Record<Difficulty, { name: string; note: string }> = {

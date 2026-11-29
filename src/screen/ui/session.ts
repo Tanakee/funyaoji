@@ -870,7 +870,7 @@ export class ScreenSession {
     ) {
       event.preventDefault();
       const [row, delta] = PROGRAM_KEYS[event.code];
-      if (row === "course") this.setCourse(step<Course>(COURSES, courseOf(this.view.mode), delta));
+      if (row === "course") this.setCourse(step(COURSES, courseOf(this.view.mode), delta));
       else this.setDifficulty(step(DIFFICULTIES, difficultyOf(this.view.mode), delta));
     } else if (debug.enabled && event.code === "Enter" && flow.kind === "lobby") {
       this.startDebug();
