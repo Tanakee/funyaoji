@@ -19,14 +19,15 @@ describe("コース", () => {
     expect(last.x + last.width).toBeLessThan(10);
   });
 
-  test("足元の面の高さは、真上の障害物のいちばん高い面。無い所は 0", () => {
+  test("足元の面の高さは、真上の段のいちばん高い面。無い所は 0。動くハードルは入れない", () => {
     const course: Block[] = [
       { kind: "step", x: 1, width: 1, height: 0.1 },
+      { kind: "step", x: 1.4, width: 0.3, height: 0.2 },
       { kind: "hurdle", x: 1.5, width: 0.1, height: 0.3 },
     ];
     expect(floorHeightAt(course, 0.5)).toBe(0);
     expect(floorHeightAt(course, 1.2)).toBe(0.1);
-    expect(floorHeightAt(course, 1.55)).toBe(0.3);
+    expect(floorHeightAt(course, 1.55)).toBe(0.2);
     expect(floorHeightAt(course, 2.5)).toBe(0);
   });
 

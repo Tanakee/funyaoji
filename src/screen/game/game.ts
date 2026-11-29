@@ -3,7 +3,7 @@ import type { Joint, Mode } from "../../shared/messages.ts";
 import type { Expression } from "./art.ts";
 import type { Pose } from "./body.ts";
 import type { Scene } from "./camera.ts";
-import { OBSTACLE_COURSE, courseFor } from "./course.ts";
+import { OBSTACLE_COURSE, courseFor, type HurdlePose } from "./course.ts";
 import { UncleExpression } from "./expression.ts";
 import { modeSimOptions, type ModeSimOptions } from "./modes.ts";
 import { Moments } from "./moments.ts";
@@ -40,6 +40,8 @@ declare global {
       practice: boolean;
       /** いまの走りか練習のモード */
       mode: Mode;
+      /** 障害物モードのハードルの位置と傾き。無いコースでは空 */
+      hurdles: HurdlePose[];
       support: SupportState;
       torso: Pose;
       /** 関節の角度（rad） */
@@ -56,6 +58,7 @@ export async function createGame({
   inputs,
   onEnd,
   onImpact,
+  onHurdleDown,
   art,
   bubbleStyle,
   stringStyle,
@@ -92,6 +95,8 @@ export async function createGame({
   let lastFrameMs: number | undefined;
   let wasHitstop = false;
   let pendingSeats: Seats | undefined;
+  // 倒れたと知らせたハードルの数。走りを立て直すたびに 0 に戻す
+  let hurdlesDown = 0;
 
   function setScene(next: Scene, nowMs = performance.now()): void {
     scene = next;
@@ -138,6 +143,9 @@ export async function createGame({
     const rate = running ? moments.rate(nowMs, (readout ??= sim.readout()).parts.torso) : 1;
     if (!stopped) sim.advance(inputs, Math.min(dtSec, MAX_FRAME_S) * rate);
     const state = sim.state();
+    const down = state.hurdles?.filter((h) => h.knocked).length ?? 0;
+    // 同じフレームに2本倒れても、1本につき1回知らせる
+    for (; hurdlesDown < down; hurdlesDown++) if (!stopped) onHurdleDown?.();
     if (!stopped) {
       setExpression(uncleExpression.update(inputs, nowMs, state.result?.outcome));
     }
@@ -185,6 +193,7 @@ export async function createGame({
         scene,
         practice: practicing,
         mode,
+        hurdles: state.hurdles ?? [],
         get support() {
           return view.support;
         },
@@ -212,6 +221,7 @@ export async function createGame({
       sim.free();
       const course = courseFor(mode);
       sim = new Sim(gameSimOptions(mode));
+      hurdlesDown = 0;
       view.setCourse(course);
       practicing = false;
       reported = false;
@@ -237,6 +247,7 @@ export async function createGame({
       sim.free();
       // 練習は吊った脚を動かすだけなので、障害物モードもノーマルの物理で吊り、障害物を置かず、出さない
       sim = new Sim({ ...gameSimOptions(mode === "obstacle" ? "normal" : mode), practice: true });
+      hurdlesDown = 0;
       view.setCourse([]);
       practicing = true;
       reported = false;

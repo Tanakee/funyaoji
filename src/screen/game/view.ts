@@ -111,7 +111,7 @@ function hudFontName(state: FontState): string {
 
 // Canvas に本文フォントで描く字をすべて入れる。document.fonts.load は、渡した字を含む unicode-range のファイルしか読まない。
 // ここに無い字は、代替フォントで描かれることがある
-const BODY_CHARS = `0123456789 mQWOPスタートゴール左右ひざももあと秒OK!ハードル階段${SUPPORT.cut.text}`;
+const BODY_CHARS = `0123456789 mQWOPスタートゴール左右ひざももあと秒OK!ハードル階段カラン！${SUPPORT.cut.text}`;
 
 async function loadViewFonts(): Promise<boolean> {
   try {
@@ -330,7 +330,7 @@ export async function createView(
   const world = new Container();
   // 障害物は、おじさんの奥に描く
   const course = createCourseView(label);
-  world.addChild(course.art);
+  world.addChild(course.art, course.hurdles);
   const parts = {} as Record<PartName, { node: Container; body: Graphics | Sprite }>;
   for (const name of DRAW_ORDER) {
     const node = new Container();
@@ -455,6 +455,8 @@ export async function createView(
     sweat.container,
     backdrop.front,
     moments.tape,
+    // ハードルが倒れた擬音は、脚に隠れないよう、おじさんより手前に出す
+    course.pops,
   );
   app.stage.addChild(
     scenery,
@@ -678,6 +680,7 @@ export async function createView(
     startLabel.scale.set(ui);
     startLabel.position.set(screenX(0) - 10 * ui, groundY - 6 * ui);
 
+    course.setHurdles(state.hurdles);
     course.layout({ screenX, groundY, ui });
 
     // ゴールしたら看板は消す。上に出る FINISH に重なり、ゴールの場所はテープと竿で分かるため

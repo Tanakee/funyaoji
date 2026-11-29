@@ -47,6 +47,8 @@ export interface GameOptions {
   onEnd: (result: GameResult, speech?: string) => void;
   /** 転倒・座り込みで終わったフレームに呼ぶ。onEnd は、その瞬間の演出のあとに呼ぶ */
   onImpact?: (outcome: ImpactOutcome) => void;
+  /** 障害物モードで、ハードルが倒れたフレームに呼ぶ（1本につき1回） */
+  onHurdleDown?: () => void;
   /** デバッグでゴール直前のスローを切り替える。省略時は MOMENTS.slowmo.defaultStyle */
   slowmoStyle?: SlowmoStyle;
   /** デバッグで擬音の文字の形を切り替える。省略時は MOMENTS.sfx.defaultStyle */

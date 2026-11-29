@@ -525,6 +525,8 @@ export class ScreenSession {
         inputs: this.inputs,
         // 転倒・座り込みの音は、結果に移る前の、終わった瞬間に鳴らす。座り込みは「ドサッ」の音にする
         onImpact: (outcome) => this.audio.play(outcome),
+        // ハードルが倒れて地面に当たる音（合成音だけ）
+        onHurdleDown: () => this.audio.play("hurdle"),
         onEnd: (result, speech) => {
           if (this.view.flow.kind !== "playing") return;
           this.update({ speech });
