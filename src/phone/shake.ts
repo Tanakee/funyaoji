@@ -30,31 +30,59 @@ export function shakeAcceleration(
   return withGravity === undefined ? undefined : Math.abs(withGravity - GRAVITY);
 }
 
-/** 1回振るあいだに何度も閾値を超えるので、超えてから下がるまでを1回と数える */
+/**
+ * 振ったとみなす、閾値を超える山の2つ目までの時間（ミリ秒）。振ると、動かし始めと止めるときに山が2つできる。
+ * 机に置いた・ぶつけたときの山は1つなので、それだけでは投げない
+ */
+export const SHAKE_WINDOW_MS = 600;
+/** 2つの山のあいだに要る時間（ミリ秒）。置いたときの跳ね返りの細かい揺れを、2つ目と数えない */
+export const SHAKE_MIN_GAP_MS = 80;
+/** 聞き始めてから無視する時間（ミリ秒）。聞き始めに大きな値が1回届く端末がある */
+export const SHAKE_SETTLE_MS = 300;
+
+/**
+ * 閾値を超えてから半分まで下がるまでを、1つの山と数える。
+ * SHAKE_WINDOW_MS のうちに、SHAKE_MIN_GAP_MS 以上あけて山が2つできたら、振ったとみなす
+ */
 export class ShakeDetector {
   private above = false;
+  /** 1つ目の山の時刻 */
+  private firstPeakAt: number | undefined;
 
-  /** 振ったと分かったときだけ true */
-  feed(acceleration: number | undefined): boolean {
-    if (acceleration === undefined) return false;
-    if (acceleration >= SHAKE_THRESHOLD) {
-      if (this.above) return false;
-      this.above = true;
+  private readonly startedAt: number;
+
+  /** startedAt は聞き始めた時刻 */
+  constructor(startedAt = 0) {
+    this.startedAt = startedAt;
+  }
+
+  /** 振ったと分かったときだけ true。nowMs は届いた時刻 */
+  feed(acceleration: number | undefined, nowMs: number): boolean {
+    if (acceleration === undefined || nowMs - this.startedAt < SHAKE_SETTLE_MS) return false;
+    if (acceleration < SHAKE_THRESHOLD) {
+      // 少し下がっただけで、もう1つの山と数えないよう、半分まで下がったら次を待つ
+      if (acceleration < SHAKE_THRESHOLD / 2) this.above = false;
+      return false;
+    }
+    if (this.above) return false;
+    this.above = true;
+    const first = this.firstPeakAt;
+    if (first !== undefined && nowMs - first <= SHAKE_WINDOW_MS) {
+      if (nowMs - first < SHAKE_MIN_GAP_MS) return false;
+      this.firstPeakAt = undefined;
       return true;
     }
-    // 少し下がっただけで、もう1回と数えないよう、半分まで下がったら次を待つ
-    if (acceleration < SHAKE_THRESHOLD / 2) this.above = false;
+    this.firstPeakAt = nowMs;
     return false;
   }
 }
 
 /** 振るたびに onShake を呼ぶ。戻り値で止める */
 export function startListeningShake(onShake: () => void): () => void {
-  const detector = new ShakeDetector();
+  const detector = new ShakeDetector(performance.now());
   const onMotion = (event: DeviceMotionEvent) => {
-    if (detector.feed(shakeAcceleration(event.acceleration, event.accelerationIncludingGravity))) {
-      onShake();
-    }
+    const acceleration = shakeAcceleration(event.acceleration, event.accelerationIncludingGravity);
+    if (detector.feed(acceleration, performance.now())) onShake();
   };
   window.addEventListener("devicemotion", onMotion);
   return () => window.removeEventListener("devicemotion", onMotion);
