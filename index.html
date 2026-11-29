@@ -30,13 +30,6 @@
       name="description"
       content="みんなのスマホが、おじさんを操る糸になる。4人で左右のもも・ひざを1か所ずつ受け持って、ふにゃふにゃの体で 10m を走り切る"
     />
-    <script>
-      // LP の組み立ての案。?lp=a|b|c で切り替える。無いときとほかの値は a（勧める案）
-      {
-        const lp = new URLSearchParams(location.search).get("lp");
-        if (lp === "b" || lp === "c") document.documentElement.dataset.lp = lp;
-      }
-    </script>
     <link rel="stylesheet" href="/src/top/top.css" />
   </head>
   <body>
@@ -70,11 +63,10 @@
         </filter>
       </defs>
     </svg>
-    <!-- LP（作品の紹介）。案は ?lp=a|b|c で切り替え、組み立ては src/top/lp-*.css が決める -->
+    <!-- LP（作品の紹介）。組み立ては src/top/lp-a.css が決める -->
     <main class="lp">
       <header class="hero">
         <div class="hero-head">
-          <p class="cover-label only-b">プログラム</p>
           <h1 class="title">ふにゃおじ</h1>
           <p class="catch">みんなのスマホが、<wbr />おじさんを<wbr />操る糸になる</p>
         </div>
@@ -393,7 +385,7 @@
       <!-- 動画は src/top/videos.ts に書いたものを、src/top/lp.ts が見える所まで来てから読み込む -->
       <section class="sec videos" aria-labelledby="videos-title">
         <h2 id="videos-title" class="sec-title">
-          <span class="prog only-b">模範演技</span><span class="sec-name">動画</span>
+          <span class="sec-name">動画</span>
         </h2>
         <div class="video-list">
           <figure class="video video-play" data-video="play">
@@ -409,7 +401,7 @@
 
       <section class="sec howto" aria-labelledby="howto-title">
         <h2 id="howto-title" class="sec-title">
-          <span class="prog only-b">競技の決まり</span><span class="sec-name">遊び方</span>
+          <span class="sec-name">遊び方</span>
         </h2>
         <ol class="steps">
           <li class="step">
@@ -708,7 +700,7 @@
 
       <section class="sec events" aria-labelledby="events-title">
         <h2 id="events-title" class="sec-title">
-          <span class="prog only-b">本日の種目</span><span class="sec-name">種目</span>
+          <span class="sec-name">種目</span>
         </h2>
         <ol class="program">
           <li class="program-row">

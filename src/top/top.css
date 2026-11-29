@@ -4,8 +4,6 @@
 @import "./run-loop.css";
 @import "./lp.css";
 @import "./lp-a.css";
-@import "./lp-b.css";
-@import "./lp-c.css";
 
 /* トップのページ（/）。色の値の決まりは docs/screens.md の「色・フォント・刷り」。LP の組み立ては lp*.css */
 :root {
