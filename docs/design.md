@@ -247,6 +247,7 @@ src/
   screen/
     game/   物理演算と描画。React と通信に依存しない
     ui/     スクリーンの UI（React）
+public/     そのままの URL で配るファイル（ファビコン、リンクを共有したときの画像 `og.png`）。`index.html` などの `<head>` から読む
 ml/         強化学習（Python。[強化学習](ml.md)）
 scripts/    開発の道具（スマホの代わりにつなぐ `fake-phone.ts`、音を KV に上げる `upload-audio.ts` など）
 docs/       ドキュメント
