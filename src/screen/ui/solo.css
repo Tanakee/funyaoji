@@ -456,6 +456,117 @@
 }
 
 /*
+ * 横向きのスマホのロビー。おじさんは画面の幅の真ん中に立つので、左右の札の列を詰め、真ん中を 88px 以上空けて見せる
+ */
+@media (orientation: landscape) and (max-height: 480px) {
+  .solo-lobby {
+    grid-template-columns:
+      minmax(0, min(320px, calc(50% - 44px)))
+      minmax(0, min(330px, calc(50% - 44px)));
+  }
+}
+
+/*
+ * 568×320 のような幅の狭い横向きの結果。賞状と記録の札を低くし、下に止まったおじさんの頭と胴を見せる
+ */
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
+  .solo-result .solo-scores h2 {
+    display: none;
+  }
+  .solo-result :is(.certificate, .result-record) {
+    padding: 6px 10px;
+  }
+  .solo-result .certificate-time {
+    font-size: 34px;
+  }
+  .solo-result .solo-scores {
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+  .solo-result .solo-scores dl div {
+    padding: 1px 0;
+  }
+  .solo-result .solo-scores p {
+    margin-top: 2px;
+    font-size: 11px;
+  }
+}
+
+/*
+ * 距離・タイムの横の道のりの線。Canvas の外に距離とタイムを出す画面（縦向きと、幅の狭い横向き）で使う。
+ * 条件は session.ts の SOLO_HUD_OUTSIDE_QUERY とそろえる
+ */
+@media (orientation: portrait),
+  (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
+  .solo-hud-route i {
+    position: relative;
+    flex: 1;
+    height: 6px;
+    /* 丸印（幅 12px）は線の端に中心を置くので、半分はみ出す。そのぶん 0 と 10m から離す */
+    margin-inline: 6px;
+    border-radius: 3px;
+    background: linear-gradient(var(--color-ink), var(--color-ink)) 0 0 /
+      calc(var(--progress, 0) * 100%) 100% no-repeat rgb(31 58 104 / 0.25);
+  }
+  .solo-hud-route i::after {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--progress, 0) * 100%);
+    width: 12px;
+    height: 12px;
+    border: 3px solid var(--color-ink);
+    border-radius: 50%;
+    background: var(--color-surface);
+    content: "";
+    transform: translate(-50%, -50%);
+  }
+}
+
+/*
+ * 幅の狭い横向き（568×320 など）。Canvas の中に描くと、左上の距離とタイムが上から下りる左の手に、右上の道のりが右の手に重なる。
+ * Canvas には描かず（session.ts の soloViewOptions）、手の左の空いた所に距離とタイム、右の空いた所に道のりを小さく出す
+ */
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
+  .solo-hud {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 8px max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  .solo-hud p {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    align-items: baseline;
+    margin: 0;
+    font: 900 13px / 1 var(--font-display);
+    white-space: nowrap;
+  }
+  .solo-hud strong {
+    font-size: 24px;
+  }
+  .solo-hud p span {
+    grid-column: 1 / -1;
+    margin-top: 3px;
+    color: var(--color-ink-soft);
+    font-size: 12px;
+  }
+  .solo-hud-route {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 140px;
+    margin-top: 8px;
+    font: 700 12px / 1 var(--font-display);
+  }
+}
+
+/*
  * 縦向き。上から「距離とタイムの帯 → ゲームの画面 → 操作」で画面を埋める。
  * ゲームの画面は幅 568px の縦長で描き（solo.tsx）、幅に合わせて縮める。カメラは縦向き用に寄せる（camera.ts の SOLO_PORTRAIT_FRAMING）。
  * ロビーと結果は、ゲームの画面を少し低くして、その下に札を並べる
@@ -564,28 +675,6 @@
     gap: 6px;
     max-width: 200px;
     font: 700 13px / 1 var(--font-display);
-  }
-  .solo-hud-route i {
-    position: relative;
-    flex: 1;
-    height: 6px;
-    /* 丸印（幅 12px）は線の端に中心を置くので、半分はみ出す。そのぶん 0 と 10m から離す */
-    margin-inline: 6px;
-    border-radius: 3px;
-    background: linear-gradient(var(--color-ink), var(--color-ink)) 0 0 /
-      calc(var(--progress, 0) * 100%) 100% no-repeat rgb(31 58 104 / 0.25);
-  }
-  .solo-hud-route i::after {
-    position: absolute;
-    top: 50%;
-    left: calc(var(--progress, 0) * 100%);
-    width: 12px;
-    height: 12px;
-    border: 3px solid var(--color-ink);
-    border-radius: 50%;
-    background: var(--color-surface);
-    content: "";
-    transform: translate(-50%, -50%);
   }
 
   /* 操作。上の細い段に見本とやり直し、下に関節のボタンを左右の端に寄せて置く */

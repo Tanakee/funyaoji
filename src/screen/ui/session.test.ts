@@ -16,7 +16,7 @@ import {
   RECONNECT_WAIT_MS,
   ScreenSession,
   seatsOf,
-  soloPortraitOptions,
+  soloViewOptions,
   type ScreenView,
 } from "./session.ts";
 import { SOLO_PORTRAIT_FRAMING } from "../game/camera.ts";
@@ -2441,14 +2441,26 @@ describe("野次の玉", () => {
   });
 });
 
-describe("soloPortraitOptions", () => {
-  it("縦向きの間だけ、Canvas の HUD を隠し、縦向きの切り取り方を渡す", () => {
+describe("soloViewOptions", () => {
+  it("縦向きの間だけ、縦向きの切り取り方を渡し、Canvas の HUD を隠す", () => {
     let portrait = true;
-    const options = soloPortraitOptions(() => portrait);
+    const options = soloViewOptions(
+      () => portrait,
+      () => portrait,
+    );
     expect(options.hideHud?.()).toBe(true);
     expect(options.framing?.()).toBe(SOLO_PORTRAIT_FRAMING);
     portrait = false;
     expect(options.hideHud?.()).toBe(false);
+    expect(options.framing?.()).toBeUndefined();
+  });
+
+  it("幅の狭い横向きでは、切り取り方は横向きのまま、Canvas の HUD だけを隠す", () => {
+    const options = soloViewOptions(
+      () => false,
+      () => true,
+    );
+    expect(options.hideHud?.()).toBe(true);
     expect(options.framing?.()).toBeUndefined();
   });
 });

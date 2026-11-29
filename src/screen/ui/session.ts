@@ -118,12 +118,25 @@ const NO_TEAM_NAME = {
 const isBlankTeamName = (input: string): boolean => input.normalize("NFKC").trim() === "";
 
 /** 自動で付けるチーム名 */
-/** ひとりで遊ぶページだけで渡す、縦向きの描き方。向きは遊んでいる途中でも変わるので、描くたびに見る */
-export function soloPortraitOptions(
-  portrait: () => boolean = () => matchMedia("(orientation: portrait)").matches,
+/**
+ * ひとりで遊ぶページで、距離・タイム・道のりを Canvas に描かず、外（SoloHud）に出す画面。縦向きと、568×320 のような幅の狭い横向き。
+ * 幅の狭い横向きでは、Canvas の左上と右上に描くと、上から下りる手に重なる。solo.css の同じ条件とそろえる
+ */
+export const SOLO_HUD_OUTSIDE_QUERY =
+  "(orientation: portrait), (orientation: landscape) and (max-height: 480px) and (max-width: 700px)";
+
+const matches = (query: string) => () => matchMedia(query).matches;
+
+/**
+ * ひとりで遊ぶページだけで渡す描き方。縦向きは縦長の画面に合わせて寄って映し、縦向きと幅の狭い横向きは距離とタイムを Canvas の外に出す。
+ * 向きは遊んでいる途中でも変わるので、描くたびに見る
+ */
+export function soloViewOptions(
+  portrait: () => boolean = matches("(orientation: portrait)"),
+  hudOutside: () => boolean = matches(SOLO_HUD_OUTSIDE_QUERY),
 ): Pick<GameOptions, "hideHud" | "framing"> {
   return {
-    hideHud: portrait,
+    hideHud: hudOutside,
     framing: () => (portrait() ? SOLO_PORTRAIT_FRAMING : undefined),
   };
 }
@@ -678,8 +691,8 @@ export class ScreenSession {
         ...(stringStyle === undefined ? {} : { stringStyle }),
         ...(slowmoStyle === undefined ? {} : { slowmoStyle }),
         ...(sfxStyle === undefined ? {} : { sfxStyle }),
-        // ひとりで遊ぶページの縦向きは、距離とタイムを Canvas の外の帯に出し、縦長の画面に合わせて寄って映す（solo.css）
-        ...(this.view.solo ? soloPortraitOptions() : {}),
+        // ひとりで遊ぶページの縦向きは、縦長の画面に合わせて寄って映す。縦向きと幅の狭い横向きは、距離とタイムを Canvas の外に出す（solo.css）
+        ...(this.view.solo ? soloViewOptions() : {}),
         onProgress: (loadProgress) => this.update({ loadProgress }),
       });
       if (this.disposed) return game.destroy();
