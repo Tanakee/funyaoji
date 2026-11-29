@@ -1,12 +1,20 @@
 // 「はじめる」の画面（S1）・待つ型・お知らせ型（docs/screens.md）
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { UncleFigure } from "../../shared/uncle-figure/UncleFigure.tsx";
 import type { ScreenGate } from "./gate.ts";
 
 /** ボタンが沈むのが見えてから、次に進むまでの時間 */
 const PRESS_MS = 150;
 
-export function GateScreen({ gate, onStart }: { gate: ScreenGate; onStart: () => void }) {
+export function GateScreen({
+  gate,
+  onStart,
+  settings,
+}: {
+  gate: ScreenGate;
+  onStart: () => void;
+  settings?: ReactNode;
+}) {
   switch (gate.kind) {
     case "loading":
     case "start":
@@ -28,6 +36,7 @@ export function GateScreen({ gate, onStart }: { gate: ScreenGate; onStart: () =>
                   はじめる
                 </PressButton>
                 <p className="gate-text">押すと音が鳴り、全画面になります</p>
+                {settings}
               </>
             )}
           </div>
