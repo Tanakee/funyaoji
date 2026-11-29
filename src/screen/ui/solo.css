@@ -346,6 +346,10 @@
 
 /* 横向きのスマホ。幅ではなく向きと高さで決め、568×320 のような狭い横向きも入れる */
 @media (orientation: landscape) and (max-height: 480px) {
+  /* 狭い列で「開く」の途中で折れないよう、かっこの前でだけ折る */
+  .solo-actions a {
+    word-break: keep-all;
+  }
   /* 親指で押すので、PC より大きくする */
   .solo-controls {
     --key-size: 72px;
@@ -851,10 +855,12 @@
     color: var(--color-ink-soft);
     font-size: 11px;
   }
-  /* 小さな字のリンクなので、指で押せる広さを取る。並びの高さは変えない */
+  /* 小さな字のリンクなので、指で押せる広さを取る。並びの高さは変えない。
+     広げた上の端が「はじめる」の影に重なるので、地を塗らない */
   .solo-actions a {
     margin-block: -4px;
     padding: 4px 8px;
+    background: none;
     font-size: 12px;
   }
   .solo-result :is(.certificate, .result-record) {
