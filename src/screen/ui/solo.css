@@ -787,10 +787,14 @@
     box-shadow: 4px 4px 0 var(--color-ink);
     -webkit-tap-highlight-color: transparent;
   }
-  /* 押している間は、札を沈め、地を部位の色に薄く染める（絵の部位の色が埋もれないように） */
+  /*
+   * 押している間は、札を沈め、地を部位の色に染め、内側を部位の色の太い枠で囲む。
+   * 札の真ん中から下は親指で隠れるので、指の周りに見える縁と地の色で分かるようにする。
+   * 地は半分ほどにとどめ、絵の部位の色が埋もれないようにする（黄色の右ひざでも、押していない札と見分けられる濃さ）
+   */
   .solo-controls:not([data-pad="c"]) .solo-key[data-pressed] {
-    background: color-mix(in srgb, var(--joint-color) 28%, var(--color-surface));
-    box-shadow: none;
+    background: color-mix(in srgb, var(--joint-color) 45%, var(--color-surface));
+    box-shadow: inset 0 0 0 5px var(--joint-color);
     transform: translate(4px, 4px);
   }
   .solo-key-name {

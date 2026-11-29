@@ -74,12 +74,16 @@ export function legGeometry(joint: Joint, t: number) {
   };
 }
 
-export function threadTransform(y: number, attach: Point): string {
+/**
+ * 指先から糸の付け所まで、糸の箱を伸ばす transform。boxHeight は糸の箱の高さ（px）。
+ * 絵を小さく縮めて出す所（ひとりで遊ぶページの札）では、1px の箱を何百倍にも伸ばすと、画素にそろえて太った箱のぶん糸の先が付け所より伸びるので、箱を高くして渡す
+ */
+export function threadTransform(y: number, attach: Point, boxHeight = 1): string {
   const dx = attach.x - FINGER_X;
   const dy = attach.y - y;
   // 糸の箱は下向きなので、下向きを基準に回転する。
   const angle = Math.atan2(-dx, dy);
-  return `translate(${FINGER_X}px, ${y}px) rotate(${angle}rad) scaleY(${Math.hypot(dx, dy)})`;
+  return `translate(${FINGER_X}px, ${y}px) rotate(${angle}rad) scaleY(${Math.hypot(dx, dy) / boxHeight})`;
 }
 
 export type HandPose = "idle" | "pull";

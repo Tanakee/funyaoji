@@ -17,11 +17,14 @@ import type { ScreenSession } from "./session.ts";
 
 /**
  * スマホのプレイ中（P5）の絵の、札に見せる所（P5 の 320×608 の座標）。左の目盛りは省き、手首の布から足先までを入れる。
+ * 引いた手の手首の布（上の端が y 120 ほど）と、ひざを伸ばしたときの靴先・糸の先（下は y 606 ほど、右は x 322 ほど）が枠に触れないよう、上と下に余白を取る。
  * 札の窓には、これが収まる大きさで下の真ん中にそろえて置く。窓が縦に長いときは、上に腕が伸びる
  */
-const CROP = { x: 100, y: 128, width: 216, height: 478 };
+const CROP = { x: 98, y: 106, width: 228, height: 518 };
 /** 指先の高さ。P5 より動く幅を狭め、引いたときも手首の布が窓に入るようにする */
 const FINGER_Y = { released: 345, pressed: 282 };
+/** 糸の箱の高さ（px）。札では絵を 3 分の 1 ほどに縮めるので、P5 の 1px の箱では糸の先が部位より下まで伸びて見える（threadTransform） */
+const THREAD_BOX = 100;
 
 const isHip = (joint: Joint) => joint.endsWith("Hip");
 const isRight = (joint: Joint) => joint.startsWith("right");
@@ -99,7 +102,7 @@ export function SoloPuppet({
       if (hip) thigh.current!.style.transform = leg.thigh;
       shin.current!.style.transform = leg.shin;
       const y = FINGER_Y.released - lift * (FINGER_Y.released - FINGER_Y.pressed);
-      thread.current!.style.transform = threadTransform(y, leg.attach);
+      thread.current!.style.transform = threadTransform(y, leg.attach, THREAD_BOX);
     });
     return () => cancelAnimationFrame(frame);
   }, [session, joint, live, hip]);
@@ -125,7 +128,7 @@ export function SoloPuppet({
               elementRef={hip ? thigh : undefined}
             />
             {hip ? null : <LegPart art={SHIN} elementRef={shin} />}
-            <div className="puppet-thread" ref={thread} />
+            <div className="puppet-thread" ref={thread} style={{ height: THREAD_BOX }} />
           </>
         ) : (
           <LegPart art={hip ? THIGH : SHIN} transform={hip ? still.thigh : still.shin} />
