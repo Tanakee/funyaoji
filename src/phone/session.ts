@@ -10,7 +10,7 @@ import type {
   StartMessage,
 } from "../shared/messages.ts";
 import type { HeckleStamp } from "../shared/heckle.ts";
-import { startCamera } from "./camera/camera.ts";
+import { preloadHandModel, startCamera } from "./camera/camera.ts";
 import { RECONNECT_GRACE_MS, type PhoneEvent } from "./model.ts";
 import { setLatestAngle, startReadingTilt, startSendingTilt } from "./tilt.ts";
 import { holdWakeLock } from "./wakeLock.ts";
@@ -120,6 +120,9 @@ export function startSession(
         } else if (message.type === "phase") {
           // 送り直しの lobby のあとには、遊び方の間なら howto が続く
           if (!replaying || message.phase !== "lobby") readyAttempted = false;
+          // スクリーンがカメラを選んでいたら、手のモデルを先に読み込む。順番待ちと野次専門のスマホも、
+          // 席に入ってからモデルを待たずに遊べるように（docs/game.md の「カメラ」）。2回目からは何もしない
+          if (message.phase !== "result" && message.input === "camera") preloadHandModel();
         } else if (message.type === "howto") {
           howtoReplayed ||= replaying;
           // つなぎ直す直前に送った ready が失われていたら、送り直す。スクリーンは同じ関節を2回数えない
