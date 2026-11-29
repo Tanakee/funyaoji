@@ -1,6 +1,7 @@
 // メッセージの仕様は docs/api.md
 import * as v from "valibot";
 import { COUNTDOWN_KINDS } from "./countdown.ts";
+import { HECKLE_STAMPS } from "./heckle.ts";
 import { TeamName } from "./team-name.ts";
 
 // 参加順に割り当てる順番
@@ -40,6 +41,16 @@ export type QueuedMessage = v.InferOutput<typeof QueuedMessage>;
  */
 export const SpectatingMessage = v.object({ type: v.literal("spectating") });
 export type SpectatingMessage = v.InferOutput<typeof SpectatingMessage>;
+
+/**
+ * 野次のスタンプ。参加列に並んだスマホと野次専門のスマホが、プレイ中に送る。
+ * サーバーはそのままスクリーンに中継する。誰が送ったかは付けない
+ */
+export const HeckleMessage = v.object({
+  type: v.literal("heckle"),
+  stamp: v.picklist(HECKLE_STAMPS),
+});
+export type HeckleMessage = v.InferOutput<typeof HeckleMessage>;
 
 /** 参加列に並んだスマホが、列を抜けて野次専門になる（「参加列を抜ける」） */
 export const SpectateMessage = v.object({ type: v.literal("spectate") });
@@ -231,6 +242,7 @@ export const ServerToScreenMessage = v.variant("type", [
   RelayedReadyMessage,
   RelayedSetTeamNameMessage,
   HowtoMessage,
+  HeckleMessage,
   HeartbeatMessage,
 ]);
 export type ServerToScreenMessage = v.InferOutput<typeof ServerToScreenMessage>;
@@ -246,6 +258,7 @@ export const PhoneToServerMessage = v.variant("type", [
   LeaveMessage,
   SpectateMessage,
   JoinQueueMessage,
+  HeckleMessage,
 ]);
 export type PhoneToServerMessage = v.InferOutput<typeof PhoneToServerMessage>;
 

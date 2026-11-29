@@ -723,6 +723,58 @@ kbd {
   line-height: 1;
   text-shadow: calc(3 * var(--u)) calc(2 * var(--u)) 0 var(--color-beni);
 }
+/* 野次のスタンプ。中心のまわりに重ね、HECKLE_SHOW_MS（3秒）で消える */
+.heckles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.heckle {
+  position: absolute;
+  translate: -50% -50%;
+  padding: 0.25em 0.7em;
+  border: 4px solid var(--color-ink);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: max(28px, 7vh);
+  white-space: nowrap;
+  box-shadow: 0 6px 0 var(--color-ink);
+  animation: heckle-show 3s ease-out forwards;
+}
+.heckle-fall,
+.heckle-danger {
+  border-color: var(--color-beni);
+  color: var(--color-beni);
+  box-shadow: 0 6px 0 var(--color-beni);
+}
+@keyframes heckle-show {
+  0% {
+    opacity: 0;
+    scale: 0.4;
+  }
+  10% {
+    opacity: 1;
+    scale: 1.1;
+  }
+  20%,
+  75% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .heckle {
+    animation: none;
+  }
+}
+
 .countdown-number {
   font-size: max(64px, 34vh);
   animation: countdown-pop 1s ease-out;

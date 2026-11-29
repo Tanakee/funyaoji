@@ -9,6 +9,7 @@ import { initialState, isHowtoReady, reduce, type PhoneState } from "./model.ts"
 import { Playing } from "./Playing.tsx";
 import { Reconnecting } from "./Reconnecting.tsx";
 import { Result } from "./Result.tsx";
+import type { HeckleStamp } from "../shared/heckle.ts";
 import { startSession } from "./session.ts";
 import { Spectating } from "./Spectating.tsx";
 import { Notice, Waiting } from "./templates.tsx";
@@ -81,6 +82,7 @@ export function PhoneApp({ room }: { room: string | undefined }) {
     session.current = undefined;
   }, []);
 
+  const heckle = useCallback((stamp: HeckleStamp) => session.current?.heckle(stamp) ?? false, []);
   const spectate = useCallback(() => {
     dispatch({ type: "tap-spectate" });
     session.current?.spectate();
@@ -140,6 +142,7 @@ export function PhoneApp({ room }: { room: string | undefined }) {
         onJoin={join}
         onWatch={watch}
         onSpectate={spectate}
+        onHeckle={heckle}
         onJoinQueue={joinQueue}
         onStart={start}
         onSetTeamName={setTeamName}
@@ -158,6 +161,7 @@ function Body({
   onJoin,
   onWatch,
   onSpectate,
+  onHeckle,
   onJoinQueue,
   onStart,
   onSetTeamName,
@@ -171,6 +175,7 @@ function Body({
   onJoin: () => void;
   onWatch: () => void;
   onSpectate: () => void;
+  onHeckle: (stamp: HeckleStamp) => boolean;
   onJoinQueue: () => void;
   onStart: () => void;
   onSetTeamName: (name: string) => void;
@@ -217,12 +222,20 @@ function Body({
       return <Waiting title="つないでいます" />;
     case "waiting":
       return (
-        <WaitingForSeat reason={state.reason} onSpectate={onSpectate} onCancel={onCancelWait} />
+        <WaitingForSeat
+          reason={state.reason}
+          phase={state.phase}
+          onHeckle={onHeckle}
+          onSpectate={onSpectate}
+          onCancel={onCancelWait}
+        />
       );
     case "spectating":
       return (
         <Spectating
           joiningQueue={state.joiningQueue}
+          phase={state.phase}
+          onHeckle={onHeckle}
           onJoinQueue={onJoinQueue}
           onCancel={onCancelWait}
         />

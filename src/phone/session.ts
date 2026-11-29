@@ -9,6 +9,7 @@ import type {
   SetTeamNameMessage,
   StartMessage,
 } from "../shared/messages.ts";
+import type { HeckleStamp } from "../shared/heckle.ts";
 import { startCamera } from "./camera/camera.ts";
 import { RECONNECT_GRACE_MS, type PhoneEvent } from "./model.ts";
 import { setLatestAngle, startReadingTilt, startSendingTilt } from "./tilt.ts";
@@ -29,6 +30,8 @@ interface PhoneSession {
   spectate(): void;
   /** 野次専門をやめて、参加列の後ろにつく。切れていれば、つなぎ直すときに参加列に並ぶ */
   joinQueue(): void;
+  /** 野次のスタンプを送る。送れたら true */
+  heckle(stamp: HeckleStamp): boolean;
   send(message: StartMessage | RetryMessage | ReadyMessage | SetTeamNameMessage): boolean;
   /** 操作方法を切り替える。スクリーンが phase で知らせてくる。同じものなら何もしない */
   setInput(input: InputMethod): void;
@@ -207,6 +210,11 @@ export function startSession(
     joinQueue() {
       spectator = false;
       connection.send({ type: "join-queue" });
+    },
+    heckle(stamp) {
+      // 席に入っているときは送らない。サーバーも捨てる
+      if (joined || leaving) return false;
+      return connection.send({ type: "heckle", stamp });
     },
     leave() {
       if (leaving) return;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  canHeckle,
   initialState,
   isHowtoReady,
   parseRoom,
@@ -584,5 +585,49 @@ describe("野次専門", () => {
       kind: "closed",
       replaced: true,
     });
+  });
+});
+
+describe("野次", () => {
+  const playing = message(
+    {
+      type: "phase",
+      phase: "playing",
+      mode: "normal",
+      input: "tilt",
+      countdown: { kind: "count", durationMs: 3000, remainingMs: 3000, delayMs: {} },
+    },
+    100,
+  );
+
+  it("順番待ちと野次専門も phase を覚え、行き来しても引き継ぐ", () => {
+    const waiting = run([
+      ...grantedEvents,
+      message({ type: "queued", reason: "playing" }),
+      playing,
+    ]);
+    expect(waiting).toMatchObject({
+      kind: "waiting",
+      phase: { kind: "playing", countdown: { endsAt: 3100 } },
+    });
+    const spectating = reduce(waiting, { type: "tap-spectate" });
+    expect(spectating).toMatchObject({ kind: "spectating", phase: { kind: "playing" } });
+    expect(reduce(spectating, message({ type: "queued", reason: "full" }))).toMatchObject({
+      kind: "waiting",
+      phase: { kind: "playing" },
+    });
+  });
+
+  it("送れるのは、プレイ中でカウントダウンが終わってから", () => {
+    expect(canHeckle(undefined, 0)).toBe(false);
+    expect(canHeckle({ kind: "lobby" }, 0)).toBe(false);
+    expect(canHeckle({ kind: "result", result: { outcome: "fell", distanceM: 1 } }, 0)).toBe(false);
+    expect(canHeckle({ kind: "playing" }, 0)).toBe(true);
+    const counting = {
+      kind: "playing",
+      countdown: { kind: "count", durationMs: 3000, endsAt: 3100 },
+    } as const;
+    expect(canHeckle(counting, 3099)).toBe(false);
+    expect(canHeckle(counting, 3100)).toBe(true);
   });
 });
