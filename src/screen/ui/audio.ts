@@ -61,6 +61,12 @@ const EFFECTS: Record<SoundEffect, readonly Note[]> = {
   ],
   fell: FALL_NOTES,
   sat: FALL_NOTES,
+  // 角材が倒れて地面で跳ねる「カラン、コロン」
+  hurdle: [
+    [0, 1480, 0.07, 990],
+    [0.08, 1175, 0.09, 784],
+    [0.2, 1320, 0.06, 880],
+  ],
 };
 // 120 BPM、8小節。跳ねる短いメロディーとベースを低い音量で繰り返す。
 const MELODY = [

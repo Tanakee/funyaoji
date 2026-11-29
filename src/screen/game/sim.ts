@@ -18,7 +18,15 @@ import {
   type PartName,
   type Pose,
 } from "./body.ts";
-import { type Block, floorHeightAt } from "./course.ts";
+import {
+  HURDLE_FORM,
+  type Block,
+  type HurdlePart,
+  type HurdlePose,
+  floorHeightAt,
+  hurdleOrigin,
+  hurdleParts,
+} from "./course.ts";
 import type { GameResult, JointInputs } from "./types.ts";
 
 export const GOAL_M = 10;
@@ -34,8 +42,10 @@ const GRAVITY = 9.81;
 const PRACTICE_LIFT_M = 0.2;
 // 吊った脚は、足の重みで少し傾いた所に約4秒で落ち着く。先に進めておき、練習の始めに動かしていない脚が揺れないようにする
 const PRACTICE_SETTLE_S = 5;
-// 体は地面とだけ当たる。左右の脚は互いにすり抜ける
+// 体は地面とだけ当たる。左右の脚は互いにすり抜ける。障害物（倒れるハードルも）は地面と同じ組にする
 const GROUP_GROUND = (0x0001 << 16) | 0xffff;
+/** ハードルがこの角度（rad）より傾いたら、倒れたとみなす。倒れ切る少し前（地面に当たる音の時刻）にする */
+const HURDLE_KNOCKED_RAD = 1.1;
 const GROUP_BODY = (0x0002 << 16) | 0x0001;
 
 export type RunStatus = "ready" | "running" | "ended";
@@ -48,6 +58,11 @@ export interface SimState {
   status: RunStatus;
   /** status が ended のときだけある */
   result: GameResult | undefined;
+  /**
+   * コースのハードルの、いまの位置と傾き。コースの hurdle の順。
+   * ハードルの無いコースでは入れない（物理の指紋が、この形をそのまま読むため。scripts/rl/env.ts）
+   */
+  hurdles?: HurdlePose[];
 }
 
 /** 部位の位置・傾きと、速度・回る速さ（rad/s） */
@@ -123,10 +138,10 @@ function footBottom(shin: Pose): number {
 }
 
 /**
- * 胴の四隅か頭が、その真下の面（地面か障害物の上）に触れているか。
+ * 胴の四隅か頭が、その真下の面（地面か障害物の上）に触れているか。floorAt は x の真下の面の高さ。
  * 障害物の無いコースでは、面の高さはどこでも 0
  */
-function touchesGround(torso: Pose, course: readonly Block[]): boolean {
+function touchesGround(torso: Pose, floorAt: (x: number) => number): boolean {
   const { hw, hh, headR } = TORSO_SIZE;
   const cos = Math.cos(torso.rot);
   const sin = Math.sin(torso.rot);
@@ -134,12 +149,33 @@ function touchesGround(torso: Pose, course: readonly Block[]): boolean {
     for (const sy of [-1, 1]) {
       const x = torso.x + sx * hw * cos - sy * hh * sin;
       const y = torso.y + sx * hw * sin + sy * hh * cos;
-      if (y < floorHeightAt(course, x) + GROUND_TOUCH_M) return true;
+      if (y < floorAt(x) + GROUND_TOUCH_M) return true;
     }
   }
   const headX = torso.x - (hh + headR) * sin;
   const headBottom = torso.y + (hh + headR) * cos - headR;
-  return headBottom < floorHeightAt(course, headX) + GROUND_TOUCH_M;
+  return headBottom < floorAt(headX) + GROUND_TOUCH_M;
+}
+
+/** 部品（箱）を、体の位置と傾きで置いたときの、横の範囲と上の端 */
+function partSpan(part: HurdlePart, pose: Pose): { x0: number; x1: number; top: number } {
+  const cos = Math.cos(pose.rot);
+  const sin = Math.sin(pose.rot);
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let top = -Infinity;
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      const lx = part.ox + sx * part.hw;
+      const ly = part.oy + sy * part.hh;
+      const x = pose.x + lx * cos - ly * sin;
+      const y = pose.y + lx * sin + ly * cos;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      top = Math.max(top, y);
+    }
+  }
+  return { x0, x1, top };
 }
 
 export class Sim {
@@ -158,6 +194,9 @@ export class Sim {
   private readonly hard: boolean;
   private readonly motor: typeof MOTOR;
   private readonly course: readonly Block[];
+  /** コースのハードルの体と部品。倒れたかは knocked に覚える */
+  private readonly hurdles: { body: RAPIER.RigidBody; parts: HurdlePart[]; knocked: boolean }[] =
+    [];
 
   constructor(options: SimOptions = {}) {
     this.stepS = options.stepS ?? STEP_S;
@@ -174,8 +213,28 @@ export class Sim {
       RAPIER.ColliderDesc.cuboid(500, 0.5).setFriction(1).setCollisionGroups(GROUP_GROUND),
       ground,
     );
-    // 障害物は地面と同じ組（体とだけ当たる）。無いコースでは何も足さず、物理は今までと同じ
+    // 障害物は地面と同じ組（体とだけ当たる）。無いコースでは何も足さず、物理は今までと同じ。
+    // 段は固定した箱、ハードルは物理で動く体（蹴ると倒れる。docs/game.md の「障害物モード」）
     for (const b of this.course) {
+      if (b.kind === "hurdle") {
+        const origin = hurdleOrigin(b);
+        const body = world.createRigidBody(
+          RAPIER.RigidBodyDesc.dynamic().setTranslation(origin.x, origin.y),
+        );
+        const parts = hurdleParts(b);
+        for (const part of parts) {
+          world.createCollider(
+            RAPIER.ColliderDesc.cuboid(part.hw, part.hh)
+              .setTranslation(part.ox, part.oy)
+              .setDensity(HURDLE_FORM.density)
+              .setFriction(HURDLE_FORM.friction)
+              .setCollisionGroups(GROUP_GROUND),
+            body,
+          );
+        }
+        this.hurdles.push({ body, parts, knocked: false });
+        continue;
+      }
       world.createCollider(
         RAPIER.ColliderDesc.cuboid(b.width / 2, b.height / 2)
           .setTranslation(b.x + b.width / 2, b.height / 2)
@@ -258,6 +317,11 @@ export class Sim {
     this.world.step();
     if (this.practice) return;
     this.steps++;
+    for (const h of this.hurdles) {
+      if (!h.knocked && Math.abs(wrapAngle(h.body.rotation())) > HURDLE_KNOCKED_RAD) {
+        h.knocked = true;
+      }
+    }
 
     const { poses, distanceM, elapsedMs } = this.readPose();
     // 座り込みは、胴の真下の面からの高さで見る（階段の上でも平らな所と同じに判定する）
@@ -267,9 +331,26 @@ export class Sim {
     const sat = this.sittingSinceMs !== undefined && elapsedMs - this.sittingSinceMs >= SIT_MS;
     if (distanceM >= GOAL_M) {
       this.end({ outcome: "goal", distanceM, timeMs: Math.round(elapsedMs) });
-    } else if (touchesGround(poses.torso, this.course) || sat) {
+    } else if (touchesGround(poses.torso, (x) => this.floorAt(x)) || sat) {
       this.end({ outcome: "fell", distanceM });
     }
+  }
+
+  /**
+   * x の真上の面の高さ。固定した段と、いまの位置のハードル（倒れていれば地面に残った横木と台）の上のうち高い方。
+   * ハードルの無いコースでは floorHeightAt と同じ
+   */
+  private floorAt(x: number): number {
+    let h = floorHeightAt(this.course, x);
+    for (const hurdle of this.hurdles) {
+      const t = hurdle.body.translation();
+      const pose = { x: t.x, y: t.y, rot: hurdle.body.rotation() };
+      for (const part of hurdle.parts) {
+        const span = partSpan(part, pose);
+        if (x >= span.x0 && x <= span.x1 && span.top > h) h = span.top;
+      }
+    }
+    return h;
   }
 
   /**
@@ -308,7 +389,16 @@ export class Sim {
   }
 
   state(): SimState {
-    return { ...this.readPose(), status: this.status, result: this.result };
+    const hurdles = this.hurdles.map(({ body, knocked }) => {
+      const t = body.translation();
+      return { x: t.x, y: t.y, rot: body.rotation(), knocked };
+    });
+    return {
+      ...this.readPose(),
+      status: this.status,
+      result: this.result,
+      ...(hurdles.length > 0 ? { hurdles } : {}),
+    };
   }
 
   /** 強化学習の観測に使う値を読む。物理は変えない */
