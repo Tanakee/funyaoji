@@ -238,7 +238,7 @@ body {
   stroke: var(--ink);
   stroke-width: 3;
 }
-/* 3コマ目の糸は、スクリーンの糸に合わせて細くする */
+/* スクリーンの糸の太さに合わせる */
 .run .string-outline {
   stroke-width: 4.5;
 }
@@ -258,7 +258,7 @@ body {
   stroke-linecap: round;
 }
 
-/* 絵で使う QR とフィルターの置き場。display: none の SVG の中のフィルターは、効かないブラウザがあるので、大きさを 0 にして隠す */
+/* display: none の SVG の中のフィルターは効かないブラウザがあるので、大きさ 0 で隠す */
 .defs {
   position: absolute;
   width: 0;
