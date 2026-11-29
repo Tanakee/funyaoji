@@ -124,7 +124,7 @@
 | 使わないスクリーンのタブを閉じる | 放っておいたルームの分が無くなる | なし |
 | 有料プラン（Workers Paid、月5ドル）にする | 1日の上限が無くなる。1か月に100万回までは月額に含まれ、超えた分を払う | お金がかかる |
 
-- 使った数は、Cloudflare のダッシュボード（Workers & Pages → Durable Objects）で見られる。Durable Objects のメトリクスは 20 通で1回にする前の実際の数なので、上の計算より大きく見えることがある（[Durable Objects: Pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) の脚注）
+- 使った数は、Cloudflare のダッシュボード（Workers & Pages → Durable Objects）で見られる。スクリーンの運営の表示（`D` キー。[画面](screens.md) の「運営の表示」）にも、このページの数え方で出した見積もりと、ダッシュボードへのリンクがある。Durable Objects のメトリクスは 20 通で1回にする前の実際の数なので、上の計算より大きく見えることがある（[Durable Objects: Pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) の脚注）
 
 ## 音のファイル
 
