@@ -49,6 +49,9 @@ const FALL_NOTES: readonly Note[] = [
   [0, 330, 0.4, 82.41],
   [0.1, 196, 0.35, 65.41],
 ];
+// 電鈴の「ジリリリ」。高い2音を 50ms ごとに交互に鳴らす
+const bell = (pulses: number): Note[] =>
+  Array.from({ length: pulses }, (_, i) => [i * 0.05, i % 2 === 0 ? 1568 : 1976, 0.05]);
 const EFFECTS: Record<SoundEffect, readonly Note[]> = {
   join: [
     [0, 659.25, 0.1],
@@ -74,6 +77,9 @@ const EFFECTS: Record<SoundEffect, readonly Note[]> = {
     [0.08, 1175, 0.09, 784],
     [0.2, 1320, 0.06, 880],
   ],
+  // 発車ベルのあとに、扉の閉まる合図の「ピンポーン」
+  stationGoal: [...bell(24), [0.35, 988, 0.15], [0.5, 784, 0.35]],
+  stationDeparture: bell(16),
 };
 // 120 BPM、8小節。跳ねる短いメロディーとベースを低い音量で繰り返す。
 const MELODY = [

@@ -11,7 +11,8 @@ export type SoundSlot =
   | "fell"
   | "sat"
   | "groan"
-  | "hurdle";
+  | "hurdle"
+  | "stationBell";
 
 export interface SoundFile {
   url: string;
@@ -22,7 +23,7 @@ export interface SoundFile {
 const audioUrl = (key: string): string => `/audio/${key}`;
 
 // gain はマスター音量に掛ける倍率。短い効果音はピーク -1 dBFS、BGM と歓声は -18 LUFS に調整済み。
-// ハードルが倒れる音（hurdle）はまだファイルが無く、合成音で鳴らす。
+// ハードルが倒れる音（hurdle）と駅の発車ベル・扉の合図（station〜）はファイルが無く、合成音で鳴らす。
 export const SOUND_FILES: Partial<Record<SoundSlot, SoundFile>> = {
   bgm: { url: audioUrl("bgm/tengoku-to-jigoku.mp3"), gain: 0.3 },
   join: { url: audioUrl("sfx/taiko-kaka.mp3"), gain: 0.5 },
@@ -44,7 +45,9 @@ export type SoundEffect =
   | "goal"
   | "fell"
   | "sat"
-  | "hurdle";
+  | "hurdle"
+  | "stationGoal"
+  | "stationDeparture";
 
 // 最初の音だけ、ファイルを使えないときに合成音で鳴らす。
 export const EFFECT_LAYERS: Record<SoundEffect, readonly { slot: SoundSlot; delayS: number }[]> = {
@@ -65,4 +68,7 @@ export const EFFECT_LAYERS: Record<SoundEffect, readonly { slot: SoundSlot; dela
     { slot: "groan", delayS: 0.3 },
   ],
   hurdle: [{ slot: "hurdle", delayS: 0 }],
+  // 駅のゴールは、ファンファーレと歓声の代わりに発車ベルと扉の閉まる合図
+  stationGoal: [{ slot: "stationBell", delayS: 0 }],
+  stationDeparture: [{ slot: "stationBell", delayS: 0 }],
 };
