@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { screenGate } from "./gate.ts";
+import { DEFAULT_VOLUME } from "./audio.ts";
+import { parseGateLayout, screenGate } from "./gate.ts";
 import type { ScreenView } from "./session.ts";
 
 const open: ScreenView["room"] = {
@@ -26,7 +27,7 @@ const view = (patch: Partial<ScreenView>): ScreenView => ({
   mode: "normal",
   input: "tilt",
   debug: { enabled: false, autoplay: false },
-  audio: { ready: false, muted: false, unavailable: false },
+  audio: { ready: false, muted: false, unavailable: false, volume: DEFAULT_VOLUME },
   heckles: [],
   recreation: { status: "idle" },
   speech: undefined,
@@ -37,6 +38,15 @@ const view = (patch: Partial<ScreenView>): ScreenView => ({
   teamNameEditing: false,
   howtoRemainingSec: undefined,
   ...patch,
+});
+
+describe("parseGateLayout", () => {
+  it("gate=b のときだけ B を使う", () => {
+    expect(parseGateLayout("?debug&gate=b")).toBe("b");
+    for (const search of ["", "?gate=a", "?gate=c", "?lobby=b"]) {
+      expect(parseGateLayout(search)).toBe("a");
+    }
+  });
 });
 
 describe("screenGate", () => {
