@@ -1528,9 +1528,10 @@ html[data-debug] .result-screen {
   font: inherit;
   cursor: pointer;
 }
+/* ?debug の「もう一度」は、下の案内（Space でもう一度・種目を変える）の右に置く */
 .result-screen .debug-button--start {
   position: absolute;
-  left: calc(var(--safe-x) + 300 * var(--u));
+  left: calc(var(--safe-x) + 620 * var(--u));
   bottom: calc(var(--result-bottom) + var(--safe-y) + 12 * var(--u));
   margin: 0;
 }
@@ -1787,8 +1788,8 @@ html[data-debug] .restart-hint {
   overflow-wrap: anywhere;
 }
 
-/* ?debug のときは、下のつまみとボタンを覆わない */
-html[data-debug] .ops-overlay {
+/* ?debug で下のつまみとボタンが出ているとき（プレイ中・結果）は、それを覆わない。ロビーでは下まで使う */
+html[data-debug]:has(.debug-controls) .ops-overlay {
   bottom: calc(var(--debug-h) + 10px);
 }
 
