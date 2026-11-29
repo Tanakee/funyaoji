@@ -75,9 +75,13 @@ function fill(figure: HTMLElement, video: TopVideo) {
   else stillImage(frame, source.src, source.alt);
 }
 
+// 書いていない動画（PV ができる前）の枠は、hidden のまま出さない
 for (const figure of document.querySelectorAll<HTMLElement>("[data-video]")) {
   const key = figure.dataset.video;
-  if (key === "play" || key === "pv") fill(figure, TOP_VIDEOS[key]);
+  const video = key === "play" || key === "pv" ? TOP_VIDEOS[key] : undefined;
+  if (!video) continue;
+  fill(figure, video);
+  figure.hidden = false;
 }
 
 if (TOPAZ_URL) {

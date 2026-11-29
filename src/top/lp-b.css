@@ -8,24 +8,26 @@
     var(--paper);
 }
 :root[data-lp="b"] .lp {
-  width: min(100% - 48px, 1000px);
-  margin: 40px auto 56px;
+  width: min(100% - 48px, 1100px);
+  margin: 24px auto 56px;
   border: 10px double var(--ink);
   background: var(--surface);
   box-shadow: 10px 10px 0 rgb(31 58 104 / 0.25);
 }
 
-/* 表紙：左に題、右に枠で囲んだ一枚絵 */
+/* 表紙：左に題、右に大きな一枚絵。最初の画面（紙の上の余白と二重線を除いた高さ）の中で完結させる */
 :root[data-lp="b"] .hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 560px);
   grid-template-areas:
     "head scene"
     "lede scene"
     "start scene";
-  align-content: start;
-  gap: 14px 36px;
-  padding: 36px 44px 40px;
+  align-content: center;
+  gap: 14px 32px;
+  height: calc(100vh / var(--zoom) - 24px - 10px);
+  min-height: 560px;
+  padding: 28px 40px;
   border-bottom: 4px solid var(--ink);
 }
 :root[data-lp="b"] .hero-head {
@@ -53,17 +55,19 @@
 :root[data-lp="b"] .hero-scene {
   grid-area: scene;
   align-self: center;
+  width: 100%;
+  max-height: calc(100vh / var(--zoom) - 100px);
   aspect-ratio: 380 / 300;
-  border: 4px solid var(--ink);
-  background: var(--paper);
+  border-bottom: 4px solid var(--ink);
 }
 :root[data-lp="b"] .scene-school {
-  left: -80px;
-  bottom: 18px;
-  width: 520px;
-  opacity: 0.7;
+  left: -60px;
+  bottom: 6%;
+  width: 130%;
+  opacity: 0.55;
 }
-:root[data-lp="b"] .scene-crowd {
+:root[data-lp="b"] .scene-crowd,
+:root[data-lp="b"] .hero-scene .speed {
   display: none;
 }
 :root[data-lp="b"] .scene-ground {
@@ -91,29 +95,19 @@
 :root[data-lp="b"] .sec > * {
   grid-column: 2;
 }
-:root[data-lp="b"] .sec > .sec-title,
-:root[data-lp="b"] .foot > .sec-title {
+/* 縦書きの見出しは藍の1色。プログラムの言葉がある節は、それだけを出す */
+:root[data-lp="b"] .sec > .sec-title {
   grid-column: 1;
   grid-row: 1 / span 9;
   align-self: start;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
+  justify-self: center;
   margin: 0;
-  padding: 0;
-  border: 0;
   writing-mode: vertical-rl;
-  font-size: 36px;
-  letter-spacing: 0.12em;
+  text-orientation: upright;
+  font-size: 40px;
+  letter-spacing: 0.3em;
 }
-:root[data-lp="b"] .sec-title .sec-name {
-  font-family: var(--font-body);
-  font-weight: var(--font-body-strong-weight);
-  font-size: 18px;
-  color: var(--ink-soft);
-  text-shadow: none;
-}
-:root[data-lp="b"] .events .sec-name {
+:root[data-lp="b"] .sec-title:has(.prog) .sec-name {
   display: none;
 }
 :root[data-lp="b"] .video-frame,
@@ -141,6 +135,15 @@
   grid-column: 4;
   grid-row: 1;
 }
+:root[data-lp="b"] .levels .program-row {
+  grid-template-columns: auto 1fr auto;
+}
+:root[data-lp="b"] .levels .program-row::after {
+  grid-column: 2;
+}
+:root[data-lp="b"] .levels .program-note {
+  grid-column: 3;
+}
 :root[data-lp="b"] .scenes {
   grid-template-columns: 76px minmax(0, 1fr);
 }
@@ -153,53 +156,24 @@
   width: 420px;
   margin-top: 12px;
 }
-:root[data-lp="b"] .chain {
-  flex-direction: column;
-}
-:root[data-lp="b"] .chain-step {
-  grid-template-columns: 15em 1fr;
-  align-items: baseline;
-}
-:root[data-lp="b"] .chain-step + .chain-step {
-  margin: 26px 0 0;
-}
-:root[data-lp="b"] .chain-step + .chain-step::before {
-  top: -29px;
-  left: 40px;
-  width: 4px;
-  height: 26px;
-  box-shadow:
-    -2px 0 0 var(--ink),
-    2px 0 0 var(--ink);
-}
-:root[data-lp="b"] .chain-step + .chain-step::after {
-  top: -10px;
-  left: 35px;
-}
-
-/* 閉会：紙の下の端に、地面の帯を敷かずに置く */
+/* 終わり：紙の下の端に、地面の帯を敷かずに置く */
 :root[data-lp="b"] .foot {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) auto;
-  grid-template-areas:
-    "title links start"
-    "title credit start";
-  column-gap: 36px;
   margin: 0;
-  padding: 36px 44px 40px;
+  padding: 28px 44px 32px 156px;
   border-top: 3px dotted var(--ink);
   background: none;
 }
-:root[data-lp="b"] .foot > .sec-title {
-  grid-row: 1 / span 2;
-}
 
 @media (max-width: 640px), (pointer: coarse) and (max-height: 520px) {
+  /* スマホでは、外の二重の枠と「プログラム」の札を外す */
   :root[data-lp="b"] .lp {
-    width: calc(100% - 16px);
-    margin: 8px auto 24px;
-    border-width: 7px;
+    width: 100%;
+    margin: 0;
+    border: 0;
     box-shadow: none;
+  }
+  :root[data-lp="b"] .cover-label {
+    display: none;
   }
   :root[data-lp="b"] .hero {
     grid-template-columns: 1fr;
@@ -209,13 +183,12 @@
       "lede"
       "scene";
     gap: 14px;
+    height: auto;
+    min-height: 0;
     padding: 22px 16px 26px;
   }
   :root[data-lp="b"] .join {
     grid-area: join;
-  }
-  :root[data-lp="b"] .cover-label {
-    font-size: 18px;
   }
   :root[data-lp="b"] .title {
     font-size: 56px;
@@ -230,18 +203,13 @@
   :root[data-lp="b"] .scenes > * {
     grid-column: 1;
   }
-  :root[data-lp="b"] .sec > .sec-title,
-  :root[data-lp="b"] .foot > .sec-title {
+  :root[data-lp="b"] .sec > .sec-title {
     grid-row: auto;
-    flex-direction: row;
-    align-items: baseline;
+    justify-self: start;
     margin-bottom: 18px;
     writing-mode: horizontal-tb;
-    font-size: 28px;
+    font-size: 30px;
     letter-spacing: 0.06em;
-  }
-  :root[data-lp="b"] .sec-title .sec-name {
-    font-size: 15px;
   }
   :root[data-lp="b"] .program-row {
     grid-template-columns: auto 1fr;
@@ -256,15 +224,7 @@
   :root[data-lp="b"] .scenes > .scenes-crowd {
     width: 100%;
   }
-  :root[data-lp="b"] .chain-step {
-    grid-template-columns: 1fr;
-  }
   :root[data-lp="b"] .foot {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "title"
-      "links"
-      "credit";
     padding: 26px 16px 30px;
   }
 }

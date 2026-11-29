@@ -1,7 +1,7 @@
 // トップのページ（/）に出す動画。差し替えるときは、このファイルだけを直す（docs/screens.md の「トップ」）
 //   - リポジトリに置くファイル：public/videos/ に置き、src に "/videos/<名前>" を書く。poster は最初に見せる静止画
 //   - YouTube：type を "youtube" にし、id に動画の ID（URL の v= のあと）を書く。押すまで YouTube を読まない
-//   - 動画がまだ無いとき：type を "image" にし、ゲームの画面の静止画を出す
+//   - 静止画：type を "image" にし、ゲームの画面の静止画を出す
 
 export type TopVideoSource =
   | {
@@ -22,11 +22,11 @@ export interface TopVideo {
   source: TopVideoSource;
 }
 
-export const TOP_VIDEOS = {
-  // 仮：開発サーバーで、お手本の歩き（src/screen/game/demo.ts）で 10m走を走らせて録った 6.5 秒
+export const TOP_VIDEOS: { play: TopVideo; pv?: TopVideo } = {
+  // 仮：開発サーバーで、お手本の歩き（src/screen/game/demo.ts）で 10m走を走らせて録った 6.5 秒。4人で遊んだ動画に差し替える
   play: {
     label: "プレイ動画",
-    caption: "お手本の歩きで 10m走を走るところ（仮。4人で遊んだ動画に差し替える）",
+    caption: "お手本の歩きで 10m を歩き切るところ",
     source: {
       type: "file",
       src: "/videos/play-sample.mp4",
@@ -34,17 +34,9 @@ export const TOP_VIDEOS = {
       loop: true,
     },
   },
-  // 仮：PV ができるまで、結果の画面（/screen?outcome=goal）の静止画を出す
-  pv: {
-    label: "紹介の動画",
-    caption: "ゴールすると、賞状とタイムが出る",
-    source: {
-      type: "image",
-      src: "/videos/result-goal.webp",
-      alt: "ゴールしたあとの画面。賞状にタイム 14秒26 と、ランキング",
-    },
-  },
-} satisfies Record<string, TopVideo>;
+  // 紹介の動画（PV）。できたら pv に書く。書くまでは、ページに枠を出さない。例：
+  // pv: { label: "紹介の動画", caption: "…", source: { type: "youtube", id: "<動画の ID>" } },
+};
 
 /** Topa'z の作品ページの URL。決まったら書く。空のあいだはリンクを出さない */
 export const TOPAZ_URL = "";

@@ -28,7 +28,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="description"
-      content="みんなのスマホが、おじさんを操る糸になる。4人がスマホを傾けて、ふにゃふにゃのおじさんを 10m 走らせるゲーム"
+      content="みんなのスマホが、おじさんを操る糸になる。4人で左右のもも・ひざを1か所ずつ受け持って、ふにゃふにゃの体で 10m を走り切る"
     />
     <script>
       // LP の組み立ての案。?lp=a|b|c で切り替える。無いときとほかの値は a（勧める案）
@@ -78,82 +78,20 @@
           <h1 class="title">ふにゃおじ</h1>
           <p class="catch">みんなのスマホが、<wbr />おじさんを<wbr />操る糸になる</p>
         </div>
-        <section class="join for-phone" aria-labelledby="join-title">
-          <h2 id="join-title" class="join-lead">遊ぶ人は</h2>
-          <ul class="join-ways">
-            <li class="join-way">
-              <svg
-                viewBox="0 0 160 112"
-                role="img"
-                aria-label="スクリーンの QR を、スマホのカメラで読む"
-              >
-                <!-- スクリーン -->
-                <rect class="ink-line" x="6" y="6" width="104" height="70" fill="var(--surface)" />
-                <path class="ink-fill" d="M50 76h16v10h-16zM34 86h48v6h-48z" />
-                <use href="#qr" x="36" y="13" width="44" height="44" class="ink-fill" />
-                <path class="scan" d="M80 13L108 54M80 57L108 86" />
-                <!-- スマホ。カメラの枠に QR が入る -->
-                <rect
-                  class="ink-line"
-                  x="100"
-                  y="40"
-                  width="52"
-                  height="68"
-                  rx="8"
-                  fill="var(--surface)"
-                />
-                <path class="finder" d="M110 58v-6h6M142 58v-6h-6M110 90v6h6M142 90v6h-6" />
-                <use href="#qr" x="114" y="62" width="24" height="24" class="ink-fill" />
-              </svg>
-              <p class="join-caption">スクリーンの QR を<wbr />カメラで読む</p>
-            </li>
-            <li class="join-way">
-              <svg
-                viewBox="0 0 160 112"
-                role="img"
-                aria-label="スクリーンのルームコードを、スマホに入れる"
-              >
-                <!-- スクリーンのルームコードの札 -->
-                <rect class="ink-line" x="6" y="6" width="104" height="70" fill="var(--surface)" />
-                <path class="ink-fill" d="M50 76h16v10h-16zM34 86h48v6h-48z" />
-                <text class="code-label" x="18" y="30">ルームコード</text>
-                <text class="code" x="18" y="62">938C</text>
-                <!-- スマホ。4つの枠にコードを入れる -->
-                <rect
-                  class="ink-line"
-                  x="100"
-                  y="40"
-                  width="52"
-                  height="68"
-                  rx="8"
-                  fill="var(--surface)"
-                />
-                <g class="code-boxes">
-                  <rect x="106" y="62" width="9" height="13" />
-                  <rect x="117" y="62" width="9" height="13" />
-                  <rect x="128" y="62" width="9" height="13" />
-                  <rect x="139" y="62" width="9" height="13" />
-                </g>
-                <text class="code-typed" x="110.5" y="72.5">9</text>
-                <text class="code-typed" x="121.5" y="72.5">3</text>
-                <text class="code-typed" x="132.5" y="72.5">8</text>
-                <text class="code-typed" x="143.5" y="72.5">C</text>
-                <rect class="ink-fill" x="110" y="84" width="32" height="10" rx="2" />
-              </svg>
-              <p class="join-caption">または、<wbr />ルームコードを<wbr />入れる</p>
-            </li>
-          </ul>
+        <section class="join for-phone" aria-label="遊ぶ人は">
           <a class="button" href="/play">ルームコードを入れる</a>
+          <p class="join-note">会場の QR があるときは、<wbr />カメラで直接読める</p>
         </section>
         <p class="lede">
-          4人がスマホを傾けて、<wbr />ふにゃふにゃの<wbr />おじさんの脚を<wbr />1本ずつ動かし、<wbr />10m
-          を走らせる。<wbr />アプリは要らない。
+          4人がスマホを傾けて、<wbr />ふにゃふにゃの<wbr />おじさんの<wbr /><span class="nobr"
+            >左右のもも・ひざ</span
+          >を<wbr />1か所ずつ動かし、<wbr />10m を走らせる。<wbr />アプリは要らない。
         </p>
         <div class="start for-pc">
           <a class="button" href="/screen">スクリーンを開く</a>
-          <p class="note">大きな画面につないだ PC で開いてね</p>
+          <p class="note">大きな画面につないだ PC で開く</p>
         </div>
-        <!-- 校庭の一枚絵。校舎と観客はスクリーンの背景と同じ絵、おじさんは遊び方の3コマ目と同じループ -->
+        <!-- 校庭の一枚絵。校舎と観客はスクリーンの背景と同じ絵 -->
         <div class="hero-scene">
           <img
             class="scene-school"
@@ -173,7 +111,7 @@
             class="run"
             viewBox="0 0 380 300"
             role="img"
-            aria-label="4本の糸に吊られて、おじさんが走る"
+            aria-label="左ひざ・左もも・右ひざ・右ももの4本の糸に吊られて、おじさんが走る"
           >
             <!-- run-loop:start -->
             <!-- scripts/top-run-loop.ts が書く。手で直さない -->
@@ -182,37 +120,53 @@
             <path class="speed" d="M12 128h46M24 154h40M8 180h50" />
             <g class="strings">
               <g class="run-string-left-knee">
-                <path class="string-outline" d="M0 0H200" vector-effect="non-scaling-stroke" />
+                <path
+                  class="string-outline"
+                  d="M0 0Q100 7 200 0"
+                  vector-effect="non-scaling-stroke"
+                />
                 <path
                   class="string"
-                  d="M0 0H200"
+                  d="M0 0Q100 7 200 0"
                   vector-effect="non-scaling-stroke"
                   style="stroke: var(--seat-left-knee)"
                 />
               </g>
               <g class="run-string-left-hip">
-                <path class="string-outline" d="M0 0H200" vector-effect="non-scaling-stroke" />
+                <path
+                  class="string-outline"
+                  d="M0 0Q100 7 200 0"
+                  vector-effect="non-scaling-stroke"
+                />
                 <path
                   class="string"
-                  d="M0 0H200"
+                  d="M0 0Q100 7 200 0"
                   vector-effect="non-scaling-stroke"
                   style="stroke: var(--seat-left-hip)"
                 />
               </g>
               <g class="run-string-right-knee">
-                <path class="string-outline" d="M0 0H200" vector-effect="non-scaling-stroke" />
+                <path
+                  class="string-outline"
+                  d="M0 0Q100 -7 200 0"
+                  vector-effect="non-scaling-stroke"
+                />
                 <path
                   class="string"
-                  d="M0 0H200"
+                  d="M0 0Q100 -7 200 0"
                   vector-effect="non-scaling-stroke"
                   style="stroke: var(--seat-right-knee)"
                 />
               </g>
               <g class="run-string-right-hip">
-                <path class="string-outline" d="M0 0H200" vector-effect="non-scaling-stroke" />
+                <path
+                  class="string-outline"
+                  d="M0 0Q100 -7 200 0"
+                  vector-effect="non-scaling-stroke"
+                />
                 <path
                   class="string"
-                  d="M0 0H200"
+                  d="M0 0Q100 -7 200 0"
                   vector-effect="non-scaling-stroke"
                   style="stroke: var(--seat-right-hip)"
                 />
@@ -334,6 +288,17 @@
                   filter="url(#tint-left-knee)"
                 />
               </g>
+              <g class="hand-tag">
+                <rect
+                  x="-16"
+                  y="-75.8"
+                  width="32"
+                  height="13"
+                  rx="6.5"
+                  style="fill: var(--seat-left-knee)"
+                />
+                <text x="0" y="-69.3" style="fill: #1f3a68">左ひざ</text>
+              </g>
             </g>
             <g class="run-hand-left-hip">
               <g transform="scale(0.17 0.17) translate(-86 -986)">
@@ -350,6 +315,17 @@
                   height="38.1"
                   filter="url(#tint-left-hip)"
                 />
+              </g>
+              <g class="hand-tag">
+                <rect
+                  x="-16"
+                  y="-75.8"
+                  width="32"
+                  height="13"
+                  rx="6.5"
+                  style="fill: var(--seat-left-hip)"
+                />
+                <text x="0" y="-69.3" style="fill: #ffffff">左もも</text>
               </g>
             </g>
             <g class="run-hand-right-knee">
@@ -368,6 +344,17 @@
                   filter="url(#tint-right-knee)"
                 />
               </g>
+              <g class="hand-tag">
+                <rect
+                  x="-16"
+                  y="-75.8"
+                  width="32"
+                  height="13"
+                  rx="6.5"
+                  style="fill: var(--seat-right-knee)"
+                />
+                <text x="0" y="-69.3" style="fill: #1f3a68">右ひざ</text>
+              </g>
             </g>
             <g class="run-hand-right-hip">
               <g transform="scale(-0.17 0.17) translate(-86 -986)">
@@ -384,6 +371,17 @@
                   height="38.1"
                   filter="url(#tint-right-hip)"
                 />
+              </g>
+              <g class="hand-tag">
+                <rect
+                  x="-16"
+                  y="-75.8"
+                  width="32"
+                  height="13"
+                  rx="6.5"
+                  style="fill: var(--seat-right-hip)"
+                />
+                <text x="0" y="-69.3" style="fill: #ffffff">右もも</text>
               </g>
             </g>
             <!-- run-loop:end -->
@@ -402,7 +400,7 @@
             <div class="video-frame"></div>
             <figcaption class="video-caption"></figcaption>
           </figure>
-          <figure class="video video-pv" data-video="pv">
+          <figure class="video video-pv" data-video="pv" hidden>
             <div class="video-frame"></div>
             <figcaption class="video-caption"></figcaption>
           </figure>
@@ -413,8 +411,8 @@
         <h2 id="howto-title" class="sec-title">
           <span class="prog only-b">競技の決まり</span><span class="sec-name">遊び方</span>
         </h2>
-        <ol class="strip">
-          <li class="koma">
+        <ol class="steps">
+          <li class="step">
             <svg viewBox="0 0 380 300" role="img" aria-label="スクリーンの QR をスマホで読む">
               <!-- スクリーン -->
               <rect class="ink-line" x="34" y="34" width="236" height="158" fill="var(--surface)" />
@@ -441,12 +439,15 @@
               />
               <use href="#qr" x="278" y="190" width="36" height="36" class="ink-fill" />
             </svg>
-            <p class="caption">QR を読む</p>
-            <p class="caption-sub">
-              スクリーンの QR を<wbr />スマホのカメラで読む。<wbr />参加した順に、<wbr />受け持つ脚が決まる
+            <h3 class="step-name">QR を読む</h3>
+            <p class="step-text">
+              スクリーンの QR を<wbr />スマホで読む。<wbr />参加した順に、<wbr />受け持つ場所<wbr />（<span
+                class="nobr"
+                >左右のもも・ひざ</span
+              >）が<wbr />決まる
             </p>
           </li>
-          <li class="koma">
+          <li class="step">
             <svg viewBox="0 0 380 300" role="img" aria-label="スマホを傾けて立てる">
               <!-- 寝かせたスマホ（奥に倒れて見える） -->
               <path class="ghost" d="M56 262h124l-22 -56h-80z" />
@@ -472,62 +473,46 @@
               <path class="arrow" d="M150 190C160 120 190 96 210 92" />
               <path class="arrow-head" d="M196 80L214 91L198 106" />
             </svg>
-            <p class="caption">スマホを傾ける</p>
-            <p class="caption-sub">
-              寝かせたスマホを<wbr />立てると、<wbr />糸が引かれて<wbr />脚が上がる
+            <h3 class="step-name">スマホを立てる</h3>
+            <p class="step-text">
+              寝かせたスマホを<wbr />立てると、<wbr />糸が引かれて、<wbr />受け持った場所が<wbr />上がる
             </p>
           </li>
-          <li class="koma koma-run">
+          <li class="step step-fall">
             <svg
-              class="run"
               viewBox="0 0 380 300"
               role="img"
-              aria-label="4人の糸で、おじさんが走る"
+              aria-label="糸がばらばらに引かれて、おじさんが前に転ぶ"
             >
-              <!-- run-loop:start -->
+              <!-- fall-pose:start -->
               <!-- scripts/top-run-loop.ts が書く。手で直さない -->
               <rect class="ground" x="0" y="280" width="380" height="20" />
               <path class="track" d="M-60 289H440" />
-              <path class="speed" d="M12 128h46M24 154h40M8 180h50" />
-              <g class="strings">
-                <g class="run-string-left-knee">
-                  <path class="string-outline" d="M0 0H200" vector-effect="non-scaling-stroke" />
-                  <path
-                    class="string"
-                    d="M0 0H200"
-                    vector-effect="non-scaling-stroke"
-                    style="stroke: var(--seat-left-knee)"
-                  />
-                </g>
-                <g class="run-string-left-hip">
-                  <path class="string-outline" d="M0 0H200" vector-effect="non-scaling-stroke" />
-                  <path
-                    class="string"
-                    d="M0 0H200"
-                    vector-effect="non-scaling-stroke"
-                    style="stroke: var(--seat-left-hip)"
-                  />
-                </g>
-                <g class="run-string-right-knee">
-                  <path class="string-outline" d="M0 0H200" vector-effect="non-scaling-stroke" />
-                  <path
-                    class="string"
-                    d="M0 0H200"
-                    vector-effect="non-scaling-stroke"
-                    style="stroke: var(--seat-right-knee)"
-                  />
-                </g>
-                <g class="run-string-right-hip">
-                  <path class="string-outline" d="M0 0H200" vector-effect="non-scaling-stroke" />
-                  <path
-                    class="string"
-                    d="M0 0H200"
-                    vector-effect="non-scaling-stroke"
-                    style="stroke: var(--seat-right-hip)"
-                  />
-                </g>
-              </g>
-              <g class="run-left-thigh">
+              <path class="string-outline" d="M114 84.2Q100 165.1 101.9 222" />
+              <path
+                class="string"
+                d="M114 84.2Q100 165.1 101.9 222"
+                style="stroke: var(--seat-left-knee)"
+              />
+              <path class="string-outline" d="M161 101.8Q146.1 176.8 147.3 227.7" />
+              <path
+                class="string"
+                d="M161 101.8Q146.1 176.8 147.3 227.7"
+                style="stroke: var(--seat-left-hip)"
+              />
+              <path class="string-outline" d="M271.1 99.6Q222.6 204.3 158.1 284.9" />
+              <path
+                class="string"
+                d="M271.1 99.6Q222.6 204.3 158.1 284.9"
+                style="stroke: var(--seat-right-knee)"
+              />
+              <path class="string-outline" d="M318 82Q243.7 176.3 153.4 246.5" />
+              <path
+                class="string"
+                d="M318 82Q243.7 176.3 153.4 246.5"
+                style="stroke: var(--seat-right-hip)"
+              />
+              <g transform="translate(172.1 221.3) rotate(91.7)">
                 <g transform="translate(0 0) rotate(0)">
                   <image
                     href="/src/shared/uncle-figure/art/thigh.webp"
@@ -546,7 +531,7 @@
                   />
                 </g>
               </g>
-              <g class="run-left-shin">
+              <g transform="translate(128 224) rotate(80.2)">
                 <g transform="translate(0 0) rotate(0)">
                   <image
                     href="/src/shared/uncle-figure/art/shin.webp"
@@ -565,10 +550,10 @@
                   />
                 </g>
               </g>
-              <g class="run-torso">
+              <g transform="translate(234.4 217.5) rotate(83.1)">
                 <g transform="translate(0 -50.3) rotate(0)">
                   <image
-                    href="/src/shared/uncle-figure/art/head-strain.webp"
+                    href="/src/shared/uncle-figure/art/head-fell.webp"
                     x="-25"
                     y="-22.8"
                     width="47.2"
@@ -585,7 +570,7 @@
                   />
                 </g>
               </g>
-              <g class="run-right-thigh">
+              <g transform="translate(173.7 231) rotate(68.8)">
                 <g transform="translate(0 0) rotate(0)">
                   <image
                     href="/src/shared/uncle-figure/art/thigh.webp"
@@ -604,7 +589,7 @@
                   />
                 </g>
               </g>
-              <g class="run-right-shin">
+              <g transform="translate(156.7 258.8) rotate(-17.2)">
                 <g transform="translate(0 0) rotate(0)">
                   <image
                     href="/src/shared/uncle-figure/art/shin.webp"
@@ -623,87 +608,99 @@
                   />
                 </g>
               </g>
-              <circle class="knot run-knot-left-knee" r="4.5" style="fill: var(--seat-left-knee)" />
-              <circle class="knot run-knot-left-hip" r="4.5" style="fill: var(--seat-left-hip)" />
               <circle
-                class="knot run-knot-right-knee"
+                class="knot"
+                cx="101.9"
+                cy="222"
+                r="4.5"
+                style="fill: var(--seat-left-knee)"
+              />
+              <circle
+                class="knot"
+                cx="147.3"
+                cy="227.7"
+                r="4.5"
+                style="fill: var(--seat-left-hip)"
+              />
+              <circle
+                class="knot"
+                cx="158.1"
+                cy="284.9"
                 r="4.5"
                 style="fill: var(--seat-right-knee)"
               />
-              <circle class="knot run-knot-right-hip" r="4.5" style="fill: var(--seat-right-hip)" />
-              <g class="run-hand-left-knee">
-                <g transform="scale(0.17 0.17) translate(-86 -986)">
-                  <image
-                    href="/src/shared/uncle-figure/art/hand-idle.webp"
-                    width="203"
-                    height="996"
-                  />
-                  <image
-                    href="/src/shared/uncle-figure/art/wristband.webp"
-                    x="23.9"
-                    y="628.1"
-                    width="115"
-                    height="38.1"
-                    filter="url(#tint-left-knee)"
-                  />
-                </g>
+              <circle
+                class="knot"
+                cx="153.4"
+                cy="246.5"
+                r="4.5"
+                style="fill: var(--seat-right-hip)"
+              />
+              <g transform="translate(114 84.2) scale(0.17 0.17) translate(-86 -986)">
+                <image
+                  href="/src/shared/uncle-figure/art/hand-idle.webp"
+                  width="203"
+                  height="996"
+                />
+                <image
+                  href="/src/shared/uncle-figure/art/wristband.webp"
+                  x="23.9"
+                  y="628.1"
+                  width="115"
+                  height="38.1"
+                  filter="url(#tint-left-knee)"
+                />
               </g>
-              <g class="run-hand-left-hip">
-                <g transform="scale(0.17 0.17) translate(-86 -986)">
-                  <image
-                    href="/src/shared/uncle-figure/art/hand-idle.webp"
-                    width="203"
-                    height="996"
-                  />
-                  <image
-                    href="/src/shared/uncle-figure/art/wristband.webp"
-                    x="23.9"
-                    y="628.1"
-                    width="115"
-                    height="38.1"
-                    filter="url(#tint-left-hip)"
-                  />
-                </g>
+              <g transform="translate(161 101.8) scale(0.17 0.17) translate(-86 -986)">
+                <image
+                  href="/src/shared/uncle-figure/art/hand-idle.webp"
+                  width="203"
+                  height="996"
+                />
+                <image
+                  href="/src/shared/uncle-figure/art/wristband.webp"
+                  x="23.9"
+                  y="628.1"
+                  width="115"
+                  height="38.1"
+                  filter="url(#tint-left-hip)"
+                />
               </g>
-              <g class="run-hand-right-knee">
-                <g transform="scale(-0.17 0.17) translate(-86 -986)">
-                  <image
-                    href="/src/shared/uncle-figure/art/hand-idle.webp"
-                    width="203"
-                    height="996"
-                  />
-                  <image
-                    href="/src/shared/uncle-figure/art/wristband.webp"
-                    x="23.9"
-                    y="628.1"
-                    width="115"
-                    height="38.1"
-                    filter="url(#tint-right-knee)"
-                  />
-                </g>
+              <g transform="translate(271.1 99.6) scale(-0.17 0.17) translate(-86 -986)">
+                <image
+                  href="/src/shared/uncle-figure/art/hand-idle.webp"
+                  width="203"
+                  height="996"
+                />
+                <image
+                  href="/src/shared/uncle-figure/art/wristband.webp"
+                  x="23.9"
+                  y="628.1"
+                  width="115"
+                  height="38.1"
+                  filter="url(#tint-right-knee)"
+                />
               </g>
-              <g class="run-hand-right-hip">
-                <g transform="scale(-0.17 0.17) translate(-86 -986)">
-                  <image
-                    href="/src/shared/uncle-figure/art/hand-idle.webp"
-                    width="203"
-                    height="996"
-                  />
-                  <image
-                    href="/src/shared/uncle-figure/art/wristband.webp"
-                    x="23.9"
-                    y="628.1"
-                    width="115"
-                    height="38.1"
-                    filter="url(#tint-right-hip)"
-                  />
-                </g>
+              <g transform="translate(318 82) scale(-0.17 0.17) translate(-86 -986)">
+                <image
+                  href="/src/shared/uncle-figure/art/hand-idle.webp"
+                  width="203"
+                  height="996"
+                />
+                <image
+                  href="/src/shared/uncle-figure/art/wristband.webp"
+                  x="23.9"
+                  y="628.1"
+                  width="115"
+                  height="38.1"
+                  filter="url(#tint-right-hip)"
+                />
               </g>
-              <!-- run-loop:end -->
+              <!-- fall-pose:end -->
             </svg>
-            <p class="caption">4人の糸で走る</p>
-            <p class="caption-sub">
-              息が合わないと<wbr />おじさんは転ぶ。<wbr />転んだら、<wbr />最初からやり直す
+            <h3 class="step-name">息を合わせる</h3>
+            <p class="step-text">
+              合わないと、<wbr />おじさんは転ぶ。<wbr />転んだら<wbr />最初からやり直し
             </p>
           </li>
         </ol>
@@ -717,7 +714,7 @@
           <li class="program-row">
             <span class="program-no">第一種目</span>
             <span class="program-name">10m走</span>
-            <span class="program-note">平らなトラックを 10m&nbsp;走る</span>
+            <span class="program-note">障害物は無い。<wbr />4人の息だけが頼り</span>
           </li>
           <li class="program-row">
             <span class="program-no">第二種目</span>
@@ -734,27 +731,32 @@
             >
           </li>
         </ol>
-        <div class="levels">
-          <h3 class="levels-title">おじさん</h3>
-          <ul class="level-list">
-            <li class="level"><b>ノーマル</b><span>踏ん張る</span></li>
-            <li class="level level-hard">
-              <b>もっとふにゃふにゃ</b><span>踏ん張らない・上級者向け</span>
-            </li>
-          </ul>
-          <p class="levels-note">
-            もっとふにゃふにゃは、<wbr />胴を起こす補助を外し、<wbr />関節の力を弱めたおじさん。<wbr />10m走で選べる。
-          </p>
-        </div>
+        <h3 class="levels-title">おじさん</h3>
+        <ul class="program levels">
+          <li class="program-row">
+            <span class="program-name">ノーマル</span>
+            <span class="program-note">踏ん張って、<wbr />なんとか立っていられる</span>
+          </li>
+          <li class="program-row">
+            <span class="program-name"
+              >もっとふにゃふにゃ<span class="level-tag">上級者向け</span></span
+            >
+            <span class="program-note"
+              >踏ん張りがきかず、<wbr />すぐ腰からくずれる。<wbr />10m走で選べる</span
+            >
+          </li>
+        </ul>
       </section>
 
       <section class="sec ai" aria-labelledby="ai-title">
         <h2 id="ai-title" class="sec-title">
-          <span class="prog only-b">招待記録</span><span class="sec-name">AI の記録</span>
+          <span class="sec-name">AI の記録</span>
         </h2>
         <p class="ai-lead">
-          強化学習で、<wbr />おじさんの脚を<wbr />いちばんうまく動かしたときの<wbr />タイムを出した。<wbr />ゴールすると、<wbr />ランキングに<wbr />「AI
-          の記録」の行が並ぶ。
+          強化学習で、<wbr />おじさんの脚を<wbr />いちばんうまく動かしたときの<wbr />タイム。<wbr />ゴールすると、<wbr />ランキングに<wbr /><span
+            class="nobr"
+            >AI のタイム</span
+          >も並ぶ<wbr />（人の順位には数えない）。
         </p>
         <table class="board">
           <caption>
@@ -762,11 +764,11 @@
           </caption>
           <tbody>
             <tr class="board-ai">
-              <th scope="row">AI の記録<small>ノーマル</small></th>
+              <th scope="row">AI（ノーマル）</th>
               <td>6<small>秒</small>80</td>
             </tr>
             <tr class="board-ai">
-              <th scope="row">AI の記録<small>もっとふにゃふにゃ</small></th>
+              <th scope="row">AI<wbr />（もっとふにゃふにゃ）</th>
               <td>7<small>秒</small>45</td>
             </tr>
             <tr class="board-you">
@@ -775,34 +777,21 @@
             </tr>
           </tbody>
         </table>
-        <p class="ai-note">AI の行は、<wbr />人の順位には数えない。</p>
       </section>
 
       <section class="sec scenes" aria-labelledby="scenes-title">
-        <h2 id="scenes-title" class="sec-title">
-          <span class="prog only-b">出場のご案内</span><span class="sec-name">遊ぶ場面</span>
-        </h2>
-        <p class="scenes-lead">大きな画面が1つあり、<wbr />4人以上が集まる所なら<wbr />遊べる。</p>
-        <ol class="scene-list">
-          <li class="scene">
-            <h3>初対面のアイスブレイク</h3>
-            <p>4人で息を合わせないと<wbr />進まない。<wbr />転んでも、<wbr />みんなで笑える。</p>
-          </li>
-          <li class="scene">
-            <h3>飲み会・忘年会</h3>
-            <p>
-              その場の4人が<wbr />すぐ遊べる。<wbr />順番を待つ人は、<wbr />スマホから野次を飛ばせる。
-            </p>
-          </li>
-          <li class="scene">
-            <h3>文化祭・イベントの展示</h3>
-            <p>知らない人どうしが<wbr />QR だけで遊べ、<wbr />交代もすぐ済む。</p>
-          </li>
-          <li class="scene">
-            <h3>老人ホーム</h3>
-            <p>スマホを傾けるだけで<wbr />遊べ、<wbr />少し体も動く。</p>
-          </li>
-        </ol>
+        <h2 id="scenes-title" class="sec-title"><span class="sec-name">遊ぶ場面</span></h2>
+        <p class="scenes-lead">大きな画面が1つあり、<wbr />4人がそろえば遊べる。</p>
+        <dl class="scene-list">
+          <dt>初対面のアイスブレイク</dt>
+          <dd>転んでも、<wbr />みんなで笑える</dd>
+          <dt>飲み会・忘年会</dt>
+          <dd>順番待ちの人は、<wbr />スマホから野次を飛ばす</dd>
+          <dt>文化祭・イベントの展示</dt>
+          <dd>QR を読めば<wbr />すぐ遊べて、<wbr />交代も早い</dd>
+          <dt>老人ホーム</dt>
+          <dd>スマホを傾けるだけ。<wbr />少し体も動く</dd>
+        </dl>
         <img
           class="scenes-crowd"
           src="/src/top/art/crowd-b.webp"
@@ -813,46 +802,17 @@
         />
       </section>
 
-      <section class="sec tech" aria-labelledby="tech-title">
-        <h2 id="tech-title" class="sec-title">
-          <span class="prog only-b">本部より</span><span class="sec-name">しくみ</span>
-        </h2>
-        <ol class="chain">
-          <li class="chain-step">
-            <b>スマホの傾き</b>
-            <span>ブラウザで、<wbr />スマホの傾きを<wbr />0〜90度で読む</span>
-          </li>
-          <li class="chain-step">
-            <b>WebSocket</b>
-            <span>傾きを、<wbr />つないだままの<wbr />WebSocket で送る</span>
-          </li>
-          <li class="chain-step">
-            <b>Cloudflare の<wbr />Durable Objects</b>
-            <span>ルームごとに1つ。<wbr />スマホとスクリーンの<wbr />あいだを中継する</span>
-          </li>
-          <li class="chain-step">
-            <b>スクリーンの<wbr />物理演算</b>
-            <span>Rapier 2D が<wbr />関節のモーターを回し、<wbr />PixiJS で描く</span>
-          </li>
-        </ol>
-        <p class="tech-note">
-          物理演算はスクリーンだけで回す。<wbr />サーバーは<wbr />ゲームの状態を計算しない。
-        </p>
-      </section>
-
-      <footer class="foot" aria-labelledby="foot-title">
-        <h2 id="foot-title" class="sec-title">
-          <span class="prog only-b">閉会</span><span class="sec-name">リンク</span>
-        </h2>
+      <footer class="foot">
         <ul class="links">
-          <li><a href="https://github.com/Tanakee/funyaoji">GitHub のリポジトリ</a></li>
-          <li data-link="topaz" hidden><a href="">Topa'z の作品ページ</a></li>
+          <li><a href="https://github.com/Tanakee/funyaoji">GitHub</a></li>
+          <li data-link="topaz" hidden><a href="">Topa'z</a></li>
+          <li class="for-pc"><a href="/screen">スクリーンを開く</a></li>
         </ul>
-        <div class="start for-pc">
-          <a class="button" href="/screen">スクリーンを開く</a>
-          <p class="note">大きな画面につないだ PC で開いてね</p>
-        </div>
-        <p class="credit">58ハッカソン2026 in 京都工芸繊維大学<wbr />（2026/11/28〜29）の作品</p>
+        <p class="tech-note">
+          <span>しくみ：</span><span>スマホの傾き →</span> <span>WebSocket →</span>
+          <span>Cloudflare の Durable Objects →</span> <span>スクリーンの物理演算（Rapier）</span>
+        </p>
+        <p class="credit">58ハッカソン2026 in 京都工芸繊維大学<wbr />（2026/11/28〜29）</p>
       </footer>
     </main>
     <script type="module" src="/src/top/lp.ts"></script>
