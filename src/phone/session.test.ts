@@ -333,3 +333,15 @@ test("野次専門は、切れても60秒を過ぎてもつなぎ直す", () => 
   expect(events.some((e) => e.type === "connection" && e.state.status === "closed")).toBe(false);
   session.stop();
 });
+
+test("野次は、席に入っていないときだけ送る", () => {
+  const session = startSession("K7Q2", () => {}, { spectator: true });
+  opened[0]!.handlers.onOpen();
+  opened[0]!.handlers.onMessage(JSON.stringify({ type: "spectating" }));
+  expect(session.heckle("cheer")).toBe(true);
+  expect(opened[0]!.sent).toEqual(['{"type":"heckle","stamp":"cheer"}']);
+  opened[0]!.handlers.onMessage(JOINED);
+  expect(session.heckle("go")).toBe(false);
+  expect(opened[0]!.sent).toHaveLength(1);
+  session.stop();
+});

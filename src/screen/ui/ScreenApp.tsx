@@ -4,6 +4,7 @@ import { DebugControls } from "./DebugControls.tsx";
 import { DebugPanel } from "./DebugPanel.tsx";
 import { screenGate } from "./gate.ts";
 import { GateScreen } from "./GateScreen.tsx";
+import { Heckles } from "./Heckles.tsx";
 import { HowTo } from "./HowTo.tsx";
 import { RestartHint } from "./Hud.tsx";
 import { Lobby } from "./Lobby.tsx";
@@ -48,6 +49,7 @@ export function ScreenApp({ session }: { session: ScreenSession }) {
               <span className="finish-label">FINISH</span>
             </div>
           )}
+          <Heckles heckles={view.heckles} />
           <RestartHint view={view} />
           <DebugControls session={session} view={view} />
           {flow.kind === "result" && (

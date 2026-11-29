@@ -44,12 +44,19 @@ export type PhoneState =
   /** つないでいる。joined か queued か rejected を待つ */
   | { kind: "connecting" }
   /** 参加列に並んでいる。満員（full）かプレイ中（playing）。席が空けば、サーバーが joined を送ってくる。reason は最後に届いた queued の理由 */
-  | { kind: "waiting"; reason: "full" | "playing" }
+  | {
+      kind: "waiting";
+      reason: "full" | "playing";
+      /** ルームの進行。野次をプレイ中だけ送れるようにする。サーバーが phase を送るまでは無い */
+      phase?: RoomPhase;
+    }
   /** 野次専門。席が空いても入らない。「参加列に入る」で参加列の後ろにつく */
   | {
       kind: "spectating";
       /** 「参加列に入る」を押して、傾きの許可やサーバーの返事（queued か joined）を待っている */
       joiningQueue: boolean;
+      /** ルームの進行。野次をプレイ中だけ送れるようにする。サーバーが phase を送るまでは無い */
+      phase?: RoomPhase;
     }
   | {
       kind: "joined";
@@ -140,7 +147,9 @@ export function reduce(state: PhoneState, event: PhoneEvent): PhoneState {
     case "tap-watch":
       return state.kind === "ready" ? { kind: "connecting" } : state;
     case "tap-spectate":
-      return state.kind === "waiting" ? { kind: "spectating", joiningQueue: false } : state;
+      return state.kind === "waiting"
+        ? { kind: "spectating", joiningQueue: false, ...watchedPhase(state) }
+        : state;
     case "tap-join-queue":
       return state.kind === "spectating" && !state.joiningQueue
         ? { ...state, joiningQueue: true }
@@ -283,7 +292,7 @@ function onMessage(state: PhoneState, message: PhoneReceived, at: number): Phone
       }
       return state.kind === "waiting" && state.reason === message.reason
         ? state
-        : { kind: "waiting", reason: message.reason };
+        : { kind: "waiting", reason: message.reason, ...watchedPhase(state) };
     case "spectating":
       // 抜けるを押したあと、つなぎ直して野次専門として受け付けられた（session が leave を送り直す）
       if (state.kind === "joined" && state.leaving) {
@@ -293,7 +302,7 @@ function onMessage(state: PhoneState, message: PhoneReceived, at: number): Phone
       if (state.kind !== "connecting" && state.kind !== "waiting" && state.kind !== "joined") {
         return state;
       }
-      return { kind: "spectating", joiningQueue: false };
+      return { kind: "spectating", joiningQueue: false, ...watchedPhase(state) };
     case "room":
       if (state.kind !== "joined") return state;
       return state.link === "rejoining"
@@ -307,6 +316,9 @@ function onMessage(state: PhoneState, message: PhoneReceived, at: number): Phone
           }
         : { ...state, count: message.joints.length };
     case "phase":
+      if (state.kind === "waiting" || state.kind === "spectating") {
+        return { ...state, phase: toRoomPhase(message, undefined, at) };
+      }
       return state.kind === "joined"
         ? {
             ...state,
@@ -333,14 +345,29 @@ function onMessage(state: PhoneState, message: PhoneReceived, at: number): Phone
   }
 }
 
-function toRoomPhase(message: PhaseMessage, joint: Joint, at: number): RoomPhase {
+/** 順番待ちと野次専門のあいだで引き継ぐ、ルームの進行 */
+function watchedPhase(state: PhoneState): { phase?: RoomPhase } {
+  return (state.kind === "waiting" || state.kind === "spectating") && state.phase !== undefined
+    ? { phase: state.phase }
+    : {};
+}
+
+/** 野次を送れるか。プレイ中で、カウントダウンが終わっているとき。now はスマホの performance.now() */
+export function canHeckle(phase: RoomPhase | undefined, now: number): boolean {
+  return (
+    phase?.kind === "playing" && (phase.countdown === undefined || now >= phase.countdown.endsAt)
+  );
+}
+
+/** joint が無いとき（順番待ちと野次専門）は、遅延を引かない */
+function toRoomPhase(message: PhaseMessage, joint: Joint | undefined, at: number): RoomPhase {
   switch (message.phase) {
     case "lobby":
       return { kind: "lobby" };
     case "playing": {
       if (message.countdown === undefined) return { kind: "playing" };
       const { kind, durationMs, remainingMs, delayMs } = message.countdown;
-      const delay = Math.min(MAX_DELAY_MS, Math.max(0, delayMs[joint] ?? 0));
+      const delay = Math.min(MAX_DELAY_MS, Math.max(0, (joint && delayMs[joint]) ?? 0));
       const endsAt = at + remainingMs - delay;
       return endsAt > at
         ? { kind: "playing", countdown: { kind, durationMs, endsAt } }

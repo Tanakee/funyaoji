@@ -204,6 +204,7 @@ describe("seatsOf", () => {
     started: true,
     debug: { enabled: false, autoplay: false },
     audio: { ready: false, muted: false, unavailable: false },
+    heckles: [],
     recreation: { status: "idle" },
     speech: undefined,
     ranking: { status: "idle" },
@@ -2124,6 +2125,36 @@ describe("「はじめる」の前", () => {
     session.begin();
     press("Space");
     expect(session.getSnapshot().flow.kind).not.toBe("lobby");
+    session.dispose();
+  });
+});
+
+describe("野次のスタンプ", () => {
+  it("プレイ中だけ出し、3秒で消す。多すぎたら古いものから消し、プレイが終わったら全部消す", async () => {
+    const session = await open();
+    handlers.onMessage({ type: "heckle", stamp: "cheer" });
+    expect(session.getSnapshot().heckles).toEqual([]);
+
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(session.getSnapshot().flow.kind).toBe("playing");
+    handlers.onMessage({ type: "heckle", stamp: "fall" });
+    const [first] = session.getSnapshot().heckles;
+    expect(first).toMatchObject({ stamp: "fall" });
+    expect(first!.x).toBeGreaterThanOrEqual(0.2);
+    expect(first!.x).toBeLessThanOrEqual(0.8);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(session.getSnapshot().heckles).toEqual([]);
+
+    for (let i = 0; i < 14; i++) handlers.onMessage({ type: "heckle", stamp: "go" });
+    const shown = session.getSnapshot().heckles;
+    expect(shown).toHaveLength(12);
+    expect(shown[0]!.id).toBeGreaterThan(first!.id + 2);
+
+    game.onEnd({ outcome: "fell", distanceM: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.getSnapshot().flow.kind).not.toBe("playing");
+    expect(session.getSnapshot().heckles).toEqual([]);
     session.dispose();
   });
 });

@@ -11,6 +11,7 @@ import {
   type JoinedMessage,
   type LeftMessage,
   type PhaseMessage,
+  type HeckleMessage,
   type QueuedMessage,
   type SpectatingMessage,
   type RejectedMessage,
@@ -21,6 +22,7 @@ import {
   type ServerToScreenMessage,
   type TeamNameMessage,
 } from "../shared/messages.ts";
+import { HECKLE_SERVER_INTERVAL_MS } from "../shared/heckle.ts";
 import { parseMessage } from "../shared/parse.ts";
 import { upgradeStoredPhase, type StoredPhase } from "./stored-phase.ts";
 
@@ -102,6 +104,8 @@ export class Room extends DurableObject<Env> {
    * ストレージに書くと受信のたびに書き込みが増えるので、メモリだけに置く。休止から戻ると空になる
    */
   private readonly lastMessageAt = new WeakMap<WebSocket, number>();
+  /** 接続ごとに、最後に中継した野次の時刻。メモリだけに置く。休止から戻ると空になり、1回多く通ることがある */
+  private readonly lastHeckleAt = new WeakMap<WebSocket, number>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -201,6 +205,9 @@ export class Room extends DurableObject<Env> {
           const reason = queueReason(phase);
           this.log({ event: "queued", reason, hasClientId: clientId !== undefined, queuedAt });
           send(server, { type: "queued", reason } satisfies QueuedMessage);
+          // 野次をプレイ中だけ送れるように、列のスマホにも phase を送る
+          const replay = phaseToReplay(phase, countdownEndsAt);
+          if (replay !== undefined) send(server, replay);
           await this.scheduleReservationCheck(reservations);
         }
       }
@@ -240,6 +247,7 @@ export class Room extends DurableObject<Env> {
     } satisfies Attachment);
     this.log({ event: "spectating", hasClientId: clientId !== undefined });
     send(ws, { type: "spectating" } satisfies SpectatingMessage);
+    await this.sendSavedPhase(ws);
     if (vacated) {
       this.broadcastRoom(roomCode);
       await this.admitQueuedFromStorage();
@@ -541,25 +549,31 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  /** 参加列に並んでいるスマホから届いたもの。受け付けるのは leave と spectate だけで、ほかは捨てる */
+  /** 参加列に並んでいるスマホから届いたもの。受け付けるのは leave・spectate・heckle だけで、ほかは捨てる */
   private async receiveFromQueued(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    const type = parseMessage(PhoneToServerMessage, message)?.type;
-    if (type === "leave") {
+    const received = parseMessage(PhoneToServerMessage, message);
+    if (received?.type === "leave") {
       await this.leave(ws, undefined);
-    } else if (type === "spectate") {
+    } else if (received?.type === "heckle") {
+      await this.heckle(ws, received);
+    } else if (received?.type === "spectate") {
       // 参加列を抜けて、野次専門になる。列の位置はとっておかない
       const { queuedAt: _, ...rest } = queuedAttachment(ws);
       ws.serializeAttachment({ ...rest, spectator: true } satisfies Attachment);
       this.log({ event: "spectating", hasClientId: rest.clientId !== undefined, fromQueue: true });
       send(ws, { type: "spectating" } satisfies SpectatingMessage);
+      await this.sendSavedPhase(ws);
     }
   }
 
-  /** 野次専門のスマホから届いたもの。受け付けるのは leave と join-queue だけで、ほかは捨てる */
+  /** 野次専門のスマホから届いたもの。受け付けるのは leave・join-queue・heckle だけで、ほかは捨てる */
   private async receiveFromSpectator(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    const type = parseMessage(PhoneToServerMessage, message)?.type;
+    const received = parseMessage(PhoneToServerMessage, message);
+    const type = received?.type;
     if (type === "leave") {
       await this.leave(ws, undefined);
+    } else if (received?.type === "heckle") {
+      await this.heckle(ws, received);
     } else if (type === "join-queue") {
       // 参加列の後ろにつく。席が空いていて列に誰もいなければ、そのまま席に入る
       const { spectator: _, ...rest } = spectatorAttachment(ws);
@@ -571,9 +585,38 @@ export class Room extends DurableObject<Env> {
         const reason = queueReason(phase);
         this.log({ event: "queued", reason, hasClientId: rest.clientId !== undefined, queuedAt });
         send(ws, { type: "queued", reason } satisfies QueuedMessage);
+        await this.sendSavedPhase(ws);
         await this.scheduleReservationCheck();
       }
     }
+  }
+
+  /**
+   * 野次のスタンプを、スクリーンに中継する。誰が送ったかは付けない。
+   * 送れるのはプレイ中（カウントダウンが終わってから）だけ。同じ接続から HECKLE_SERVER_INTERVAL_MS より短い間隔で届いたものは捨てる
+   */
+  private async heckle(ws: WebSocket, message: HeckleMessage): Promise<void> {
+    const now = Date.now();
+    const last = this.lastHeckleAt.get(ws);
+    if (last !== undefined && now - last < HECKLE_SERVER_INTERVAL_MS) return;
+    const [storedPhase, countdownEndsAt] = await Promise.all([
+      this.ctx.storage.get<StoredPhase>(PHASE_KEY),
+      this.ctx.storage.get<number>(COUNTDOWN_ENDS_AT_KEY),
+    ]);
+    if (upgradeStoredPhase(storedPhase)?.phase !== "playing") return;
+    if (countdownEndsAt !== undefined && now < countdownEndsAt) return;
+    this.lastHeckleAt.set(ws, now);
+    this.sendToScreens({ type: "heckle", stamp: message.stamp } satisfies HeckleMessage);
+  }
+
+  /** 保持している phase を送る。カウントダウンの残りは計算し直す */
+  private async sendSavedPhase(ws: WebSocket): Promise<void> {
+    const [storedPhase, countdownEndsAt] = await Promise.all([
+      this.ctx.storage.get<StoredPhase>(PHASE_KEY),
+      this.ctx.storage.get<number>(COUNTDOWN_ENDS_AT_KEY),
+    ]);
+    const replay = phaseToReplay(upgradeStoredPhase(storedPhase), countdownEndsAt);
+    if (replay !== undefined) send(ws, replay);
   }
 
   /** 抜けるを受け付ける。joint が無いのは、参加列に並んでいたか、野次専門のスマホ。位置を予約しない */
@@ -620,6 +663,8 @@ export class Room extends DurableObject<Env> {
         this.log({ event: "phase", phase: received.phase });
         this.sendToPhones(received);
         await this.onPhaseForQueue(received);
+        // 野次をプレイ中だけ送れるように、列と野次専門のスマホにも送る
+        for (const ws of this.watchingPhones()) send(ws, received);
         break;
       case "howto":
         void this.ctx.storage.put(HOWTO_KEY, received);
@@ -889,17 +934,8 @@ export class Room extends DurableObject<Env> {
       returning,
     });
     send(ws, { type: "joined", joint } satisfies JoinedMessage);
-    if (phase?.phase === "playing" && phase.countdown !== undefined) {
-      const remaining = (countdownEndsAt ?? 0) - Date.now();
-      send(
-        ws,
-        remaining > 0
-          ? { ...phase, countdown: { ...phase.countdown, remainingMs: Math.round(remaining) } }
-          : { type: "phase", phase: "playing", mode: phase.mode, input: phase.input },
-      );
-    } else if (phase !== undefined) {
-      send(ws, phase);
-    }
+    const replay = phaseToReplay(phase, countdownEndsAt);
+    if (replay !== undefined) send(ws, replay);
     if (howto !== undefined) {
       // 前の人が押した準備OK を、新しく席に入った人に引き継がない。スクリーンは、席に入ったのが同じスマホか分からない
       if (!returning && howto.ready.includes(joint)) {
@@ -951,6 +987,11 @@ export class Room extends DurableObject<Env> {
   /** 関節を持つ、接続中のスマホ。閉じかけ・閉じた接続と、departed の接続、列と野次専門のスマホは除く */
   private openPhones(closing?: WebSocket): WebSocket[] {
     return this.openSockets(closing, "phone").filter((ws) => phoneKind(ws) === "seated");
+  }
+
+  /** 参加列に並んでいるか野次専門の、接続中のスマホ */
+  private watchingPhones(): WebSocket[] {
+    return this.openSockets(undefined, "phone").filter((ws) => phoneKind(ws) !== "seated");
   }
 
   /** 参加列に並んでいる、接続中のスマホ。前（queuedAt が小さい順）から並べる */
@@ -1028,6 +1069,21 @@ function isScreen(ws: WebSocket): boolean {
 function isQueued(ws: WebSocket): boolean {
   const attachment = ws.deserializeAttachment() as Attachment | null;
   return attachment?.role === "phone" && attachment.queuedAt !== undefined;
+}
+
+/**
+ * あとからつないだスマホに送り直す phase。カウントダウンの残りは、保存した終了時刻から計算し直す。
+ * 残りが無ければ、countdown を省いた playing にする
+ */
+function phaseToReplay(
+  phase: PhaseMessage | undefined,
+  countdownEndsAt: number | undefined,
+): PhaseMessage | undefined {
+  if (phase?.phase !== "playing" || phase.countdown === undefined) return phase;
+  const remaining = (countdownEndsAt ?? 0) - Date.now();
+  return remaining > 0
+    ? { ...phase, countdown: { ...phase.countdown, remainingMs: Math.round(remaining) } }
+    : { type: "phase", phase: "playing", mode: phase.mode, input: phase.input };
 }
 
 /** 参加列で待っている理由。プレイ中（カウントダウンを含む）なら playing、それ以外は満員なので full */
