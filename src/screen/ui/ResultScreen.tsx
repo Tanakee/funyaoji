@@ -88,6 +88,9 @@ export function ResultScreen({
             <kbd>Space</kbd>でもう一度
           </>
         )}
+        <button type="button" className="result-hint-lobby" onClick={() => session.backToLobby()}>
+          <kbd>↑↓←→</kbd>種目を変える
+        </button>
       </p>
       {view.debug.enabled && (
         <button

@@ -793,6 +793,40 @@ describe("ScreenSession", () => {
     session.dispose();
   });
 
+  it("結果の画面の ↑ ↓ ← → は、同じ4人のままロビーに戻って札を変える。次のスタートは新しい種目で遊び方から", async () => {
+    const session = await open();
+    room(["rightHip", "leftHip", "rightKnee", "leftKnee"]);
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    game.onEnd({ outcome: "fell", distanceM: 1 });
+    expect(session.getSnapshot().flow.kind).toBe("result");
+
+    press("ArrowDown");
+    expect(session.getSnapshot().flow.kind).toBe("lobby");
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    expect(session.getSnapshot().joints).toHaveLength(4);
+    press("Space");
+    expect(session.getSnapshot().flow.kind).toBe("howto");
+    session.dispose();
+  });
+
+  it("結果の画面の「種目を変える」は、札を変えずにロビーに戻る。結果のほかでは何もしない", async () => {
+    const session = await open();
+    room(["rightHip", "leftHip", "rightKnee", "leftKnee"]);
+    session.backToLobby();
+    expect(session.getSnapshot().flow.kind).toBe("lobby");
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    session.backToLobby();
+    expect(session.getSnapshot().flow.kind).not.toBe("lobby");
+    game.onEnd({ outcome: "fell", distanceM: 1 });
+    session.backToLobby();
+    expect(session.getSnapshot().flow.kind).toBe("lobby");
+    expect(session.getSnapshot().mode).toBe("normal");
+    expect(session.getSnapshot().joints).toHaveLength(4);
+    session.dispose();
+  });
+
   it("札のクリックの種目と難しさ。同じ種目を選び直しても難しさは変えず、障害物競走ではもっとふにゃふにゃを選べない", async () => {
     const session = await open();
     session.setDifficulty("floppy");

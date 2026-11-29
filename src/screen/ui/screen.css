@@ -1514,6 +1514,20 @@ html[data-debug] .result-screen {
   font-size: calc(24 * var(--u));
   font-weight: 900;
 }
+/* 結果の画面からロビーに戻って種目を変える。キーの案内と同じ見た目で、押してもよい */
+.result-hint-lobby {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  margin-left: calc(10 * var(--u));
+  padding: 0 0 0 calc(20 * var(--u));
+  border: 0;
+  border-left: calc(2 * var(--u)) solid var(--color-ink);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
 .result-screen .debug-button--start {
   position: absolute;
   left: calc(var(--safe-x) + 300 * var(--u));
