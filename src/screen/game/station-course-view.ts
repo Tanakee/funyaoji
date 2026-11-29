@@ -1,7 +1,7 @@
 // 駅の縁石と階段。当たり判定の上端から、画面の手前だけに奥行きを付ける
 import { Container, Graphics, type Text } from "pixi.js";
 import { BACKDROP_COLORS } from "./backdrop.ts";
-import { landmarks, type Block } from "./course.ts";
+import { landmarks, stepOutline, type Block } from "./course.ts";
 import { COURSE_ART, type CourseView } from "./course-view.ts";
 
 const CM = 100;
@@ -15,46 +15,70 @@ function isSill(step: Block, steps: readonly Block[]): boolean {
   return !steps.some((other) => other !== step && (touches(other, step) || touches(step, other)));
 }
 
-function drawStep(art: Graphics, step: Block, previousHeight: number, sill: boolean): void {
-  const x = step.x * CM;
+function drawStep(
+  art: Graphics,
+  course: readonly Block[],
+  step: Block,
+  previousHeight: number,
+  sill: boolean,
+): void {
   const w = step.width * CM;
   const h = step.height * CM;
   const depth = (sill ? beamDepthM : matDepthM) * CM;
   const dx = depth * lean;
-  const frontY = h - depth;
+  const outline = stepOutline(course, step).map(([x, y]) => [x * CM, y * CM] as const);
+  const topEdges = outline
+    .map((a, i) => ({ a, b: outline[(i + 1) % outline.length]! }))
+    .filter(({ a, b }) => a[0] > b[0]);
 
-  art.poly([x, h, x + w, h, x + w + dx, frontY, x + dx, frontY]).fill(face);
-  // 上面の網点は段差に、手前の面の網点は階段に入れる
-  if (sill) {
-    for (let row = 1; (row * dotPitch) / 2 < depth - dotRadius; row++) {
-      const d = (row * dotPitch) / 2;
-      const shift = row % 2 === 0 ? 2 : 2 + dotPitch / 2;
-      for (let offset = shift; offset < w - dotRadius; offset += dotPitch) {
-        art.circle(x + offset + d * lean, h - d, dotRadius);
+  for (const {
+    a: [ax, ay],
+    b: [bx, by],
+  } of topEdges) {
+    art.poly([ax, ay, bx, by, bx + dx, by - depth, ax + dx, ay - depth]).fill(face);
+    // 段差の上と斜めの面に網点を入れる
+    if (sill) {
+      for (let row = 1; (row * dotPitch) / 2 < depth - dotRadius; row++) {
+        const d = (row * dotPitch) / 2;
+        const shift = row % 2 === 0 ? 2 : 2 + dotPitch / 2;
+        for (let offset = shift; offset < ax - bx - dotRadius; offset += dotPitch) {
+          const y = by + ((ay - by) * offset) / (ax - bx);
+          art.circle(bx + offset + d * lean, y - d, dotRadius);
+        }
       }
+      art.fill({ color: ink, alpha: 0.4 });
     }
-    art.fill({ color: ink, alpha: 0.4 });
   }
+
+  const [x, leftY] = outline.at(-1)!;
   const exposedFrom = previousHeight * CM;
-  if (h > exposedFrom) {
-    art.poly([x, exposedFrom, x, h, x + dx, frontY, x + dx, exposedFrom - depth]).fill(inkSoft);
+  if (x === outline[0]![0] && leftY > exposedFrom) {
+    art
+      .poly([x, exposedFrom, x, leftY, x + dx, leftY - depth, x + dx, exposedFrom - depth])
+      .fill(inkSoft);
   }
-  art.rect(x + dx, -depth, w, h).fill(inkSoft);
+  art.poly(outline.flatMap(([x, y]) => [x + dx, y - depth])).fill(inkSoft);
   if (!sill) {
     // 点を面の内側に収め、隣の段との継ぎ目からはみ出さないようにする
+    const slopes = topEdges.filter(({ a, b }) => a[1] !== b[1]);
     for (let row = 0; (row * dotPitch) / 2 + 2 < h - dotRadius; row++) {
-      const y = -depth + 2 + (row * dotPitch) / 2;
+      const y = 2 + (row * dotPitch) / 2;
       const shift = row % 2 === 0 ? 0 : dotPitch / 2;
       for (let offset = 2 + shift; offset < w - dotRadius; offset += dotPitch) {
-        art.circle(x + dx + offset, y, dotRadius);
+        const cx = outline[0]![0] + offset;
+        const inside = slopes.every(({ a: [ax, ay], b: [bx, by] }) => {
+          const cross = (bx - ax) * (y - ay) - (by - ay) * (cx - ax);
+          return cross >= dotRadius * Math.hypot(bx - ax, by - ay);
+        });
+        if (inside) art.circle(cx + dx, y - depth, dotRadius);
       }
     }
     art.fill({ color: ink, alpha: 0.6 });
   }
-  art
-    .moveTo(x, h)
-    .lineTo(x + w, h)
-    .stroke({ width: 0.7, color: ink });
+  for (const { a, b } of topEdges) {
+    art.moveTo(...a).lineTo(...b);
+  }
+  art.stroke({ width: 0.7, color: ink });
 }
 
 export function createStationCourseView(
@@ -95,6 +119,7 @@ export function createStationCourseView(
         const previous = steps[i + 1];
         drawStep(
           art,
+          blocks,
           step,
           previous && touches(previous, step) ? previous.height : 0,
           isSill(step, steps),

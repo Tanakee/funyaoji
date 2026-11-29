@@ -8,6 +8,7 @@ import {
   hurdleParts,
   landmarks,
   STAIR,
+  stepBevels,
   type Block,
   type HurdlePart,
   type HurdlePose,
@@ -62,19 +63,6 @@ export interface Box {
   x1: number;
   y0: number;
   y1: number;
-}
-
-/** 箱を、横（x0〜x1）・高さ（y0〜y1）の面と、手前への奥行き（d）で描く。単位は cm、上が +y */
-function boxFaces({ x0, x1, y0, y1 }: Box, d: number) {
-  const dx = d * COURSE_ART.lean;
-  const dy = -d;
-  return {
-    top: [x0, y1, x1, y1, x1 + dx, y1 + dy, x0 + dx, y1 + dy],
-    left: [x0, y0, x0, y1, x0 + dx, y1 + dy, x0 + dx, y0 + dy],
-    front: { x: x0 + dx, y: y0 + dy, w: x1 - x0, h: y1 - y0 },
-    dx,
-    dy,
-  };
 }
 
 /**
@@ -142,25 +130,51 @@ export function matStacks(course: readonly Block[]): Box[] {
   return mats;
 }
 
-function drawMat(g: Graphics, box: Box): void {
+/** 段と上の角が重なる所だけ、マットの角も同じだけ落とす。単位は cm */
+export function matOutline(course: readonly Block[], { x0, x1, y0, y1 }: Box): Point[] {
+  const matches = (a: number, cm: number) => Math.abs(a - cm / CM) < 1e-9;
+  const steps = course.filter((b) => b.kind === "step" && matches(b.height, y1));
+  const leftStep = steps.find((b) => matches(b.x, x0));
+  const rightStep = steps.find((b) => matches(b.x + b.width, x1));
+  const left = leftStep && stepBevels(course, leftStep).left;
+  const right = rightStep && stepBevels(course, rightStep).right;
+  const corners: Point[] = [
+    [x0, y0],
+    [x1, y0],
+  ];
+  if (right) corners.push([x1, y1 - right.drop * CM]);
+  corners.push([x1 - (right?.run ?? 0) * CM, y1], [x0 + (left?.run ?? 0) * CM, y1]);
+  if (left) corners.push([x0, y1 - left.drop * CM]);
+  return corners;
+}
+
+function drawMat(g: Graphics, box: Box, corners: readonly Point[]): void {
   const { face, inkSoft } = BACKDROP_COLORS;
-  const { top, left, front, dx, dy } = boxFaces(box, COURSE_ART.matDepthM * CM);
-  g.poly(top).fill(face);
-  dots(g, top, 0.6);
+  const [dx, dy] = depthOffset(COURSE_ART.matDepthM * CM);
   const inset = 1.4;
-  g.moveTo(box.x0 + inset, box.y1 - inset * 0.5)
-    .lineTo(box.x0 + dx + inset, box.y1 + dy + inset)
-    .lineTo(box.x1 + dx - inset, box.y1 + dy + inset)
-    .lineTo(box.x1 - inset, box.y1 - inset * 0.5)
-    .stroke({ width: 0.9, color: face });
-  g.poly(top).stroke(OUTLINE);
-  g.poly(left).fill(inkSoft).stroke(OUTLINE);
-  g.rect(front.x, front.y, front.w, front.h).fill(inkSoft);
-  for (const t of [0.25, 0.75]) {
-    const cx = front.x + front.w * t;
-    g.rect(cx - 3, front.y + front.h * 0.3, 6, front.h * 0.4).fill(face);
+  for (const [i, [ax, ay]] of corners.entries()) {
+    const [bx, by] = corners[(i + 1) % corners.length]!;
+    if ((by - ay) * dx - (bx - ax) * dy >= 0) continue;
+    const side = [ax, ay, bx, by, bx + dx, by + dy, ax + dx, ay + dy];
+    g.poly(side).fill(ax === bx ? inkSoft : face);
+    if (ax !== bx) dots(g, side, 0.6);
+    if (ay === by) {
+      g.moveTo(bx + inset, by - inset * 0.5)
+        .lineTo(bx + dx + inset, by + dy + inset)
+        .lineTo(ax + dx - inset, ay + dy + inset)
+        .lineTo(ax - inset, ay - inset * 0.5)
+        .stroke({ width: 0.9, color: face });
+    }
+    g.poly(side).stroke(OUTLINE);
   }
-  g.rect(front.x, front.y, front.w, front.h).stroke(OUTLINE);
+  const front = corners.flatMap(([x, y]) => [x + dx, y + dy]);
+  g.poly(front).fill(inkSoft);
+  const height = box.y1 - box.y0;
+  for (const t of [0.25, 0.75]) {
+    const cx = box.x0 + dx + (box.x1 - box.x0) * t;
+    g.rect(cx - 3, box.y0 + dy + height * 0.3, 6, height * 0.4).fill(face);
+  }
+  g.poly(front).stroke(OUTLINE);
 }
 
 type Point = readonly [number, number];
@@ -274,7 +288,7 @@ function drawHurdle(g: Graphics, b: Block, pose: HurdlePose): void {
 
 /** 地面に落とす、網点の薄い影。障害物の奥行きの右に置く */
 function drawShadow(g: Graphics, box: Box, depth: number): void {
-  const { dx, dy } = boxFaces(box, depth);
+  const [dx, dy] = depthOffset(depth);
   const s = (box.y1 - box.y0) * COURSE_ART.shadowReach;
   dots(g, [box.x1, 0, box.x1 + s, 0, box.x1 + s + dx, dy, box.x1 + dx, dy], COURSE_ART.shadowAlpha);
 }
@@ -375,7 +389,7 @@ export function createCourseView(label: Label): CourseView {
       const mats = matStacks(course);
       for (const mat of mats) if (mat.y0 === 0) drawShadow(art, mat, COURSE_ART.matDepthM * CM);
       // 下の層から描き、上の層の横と手前の面で、下の層の上の面を隠す
-      for (const mat of mats) drawMat(art, mat);
+      for (const mat of mats) drawMat(art, mat, matOutline(course, mat));
       marks = landmarks(course);
       buildSigns();
     },
