@@ -1,4 +1,4 @@
-// 足元の影の形（docs/screens.md の「足元の影」）。物理の足の当たり判定の横の範囲に、足元の面の高さで置く。DOM にも PixiJS にも依存しない
+// 足の当たり判定と足元の面から、影の範囲と濃さを求める（docs/screens.md の「足元の影」）
 import { PART_SHAPES, type Pose } from "./body.ts";
 import { floorHeightAt, hurdleParts, type Block, type HurdlePose } from "./course.ts";
 
@@ -12,14 +12,10 @@ export function parseFootShadow(search: string): FootShadowStyle {
 export const FOOT_SHADOW = {
   // 影を地面の手前に伸ばす奥行き（m）
   depthM: 0.1,
-  // a・b の影が消える足裏の高さ（m）
+  // 影が消える足裏の高さ（m）
   fadeHeightM: 0.35,
-  // c の影が見える足裏の高さの上限（m）
-  contactHeightM: 0.08,
-  // a の影が消える直前の幅と奥行きの倍率
+  // 影が消える直前の幅の倍率
   minScale: 0.55,
-  // 網点の不透明度
-  alpha: 0.55,
 } as const;
 
 type PlacedHurdle = { block: Block; pose: HurdlePose };
@@ -69,7 +65,7 @@ export function surfaceHeightAt(
   return surfaceY;
 }
 
-/** 影の横幅と接地面の高さ（m）、濃さ（0〜1）、中心からの幅と奥行きの倍率 */
+/** 縮める前の影の横の範囲と接地面の高さ（m）、濃さ（0〜1）、幅の倍率 */
 export interface FootShadowShape {
   x0: number;
   x1: number;
@@ -83,6 +79,8 @@ export function footShadow(
   course: readonly Block[],
   hurdles: readonly PlacedHurdle[],
   style: FootShadowStyle,
+  /** 高さに対して影が右に伸びる割合（障害物の影と同じ値を渡す） */
+  reach: number,
 ): FootShadowShape | undefined {
   if (style === "off" || foot?.kind !== "box") return undefined;
   const { x0, x1, y0: bottomY } = boxBounds(foot, shin);
@@ -92,9 +90,12 @@ export function footShadow(
     surfaceY = Math.max(surfaceY, surfaceHeightAt(course, hurdles, x, bottomY));
   }
   const height = Math.max(0, bottomY - surfaceY);
-  const fadeHeight = style === "c" ? FOOT_SHADOW.contactHeightM : FOOT_SHADOW.fadeHeightM;
-  const strength = Math.max(0, 1 - height / fadeHeight);
+  const strength = 1 - height / FOOT_SHADOW.fadeHeightM;
   if (strength <= 0.02) return undefined;
-  const scale = style === "a" ? FOOT_SHADOW.minScale + (1 - FOOT_SHADOW.minScale) * strength : 1;
+  const scale = FOOT_SHADOW.minScale + (1 - FOOT_SHADOW.minScale) * strength;
+  if (style === "a") {
+    const shift = reach * height;
+    return { x0: x0 + shift, x1: x1 + reach * (2 * foot.hh) + shift, surfaceY, strength, scale };
+  }
   return { x0, x1, surfaceY, strength, scale };
 }
