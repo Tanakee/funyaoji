@@ -12,3 +12,9 @@ export function normalizeRoomCode(code: string): string {
 export function isRoomCode(code: string): boolean {
   return ROOM_CODE_PATTERN.test(code);
 }
+
+/**
+ * 切れたスマホが、つなぎ直して同じ席（関節）に戻れる時間（docs/game.md の「切断と、つなぎ直し」）。
+ * サーバーは関節をこのあいだ予約し、スクリーンはこのあいだ待ち、スマホはこのあいだつなぎ直す
+ */
+export const RECONNECT_GRACE_MS = 10_000;

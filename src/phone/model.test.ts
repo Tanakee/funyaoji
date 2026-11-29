@@ -464,14 +464,14 @@ describe("reduce", () => {
 });
 
 describe("reconnectRemainingSeconds", () => {
-  it("60秒から1秒ごとに減り、切り上げる", () => {
-    expect(reconnectRemainingSeconds(0, 0)).toBe(60);
-    expect(reconnectRemainingSeconds(0, 1)).toBe(60);
-    expect(reconnectRemainingSeconds(0, 1_000)).toBe(59);
-    expect(reconnectRemainingSeconds(0, 59_001)).toBe(1);
+  it("10秒から1秒ごとに減り、切り上げる", () => {
+    expect(reconnectRemainingSeconds(0, 0)).toBe(10);
+    expect(reconnectRemainingSeconds(0, 1)).toBe(10);
+    expect(reconnectRemainingSeconds(0, 1_000)).toBe(9);
+    expect(reconnectRemainingSeconds(0, 9_001)).toBe(1);
   });
-  it("60秒を過ぎたら 0 のまま", () => {
-    expect(reconnectRemainingSeconds(0, 60_000)).toBe(0);
+  it("10秒を過ぎたら 0 のまま", () => {
+    expect(reconnectRemainingSeconds(0, 10_000)).toBe(0);
     expect(reconnectRemainingSeconds(0, 90_000)).toBe(0);
   });
 });

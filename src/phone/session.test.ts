@@ -173,10 +173,10 @@ function joinThenDrop() {
   return { events, stop: () => session.stop(), closed };
 }
 
-test("60秒たっても戻れなければ閉じる。そのあとはトランスポートを開かない", () => {
+test("10秒たっても戻れなければ閉じる。そのあとはトランスポートを開かない", () => {
   const { stop, closed } = joinThenDrop();
-  // 開かないトランスポートは LIVENESS_TIMEOUT_MS で切れる
-  vi.advanceTimersByTime(59_999);
+  // 1秒後に開き始めたトランスポートは開かず、LIVENESS_TIMEOUT_MS（10秒）で切れる。そのときには10秒を過ぎている
+  vi.advanceTimersByTime(10_999);
   expect(closed()).toBe(false);
   vi.advanceTimersByTime(1);
   expect(closed()).toBe(true);
@@ -186,17 +186,17 @@ test("60秒たっても戻れなければ閉じる。そのあとはトランス
   stop();
 });
 
-test("60秒より前に開き始めたトランスポートは、60秒で切らずに結果を待つ", () => {
+test("10秒より前に開き始めたトランスポートは、10秒で切らずに結果を待つ", () => {
   const { stop, closed } = joinThenDrop();
-  // 8回目は55秒に開き始める
+  // 3回目は7秒に開き始める
   vi.advanceTimersByTime(1_000);
-  for (const [i, delay] of [2_000, 4_000, 8_000, 10_000, 10_000, 10_000, 10_000].entries()) {
+  for (const [i, delay] of [2_000, 4_000].entries()) {
     opened[i + 1]!.handlers.onClose({ code: 1006, reason: "" });
     vi.advanceTimersByTime(delay);
   }
   const last = opened.at(-1)!;
-  expect(opened).toHaveLength(9);
-  vi.advanceTimersByTime(5_500); // 60.5秒
+  expect(opened).toHaveLength(4);
+  vi.advanceTimersByTime(3_500); // 10.5秒
   expect(last.closed).toBe(false);
   expect(closed()).toBe(false);
   last.handlers.onOpen();
@@ -205,14 +205,14 @@ test("60秒より前に開き始めたトランスポートは、60秒で切ら�
   stop();
 });
 
-test("参加していたスマホが、つなぎ直して列に並べられたら、60秒で諦めずに列で待つ", () => {
+test("参加していたスマホが、つなぎ直して列に並べられたら、10秒で諦めずに列で待つ", () => {
   const { stop, closed } = joinThenDrop();
   vi.advanceTimersByTime(1_000);
-  for (const [i, delay] of [2_000, 4_000, 8_000, 10_000, 10_000, 10_000, 10_000].entries()) {
+  for (const [i, delay] of [2_000, 4_000].entries()) {
     opened[i + 1]!.handlers.onClose({ code: 1006, reason: "" });
     vi.advanceTimersByTime(delay);
   }
-  vi.advanceTimersByTime(5_500); // 60.5秒
+  vi.advanceTimersByTime(3_500); // 10.5秒
   const last = opened.at(-1)!;
   last.handlers.onOpen();
   last.handlers.onMessage(JSON.stringify({ type: "queued", reason: "full" }));
@@ -226,22 +226,22 @@ test("参加していたスマホが、つなぎ直して列に並べられた�
   // 列で待つあいだに切れても、つなぎ直す
   last.handlers.onClose({ code: 1006, reason: "" });
   vi.advanceTimersByTime(1_000);
-  expect(opened).toHaveLength(10);
+  expect(opened).toHaveLength(5);
   expect(closed()).toBe(false);
   stop();
 });
 
-test("60秒より前に開き始めたトランスポートが失敗したら、すぐ閉じる", () => {
+test("10秒より前に開き始めたトランスポートが失敗したら、すぐ閉じる", () => {
   const { stop, closed } = joinThenDrop();
   vi.advanceTimersByTime(1_000);
-  for (const [i, delay] of [2_000, 4_000, 8_000, 10_000, 10_000, 10_000, 10_000].entries()) {
+  for (const [i, delay] of [2_000, 4_000].entries()) {
     opened[i + 1]!.handlers.onClose({ code: 1006, reason: "" });
     vi.advanceTimersByTime(delay);
   }
-  vi.advanceTimersByTime(5_500); // 60.5秒
+  vi.advanceTimersByTime(3_500); // 10.5秒
   opened.at(-1)!.handlers.onClose({ code: 1006, reason: "" });
   expect(closed()).toBe(true);
-  expect(opened).toHaveLength(9);
+  expect(opened).toHaveLength(4);
   stop();
 });
 

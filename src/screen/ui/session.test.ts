@@ -473,7 +473,7 @@ describe("ScreenSession", () => {
         showName: true,
         moveName: true,
         ready: false,
-        state: { kind: "reserved", remainingSec: 60 },
+        state: { kind: "reserved", remainingSec: 10 },
       });
       expect(session.getSnapshot().absent).toEqual({});
       await vi.advanceTimersByTimeAsync(HOWTO_AUTO_ADVANCE_MS + 100);
@@ -671,21 +671,21 @@ describe("ScreenSession", () => {
     expect(session.getSnapshot().reserved).toEqual({});
     expect(setSeats.mock.lastCall?.[0].leftKnee.state).toEqual({ kind: "empty" });
     room([]);
-    expect(session.getSnapshot().reserved).toEqual({ rightHip: 60 });
+    expect(session.getSnapshot().reserved).toEqual({ rightHip: 10 });
     session.dispose();
   });
 
-  it("ロビーで抜けた席は予約中になり、60秒で空席に戻る", async () => {
+  it("ロビーで抜けた席は予約中になり、10秒で空席に戻る", async () => {
     const session = await open();
     await vi.advanceTimersByTimeAsync(90);
     room(["leftKnee"]);
     room([]);
-    expect(session.getSnapshot().reserved).toEqual({ leftKnee: 60 });
+    expect(session.getSnapshot().reserved).toEqual({ leftKnee: 10 });
     expect(setSeats.mock.lastCall?.[0].leftKnee.state).toEqual({
       kind: "reserved",
-      remainingSec: 60,
+      remainingSec: 10,
     });
-    await vi.advanceTimersByTimeAsync(59_000);
+    await vi.advanceTimersByTimeAsync(9_000);
     expect(session.getSnapshot().reserved).toEqual({ leftKnee: 1 });
     await vi.advanceTimersByTimeAsync(1_000);
     expect(session.getSnapshot().reserved).toEqual({});
@@ -1593,7 +1593,7 @@ describe("ScreenSession", () => {
     room(FOUR);
     session.start();
     room(FOUR.filter((joint) => joint !== "leftKnee"));
-    expect(session.getSnapshot().reserved).toEqual({ leftKnee: 60 });
+    expect(session.getSnapshot().reserved).toEqual({ leftKnee: 10 });
     expect(session.getSnapshot().howtoRemainingSec).toBe(30);
     expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
     vi.mocked(createRoom).mockResolvedValueOnce("WXYZ");
@@ -2146,13 +2146,13 @@ describe("ScreenSession", () => {
 
       expect(session.getSnapshot().flow.kind).toBe("playing");
       expect(inputs().leftKnee).toBe(0);
-      expect(session.getSnapshot().absent).toEqual({ leftKnee: 60 });
+      expect(session.getSnapshot().absent).toEqual({ leftKnee: 10 });
     });
 
-    it("60秒のうちに戻れば、プレイを続け、tilt が効く", async () => {
+    it("10秒のうちに戻れば、プレイを続け、tilt が効く", async () => {
       const session = await startPlaying();
       room(FOUR.filter((j) => j !== "leftKnee"));
-      await vi.advanceTimersByTimeAsync(59_000);
+      await vi.advanceTimersByTimeAsync(9_000);
       room(FOUR);
       await vi.advanceTimersByTimeAsync(5_000);
       handlers.onMessage({ type: "tilt", joint: "leftKnee", seq: 3, angle: 45 });
@@ -2163,11 +2163,11 @@ describe("ScreenSession", () => {
       expect(calls).not.toContain("stop");
     });
 
-    it("60秒たっても戻らなければ、ゲームを止め、距離だけの切断の結果を出す", async () => {
+    it("10秒たっても戻らなければ、ゲームを止め、距離だけの切断の結果を出す", async () => {
       stopDistance = 4.5;
       const session = await startPlaying();
       room(FOUR.filter((j) => j !== "leftKnee"));
-      await vi.advanceTimersByTimeAsync(59_000);
+      await vi.advanceTimersByTimeAsync(9_000);
       expect(session.getSnapshot().flow.kind).toBe("playing");
       // 残り秒数は 100ms ごとに数え直すので、1秒ぶん以内のずれは許す
       expect(session.getSnapshot().absent.leftKnee).toBeLessThanOrEqual(2);
@@ -2203,7 +2203,7 @@ describe("ScreenSession", () => {
     it("プレイ中にやり直すと、同じ4人でカウントダウンになり、待ちは数え直す", async () => {
       const session = await startPlaying();
       room(FOUR.filter((j) => j !== "leftKnee"));
-      await vi.advanceTimersByTimeAsync(40_000);
+      await vi.advanceTimersByTimeAsync(5_000);
       calls.length = 0;
       press("KeyR");
 
@@ -2214,8 +2214,8 @@ describe("ScreenSession", () => {
         players: FOUR,
       });
       expect(calls).toEqual(["reset"]);
-      expect(session.getSnapshot().absent).toEqual({ leftKnee: 60 });
-      await vi.advanceTimersByTimeAsync(1_500 + 30_000);
+      expect(session.getSnapshot().absent).toEqual({ leftKnee: 10 });
+      await vi.advanceTimersByTimeAsync(1_500 + 3_000);
       expect(session.getSnapshot().flow.kind).toBe("playing");
     });
 
@@ -2315,7 +2315,7 @@ describe("ScreenSession", () => {
     expect(session.getSnapshot()).toMatchObject({
       flow: { kind: "playing", players: FOUR },
       startLabel: "GO!",
-      absent: { leftKnee: 58 },
+      absent: { leftKnee: 8 },
     });
     await vi.advanceTimersByTimeAsync(GO_DISPLAY_MS - 1);
     expect(session.getSnapshot().startLabel).toBe("GO!");
