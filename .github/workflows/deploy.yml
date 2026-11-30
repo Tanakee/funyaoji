@@ -63,7 +63,7 @@ jobs:
           url=$(jq -r '.preview_urls[0]' preview.json)
           gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
             --edit-last --create-if-none \
-            --body "プレビュー：$url/screen"
+            --body "プレビュー：$url"
 
       - name: 本番にデプロイする
         if: github.event_name == 'workflow_run'
