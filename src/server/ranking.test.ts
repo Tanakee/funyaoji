@@ -45,6 +45,14 @@ function start(screen: Client, mode: Mode = "normal", input: InputMethod = "tilt
   });
 }
 
+/**
+ * ルームは、タイムと FINISH の2秒を足した時間より1秒を超えて早く届いたゴールを断る。
+ * 短いタイム（数ミリ秒）を送るテストは、GO! からこれだけ待ってから送る
+ */
+const WAIT_FOR_GOAL_MS = 1_100;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 function goal(screen: Client, timeMs: number) {
   return send(screen, {
     type: "phase",
@@ -62,6 +70,7 @@ async function save(
 ) {
   await send(screen, { type: "team-name", name: teamName });
   await start(screen, mode, input);
+  await sleep(WAIT_FOR_GOAL_MS);
   await goal(screen, timeMs);
   const reply = await screen.next();
   expect(reply).toMatchObject({ type: "ranking-saved" });
@@ -89,7 +98,8 @@ describe("ルーム経由のランキング保存と GET /api/rankings", () => {
     const mine = (await top()).rankings.filter((e) => e.teamName.startsWith(tag));
     expect(mine.map((e) => e.teamName)).toEqual([`${tag}a`, `${tag}b`, `${tag}ZZ`, `${tag}c`]);
     expect(saved.entry.rank).toBe(mine[2]?.rank);
-  });
+    // 1回の保存ごとに WAIT_FOR_GOAL_MS 待つ
+  }, 20_000);
 
   test.each([
     ["normal", "tilt", "normal", "camera"],
@@ -139,7 +149,7 @@ describe("ルーム経由のランキング保存と GET /api/rankings", () => {
     await send(screen, { type: "team-name", name: teamName });
     if (playing) await start(screen);
     await goal(screen, timeMs);
-    expect(await screen.next()).toEqual({ type: "ranking-rejected", reason });
+    expect(await screen.next()).toEqual({ type: "ranking-rejected", timeMs, reason });
     expect((await top()).rankings.some((e) => e.teamName === teamName)).toBe(false);
   });
 
@@ -148,33 +158,69 @@ describe("ルーム経由のランキング保存と GET /api/rankings", () => {
     const teamName = crypto.randomUUID().slice(0, 8);
     await send(screen, { type: "team-name", name: teamName });
     await start(screen, "hard", "camera");
+    await sleep(WAIT_FOR_GOAL_MS);
     await goal(screen, 1);
     await goal(screen, 1);
     const replies = [await screen.next(), await screen.next()];
-    expect(replies).toContainEqual({ type: "ranking-rejected", reason: "duplicate" });
+    expect(replies).toContainEqual({ type: "ranking-rejected", timeMs: 1, reason: "duplicate" });
     expect(replies).toContainEqual(expect.objectContaining({ type: "ranking-saved" }));
     expect(
       (await top("hard", "camera")).rankings.filter((e) => e.teamName === teamName),
     ).toHaveLength(1);
   });
 
-  test("カウントダウン時に予約中の関節へ、スマホがつなぎ直しても保存できる", async () => {
+  test("プレイの途中で切れたスマホが、予約のあいだにつなぎ直しても保存できる", async () => {
     const { roomCode, screen, phones } = await createRoom(["returning"]);
     const teamName = crypto.randomUUID().slice(0, 8);
-    await phones[0]!.close();
-    expect(await screen.next()).toMatchObject({ type: "room", joints: JOINTS.slice(1) });
     await send(screen, { type: "team-name", name: teamName });
     await start(screen, "hard", "camera");
-    // ほかのスマホに playing が届いてからつなぎ、予約を含めた開始時の関節を確かめる
+    // ルームが playing を受け取ってから切る（別の接続のメッセージは、届く順が決まらない）
     let received: unknown;
     do {
       received = await phones[1]!.next();
     } while (!v.is(v.object({ type: v.literal("phase"), phase: v.literal("playing") }), received));
+    await phones[0]!.close();
+    expect(await screen.next()).toMatchObject({ type: "room", joints: JOINTS.slice(1) });
     const returned = new Client(roomCode, "phone", "returning");
     expect(await returned.next()).toEqual({ type: "joined", joint: "rightHip" });
     expect(await screen.next()).toMatchObject({ type: "room", joints: JOINTS });
+    await sleep(WAIT_FOR_GOAL_MS);
     await goal(screen, 1);
     expect(await screen.next()).toMatchObject({ type: "ranking-saved", entry: { teamName } });
+  });
+
+  test("カウントダウンのときに予約だけの関節があれば、保存しない", async () => {
+    // 予約だけの関節は、デバッグのキーボードで動かせるため
+    const { screen, phones } = await createRoom(["returning"]);
+    await phones[0]!.close();
+    expect(await screen.next()).toMatchObject({ type: "room", joints: JOINTS.slice(1) });
+    await send(screen, { type: "team-name", name: crypto.randomUUID().slice(0, 8) });
+    await start(screen);
+    await sleep(WAIT_FOR_GOAL_MS);
+    await goal(screen, 1);
+    expect(await screen.next()).toEqual({
+      type: "ranking-rejected",
+      timeMs: 1,
+      reason: "phones-missing",
+    });
+  });
+
+  test("返事を受け取る前にスクリーンがつなぎ直しても、結果のあいだは返事を送り直す", async () => {
+    const { roomCode, screen } = await createRoom();
+    const teamName = crypto.randomUUID().slice(0, 8);
+    await send(screen, { type: "team-name", name: teamName });
+    await start(screen);
+    await sleep(WAIT_FOR_GOAL_MS);
+    await goal(screen, 1);
+    expect(await screen.next()).toMatchObject({ type: "ranking-saved", timeMs: 1 });
+    const reconnected = new Client(roomCode, "screen");
+    expect(await reconnected.next()).toMatchObject({ type: "room", joints: JOINTS });
+    expect(await reconnected.next()).toMatchObject({ type: "phase", phase: "result" });
+    expect(await reconnected.next()).toMatchObject({
+      type: "ranking-saved",
+      timeMs: 1,
+      entry: { teamName },
+    });
   });
 
   test("GET は形や範囲の正しくないクエリを400で断る", async () => {

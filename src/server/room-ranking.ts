@@ -8,12 +8,17 @@ export type Play = {
   goAt: number;
   mode: Mode;
   input: InputMethod;
-  /** 開いた接続か期限内の予約で、開始時に4つの関節が埋まっていたか */
+  /** カウントダウンを受け取ったときに、4つの関節が、開いた接続のスマホで埋まっていたか */
   fullAtStart: boolean;
   /** このプレイの result を受け取った */
   ended?: true;
 };
 
+/**
+ * スクリーンが、ゴールしてから result を送るまでに FINISH を出す時間。
+ * src/screen/ui/session.ts の FINISH_MS とそろえる（サーバーに画面のコードを入れないため、写して持つ）
+ */
+const SCREEN_FINISH_MS = 2_000;
 /** スクリーンの GO! がルームの GO! より早くなる片道の遅延を許す */
 const RANKING_EARLY_TOLERANCE_MS = 1_000;
 /** FINISH の表示、ゴール直前のスロー、result が届くまでの遅延を許す */
@@ -44,9 +49,10 @@ export function judgeRanking({
 
   const timeMs = time.output;
   const elapsedMs = now - play.goAt;
+  // ゴールしてから FINISH を出し終えるまで、result は届かない。タイムのぶん待たずに送った記録は断る。
   // プレイの途中でスクリーンがつなぎ直したなら、result が遅れて届いてもよい
   if (
-    timeMs > elapsedMs + RANKING_EARLY_TOLERANCE_MS ||
+    timeMs + SCREEN_FINISH_MS > elapsedMs + RANKING_EARLY_TOLERANCE_MS ||
     (screenConnectedAt <= play.goAt && elapsedMs > timeMs + RANKING_LATE_TOLERANCE_MS)
   ) {
     return { ok: false, reason: "time-mismatch", elapsedMs };

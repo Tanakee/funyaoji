@@ -1182,7 +1182,7 @@ describe("ScreenSession", () => {
     game.onEnd({ outcome: "goal", distanceM: 10, timeMs: 4000 });
     await vi.advanceTimersByTimeAsync(FINISH_MS);
     expect(fetchRankings).toHaveBeenCalledExactlyOnceWith("normal", "tilt");
-    handlers.onMessage({ type: "ranking-rejected", reason: "phones-missing" });
+    handlers.onMessage({ type: "ranking-rejected", timeMs: 4000, reason: "phones-missing" });
     expect(session.getSnapshot().ranking).toEqual({ status: "ready", rankings: [] });
     expect(storage.setItem).not.toHaveBeenCalledWith(
       "funyaoji:auto-team-number",
@@ -1260,7 +1260,7 @@ describe("ScreenSession", () => {
     expect(fetchRankings).not.toHaveBeenCalled();
     const entry = { rank: 2, teamName: "ABC", timeMs: 4000, createdAt: 2 };
     const rankings = [{ rank: 1, teamName: "先着", timeMs: 3500, createdAt: 1 }, entry];
-    handlers.onMessage({ type: "ranking-saved", entry, rankings });
+    handlers.onMessage({ type: "ranking-saved", timeMs: 4000, entry, rankings });
     expect(session.getSnapshot().ranking).toEqual({ status: "ready", entry, rankings });
     session.setTeamName("結果での変更");
     expect(session.getSnapshot().teamName).toBe("ABC");
@@ -1277,7 +1277,7 @@ describe("ScreenSession", () => {
     await vi.advanceTimersByTimeAsync(3000);
     await goal(4000);
     expect(session.getSnapshot().ranking).toEqual({ status: "loading" });
-    handlers.onMessage({ type: "ranking-rejected", reason: "time-mismatch" });
+    handlers.onMessage({ type: "ranking-rejected", timeMs: 4000, reason: "time-mismatch" });
     expect(session.getSnapshot().ranking).toEqual({ status: "failed" });
     expect(fetchRankings).not.toHaveBeenCalled();
     session.dispose();
@@ -1293,8 +1293,29 @@ describe("ScreenSession", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(session.getSnapshot().ranking).toEqual({ status: "failed" });
     const entry = { rank: 1, teamName: "テスト", timeMs: 4000, createdAt: 1 };
-    handlers.onMessage({ type: "ranking-saved", entry, rankings: [entry] });
+    handlers.onMessage({ type: "ranking-saved", timeMs: 4000, entry, rankings: [entry] });
     expect(session.getSnapshot().ranking).toEqual({ status: "ready", entry, rankings: [entry] });
+    session.dispose();
+  });
+
+  it("前のゴールへの返事が、もう一度のあとの結果に遅れて届いても使わない", async () => {
+    const session = await open(undefined, "テスト");
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    await goal(4000);
+    press("KeyR");
+    await vi.advanceTimersByTimeAsync(3000);
+    await goal(5000);
+    const old = { rank: 1, teamName: "テスト", timeMs: 4000, createdAt: 1 };
+    handlers.onMessage({ type: "ranking-saved", timeMs: 4000, entry: old, rankings: [old] });
+    expect(session.getSnapshot().ranking).toEqual({ status: "loading" });
+    const entry = { rank: 2, teamName: "テスト", timeMs: 5000, createdAt: 2 };
+    handlers.onMessage({ type: "ranking-saved", timeMs: 5000, entry, rankings: [old, entry] });
+    expect(session.getSnapshot().ranking).toEqual({
+      status: "ready",
+      entry,
+      rankings: [old, entry],
+    });
     session.dispose();
   });
 
@@ -1306,7 +1327,7 @@ describe("ScreenSession", () => {
     press("KeyR");
     expect(session.getSnapshot().flow.kind).toBe("countdown");
     const ranking = session.getSnapshot().ranking;
-    handlers.onMessage({ type: "ranking-rejected", reason: "error" });
+    handlers.onMessage({ type: "ranking-rejected", timeMs: 4000, reason: "error" });
     await vi.advanceTimersByTimeAsync(10_000);
     expect(session.getSnapshot().ranking).toBe(ranking);
     session.dispose();

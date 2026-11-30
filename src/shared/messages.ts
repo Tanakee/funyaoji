@@ -235,9 +235,13 @@ export const ServerToPhoneMessage = v.variant("type", [
 ]);
 export type ServerToPhoneMessage = v.InferOutput<typeof ServerToPhoneMessage>;
 
-/** ランキングに保存した記録と、保存したあとの上位 */
+/**
+ * ランキングに保存した記録と、保存したあとの上位。timeMs は、返事の元になった result の timeMs をそのまま返す。
+ * スクリーンは、いま出している結果への返事かを、これで見分ける
+ */
 export const RankingSavedMessage = v.object({
   type: v.literal("ranking-saved"),
+  timeMs: FiniteNumber,
   entry: RankingEntry,
   rankings: v.array(RankingEntry),
 });
@@ -255,9 +259,10 @@ export const RankingRejectReason = v.picklist([
 ]);
 export type RankingRejectReason = v.InferOutput<typeof RankingRejectReason>;
 
-/** ランキングへの保存を断った理由 */
+/** ランキングへの保存を断った理由。timeMs は ranking-saved と同じ */
 export const RankingRejectedMessage = v.object({
   type: v.literal("ranking-rejected"),
+  timeMs: FiniteNumber,
   reason: RankingRejectReason,
 });
 export type RankingRejectedMessage = v.InferOutput<typeof RankingRejectedMessage>;

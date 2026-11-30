@@ -9,7 +9,8 @@ function judge(overrides: Partial<Parameters<typeof judgeRanking>[0]> = {}) {
     play,
     result: { outcome: "goal", distanceM: 10, timeMs: 3999.6 },
     teamName: "ふにゃ組",
-    now: 14_000,
+    // GO! から6秒。タイムの4秒と、FINISH の2秒
+    now: 16_000,
     screenConnectedAt: 0,
     ...overrides,
   });
@@ -24,7 +25,7 @@ describe("judgeRanking", () => {
     expect(judge()).toEqual({
       ok: true,
       request: { mode: "hard", input: "camera", teamName: "ふにゃ組", timeMs: 4000 },
-      elapsedMs: 4000,
+      elapsedMs: 6000,
     });
   });
 
@@ -51,15 +52,21 @@ describe("judgeRanking", () => {
   );
 
   test.each([1, RANKING_MAX_TIME_MS])("有効なタイムの境界 %sms を受け付ける", (time) => {
-    expect(judge({ result: goal(time), now: play.goAt + time }).ok).toBe(true);
+    expect(judge({ result: goal(time), now: play.goAt + time + 2000 }).ok).toBe(true);
   });
 
-  test("実際に経過した時間より1秒を超えて長いタイムを断る", () => {
+  test("タイムと FINISH の2秒を足した時間より、1秒を超えて早く届いた記録を断る", () => {
     expect(judge({ result: goal(5000) }).ok).toBe(true);
     expect(judge({ result: goal(5001) })).toEqual({
       ok: false,
       reason: "time-mismatch",
-      elapsedMs: 4000,
+      elapsedMs: 6000,
+    });
+    // 待たずに送った短いタイムも断る
+    expect(judge({ result: goal(1), now: play.goAt })).toEqual({
+      ok: false,
+      reason: "time-mismatch",
+      elapsedMs: 0,
     });
   });
 
@@ -77,7 +84,7 @@ describe("judgeRanking", () => {
     expect(judge({ result: goal(5001), screenConnectedAt: play.goAt + 1 })).toEqual({
       ok: false,
       reason: "time-mismatch",
-      elapsedMs: 4000,
+      elapsedMs: 6000,
     });
   });
 });

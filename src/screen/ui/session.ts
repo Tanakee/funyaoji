@@ -427,8 +427,13 @@ export class ScreenSession {
   private autoTeamNumber = 0;
   private autoTeamStorageAvailable = true;
   private disposed = false;
+  /** ルームからのゴールへの返事を待っている結果の画面。timeMs は送った result の timeMs で、返事がどのゴールへのものかを見分ける */
   private pendingRanking:
-    | { flow: Extract<Flow, { kind: "result" }>; timer: ReturnType<typeof setTimeout> }
+    | {
+        flow: Extract<Flow, { kind: "result" }>;
+        timeMs: number;
+        timer: ReturnType<typeof setTimeout>;
+      }
     | undefined;
   /** お手本の今の値。デバッグのときだけ、毎フレーム更新する */
   private demo: JointInputs = { ...NEUTRAL_INPUTS };
@@ -921,7 +926,11 @@ export class ScreenSession {
         break;
       case "ranking-saved":
       case "ranking-rejected":
-        if (this.pendingRanking?.flow === this.view.flow) {
+        // 前のゴールへの返事が遅れて届いても、いまの結果に出さない
+        if (
+          this.pendingRanking?.flow === this.view.flow &&
+          this.pendingRanking.timeMs === message.timeMs
+        ) {
           clearTimeout(this.pendingRanking.timer);
           this.pendingRanking = undefined;
           this.update({
@@ -1589,7 +1598,7 @@ export class ScreenSession {
         // つなぎ直して返事が届いたら、同じ結果の画面で使えるように待っている flow は残す
         if (this.view.flow === next) this.update({ ranking: { status: "failed" } });
       }, RANKING_TIMEOUT_MS);
-      this.pendingRanking = { flow: next, timer };
+      this.pendingRanking = { flow: next, timeMs: next.result.timeMs, timer };
       return;
     }
     try {

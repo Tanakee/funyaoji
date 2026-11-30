@@ -57,6 +57,7 @@ const accepted: { name: string; message: unknown; directions: Direction[] }[] = 
     name: "ranking-saved",
     message: {
       type: "ranking-saved",
+      timeMs: 32500.4,
       entry: { rank: 1, teamName: "チーム", timeMs: 32500, createdAt: 1795771597510 },
       rankings: [{ rank: 1, teamName: "チーム", timeMs: 32500, createdAt: 1795771597510 }],
     },
@@ -64,7 +65,7 @@ const accepted: { name: string; message: unknown; directions: Direction[] }[] = 
   },
   {
     name: "ranking-rejected",
-    message: { type: "ranking-rejected", reason: "time-mismatch" },
+    message: { type: "ranking-rejected", timeMs: 32500.4, reason: "time-mismatch" },
     directions: ["ServerToScreenMessage"],
   },
   {
@@ -239,12 +240,13 @@ const rejected: { name: string; message: unknown }[] = [
   { name: "未知の joint (howto)", message: { type: "howto", ready: ["rightHip", "head"] } },
   {
     name: "ranking-rejected の未知の reason",
-    message: { type: "ranking-rejected", reason: "no-room" },
+    message: { type: "ranking-rejected", timeMs: 1, reason: "no-room" },
   },
   {
     name: "ranking-saved の上位の記録の形が違う",
     message: {
       type: "ranking-saved",
+      timeMs: 32500,
       entry: { rank: 1, teamName: "チーム", timeMs: 32500, createdAt: 1795771597510 },
       rankings: [{ rank: 1, timeMs: 32500 }],
     },

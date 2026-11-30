@@ -522,7 +522,11 @@ describe("GET /api/rooms/:roomCode/ws", () => {
       await screen.send(JSON.stringify(result));
       expect(await leaving.next()).toEqual(result);
       expect(await remaining.next()).toEqual(result);
-      expect(await screen.next()).toEqual({ type: "ranking-rejected", reason: "not-playing" });
+      expect(await screen.next()).toEqual({
+        type: "ranking-rejected",
+        timeMs: 1000,
+        reason: "not-playing",
+      });
     }
 
     await leaving.send(JSON.stringify({ type: "leave" }));
