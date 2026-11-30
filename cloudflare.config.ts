@@ -25,7 +25,8 @@ export default defineConfig({
         simple: { limit: 5, period: 60 },
       }),
     },
-    // 呼び出しのログは切り、サーバーが console.log で書いた出来事と例外だけを残す（設計の「ログ」）
-    observability: { enabled: true, logs: { invocationLogs: false } },
+    // 呼び出しのログは切り、サーバーが console.log で書いた出来事と例外だけを残す。
+    // 例外と 5xx は Workers の Issues でまとめ、Discord に知らせる（設計の「ログ」）
+    observability: { enabled: true, issues: { enabled: true }, logs: { invocationLogs: false } },
   }),
 });
