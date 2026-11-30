@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { createRoom, fetchRankings, submitRanking } from "../../net/api.ts";
 import type { ConnectionState, Latency, ScreenReceived, ScreenSent } from "../../net/client.ts";
 import { GO_DISPLAY_MS } from "../../shared/countdown.ts";
-import type { Joint, Mode } from "../../shared/messages.ts";
+import { JOINTS, type Joint, type Mode } from "../../shared/messages.ts";
+import { NEUTRAL_INPUTS } from "../game/body.ts";
 import type { Game, GameOptions, JointInputs } from "../game/types.ts";
 import { DEFAULT_VOLUME, type ScreenAudio } from "./audio.ts";
 import { STATION_DEPARTURE_DELAY_MS } from "../game/station-motion.ts";
@@ -11,11 +12,14 @@ import { USAGE_FLUSH_MS, USAGE_STORAGE_KEY } from "./usage.ts";
 import {
   formatAutoTeamName,
   HOWTO_AUTO_ADVANCE_MS,
+  keyboardDrives,
   RECONNECT_WAIT_MS,
   ScreenSession,
   seatsOf,
+  soloViewOptions,
   type ScreenView,
 } from "./session.ts";
+import { SOLO_PORTRAIT_FRAMING } from "../game/camera.ts";
 
 const sent: ScreenSent[] = [];
 /** session.ts の FINISH_MS */
@@ -113,6 +117,7 @@ vi.mock("../game/index.ts", async () => {
           stopOptions.push(options);
           return stopDistance;
         },
+        hud: () => ({ distanceM: 0, elapsedMs: 0 }),
         perf: () => ({
           fps: 0,
           frameAvgMs: undefined,
@@ -202,6 +207,13 @@ async function open(audio?: ScreenAudio, teamName = "テスト", debugEnabled = 
   return session;
 }
 
+it("4人用のスクリーンは、縦向きの描き方（HUD を隠す・切り取り方）を渡さない", async () => {
+  const session = await open();
+  expect(game.hideHud).toBeUndefined();
+  expect(game.framing).toBeUndefined();
+  session.dispose();
+});
+
 it("stage=station で開くと、デバッグなしでも駅で練習を始める", async () => {
   vi.stubGlobal("location", {
     href: "http://localhost/screen?stage=station",
@@ -256,6 +268,7 @@ it("運営の表示を閉じたままでも定期的に保存し、ページを�
 
 describe("seatsOf", () => {
   const lobby: ScreenView = {
+    solo: false,
     room: { status: "creating" },
     flow: { kind: "lobby" },
     howtoRemainingSec: undefined,
@@ -2424,6 +2437,274 @@ describe("野次の玉", () => {
     expect(sent.find((m) => m.type === "phase" && m.phase === "playing")).toMatchObject({
       balls: false,
     });
+    session.dispose();
+  });
+});
+
+describe("soloViewOptions", () => {
+  it("縦向きの間だけ、縦向きの切り取り方を渡し、Canvas の HUD を隠す", () => {
+    let portrait = true;
+    const options = soloViewOptions(
+      () => portrait,
+      () => portrait,
+    );
+    expect(options.hideHud?.()).toBe(true);
+    expect(options.framing?.()).toBe(SOLO_PORTRAIT_FRAMING);
+    portrait = false;
+    expect(options.hideHud?.()).toBe(false);
+    expect(options.framing?.()).toBeUndefined();
+  });
+
+  it("幅の狭い横向きでは、切り取り方は横向きのまま、Canvas の HUD だけを隠す", () => {
+    const options = soloViewOptions(
+      () => false,
+      () => true,
+    );
+    expect(options.hideHud?.()).toBe(true);
+    expect(options.framing?.()).toBeUndefined();
+  });
+});
+
+describe("ひとりで遊ぶ", () => {
+  const bestKey = "funyaoji:solo-best:normal";
+  async function openSolo() {
+    const session = new ScreenSession({} as HTMLElement, false, undefined, undefined, {
+      solo: true,
+    });
+    session.open();
+    session.begin();
+    await vi.advanceTimersByTimeAsync(0);
+    return session;
+  }
+
+  async function goal(timeMs: number) {
+    game.onEnd({ outcome: "goal", timeMs, distanceM: 10 });
+    await vi.advanceTimersByTimeAsync(FINISH_MS);
+  }
+
+  it("通信せず、練習・カウントダウン・プレイでキーを使い、プレイ中は画面のボタンも使える", async () => {
+    const session = await openSolo();
+    expect(session.getSnapshot()).toMatchObject({
+      solo: true,
+      room: { status: "solo" },
+      game: "ready",
+    });
+    expect(document.documentElement.dataset).toHaveProperty("solo");
+    expect(listeners.pagehide).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(JOINTS.every(keyboardControls)).toBe(true);
+    fire("keydown", "KeyQ");
+    frames(2);
+    expect(session.readInput("rightHip")).toBe(0.8);
+    fire("keyup", "KeyQ");
+    expect(seatsOf(session.getSnapshot()).rightHip).toMatchObject({ showName: true, key: "Q" });
+    press("KeyD");
+    expect(session.getSnapshot().opsOpen).toBe(false);
+
+    press("Enter");
+    expect(session.getSnapshot()).toMatchObject({
+      flow: { kind: "countdown", players: [] },
+      teamName: undefined,
+    });
+    expect(JOINTS.every(keyboardControls)).toBe(true);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(session.getSnapshot().flow.kind).toBe("playing");
+    expect(JOINTS.every(keyboardControls)).toBe(true);
+    session.pressKey("leftKnee", true);
+    expect(session.isKeyHeld("leftKnee")).toBe(true);
+    frames(2);
+    expect(session.readInput("leftKnee")).toBe(0.5);
+    session.pressKey("leftKnee", false);
+    frames(10);
+    expect(session.readInput("leftKnee")).toBe(0);
+
+    await goal(12_000);
+    expect(session.getSnapshot().flow.kind).toBe("result");
+    press("ArrowDown");
+    expect(session.getSnapshot()).toMatchObject({
+      flow: { kind: "lobby" },
+      mode: "obstacle",
+      soloRecord: undefined,
+    });
+    session.dispose();
+    expect(document.documentElement.dataset).not.toHaveProperty("solo");
+    expect(connections).toHaveLength(0);
+    expect(createRoom).not.toHaveBeenCalled();
+    expect(fetchRankings).not.toHaveBeenCalled();
+    expect(submitRanking).not.toHaveBeenCalled();
+  });
+
+  it("字の無いボタンにしたときは、上の手首の札にキーの字を出さず、部位の名前だけにする", async () => {
+    const session = new ScreenSession({} as HTMLElement, false, undefined, undefined, {
+      solo: true,
+      soloKeyLabels: false,
+    });
+    session.open();
+    session.begin();
+    await vi.advanceTimersByTimeAsync(0);
+    const seats = seatsOf(session.getSnapshot());
+    for (const joint of JOINTS) {
+      expect(seats[joint]).toMatchObject({ showName: true, state: { kind: "joined" } });
+      expect(seats[joint].key).toBeUndefined();
+    }
+    // キーは見せないだけで、押せば今までどおり効く
+    fire("keydown", "KeyQ");
+    frames(2);
+    expect(session.readInput("rightHip")).toBe(0.8);
+    fire("keyup", "KeyQ");
+    session.dispose();
+  });
+
+  it("4人で遊ぶスクリーンはデバッグなしだとキーで関節を動かさない", async () => {
+    const session = await open(undefined, "テスト", false);
+    const view = session.getSnapshot();
+    for (const kind of ["countdown", "playing"] as const) {
+      const flow =
+        kind === "countdown"
+          ? {
+              kind,
+              players: [],
+              countdownKind: "count" as const,
+              step: { label: "3", untilMs: 1_000 },
+            }
+          : { kind, players: [] };
+      expect(JOINTS.some((joint) => keyboardDrives({ ...view, flow }, joint))).toBe(false);
+    }
+    session.dispose();
+  });
+
+  it("ゴールの自己ベストを保存し、次のゴールが遅ければ更新しない", async () => {
+    const records = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => records.get(key) ?? null,
+      setItem: (key: string, value: string) => records.set(key, value),
+    });
+    const session = await openSolo();
+    session.start();
+    expect(session.getSnapshot().flow.kind).toBe("countdown");
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(8_000);
+    const best = { kind: "goal", timeMs: 8_000 };
+    expect(JSON.parse(records.get(bestKey)!)).toEqual(best);
+    expect(session.getSnapshot().soloRecord).toMatchObject({ best, isNew: true, storage: "ok" });
+    press("Space");
+    expect(session.getSnapshot().soloRecord).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(10_000);
+    expect(session.getSnapshot().soloRecord).toMatchObject({ best, isNew: false, storage: "ok" });
+    expect(JSON.parse(records.get(bestKey)!)).toEqual(best);
+    session.dispose();
+  });
+
+  it.each(["取得", "保存"])("localStorage の%sで例外が出ても結果を表示する", async (operation) => {
+    const fail = () => {
+      throw new Error("記録を使えません");
+    };
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get: operation === "取得" ? fail : () => ({ getItem: () => null, setItem: fail }),
+    });
+    try {
+      const session = await openSolo();
+      session.start();
+      await vi.advanceTimersByTimeAsync(3_000);
+      await goal(8_000);
+      expect(session.getSnapshot()).toMatchObject({
+        flow: { kind: "result" },
+        soloRecord: { storage: "unavailable", isNew: false },
+      });
+      session.dispose();
+    } finally {
+      Object.defineProperty(globalThis, "localStorage", descriptor!);
+    }
+  });
+
+  it("見本はプレイ中に入れた走りだけ保存せず、カウントダウンで入れて切った走りは保存する", async () => {
+    const setItem = vi.fn();
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem });
+    const session = await openSolo();
+    session.start();
+    session.setAutoplay(true);
+    expect(JOINTS.some(keyboardControls)).toBe(false);
+    session.setAutoplay(false);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(9_000);
+    expect(session.getSnapshot().soloRecord).toMatchObject({ demo: false, isNew: true });
+    expect(setItem).toHaveBeenCalledWith(bestKey, JSON.stringify({ kind: "goal", timeMs: 9_000 }));
+    setItem.mockClear();
+    session.restart();
+    await vi.advanceTimersByTimeAsync(3_000);
+    session.setAutoplay(true);
+    session.setAutoplay(false);
+    await goal(8_000);
+    expect(session.getSnapshot().soloRecord).toMatchObject({ demo: true, isNew: false });
+    expect(setItem).not.toHaveBeenCalled();
+    session.dispose();
+  });
+
+  it("見本で走った結果からやり直し、よーいの間に見本を切ると、その走りを保存する", async () => {
+    const setItem = vi.fn();
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem });
+    const session = await openSolo();
+    session.start();
+    session.setAutoplay(true);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(8_000);
+    expect(session.getSnapshot().soloRecord).toMatchObject({ demo: true });
+    press("Space");
+    expect(session.getSnapshot().flow.kind).toBe("countdown");
+    session.setAutoplay(false);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(9_000);
+    expect(session.getSnapshot().soloRecord).toMatchObject({ demo: false, isNew: true });
+    expect(setItem).toHaveBeenCalledWith(bestKey, JSON.stringify({ kind: "goal", timeMs: 9_000 }));
+    session.dispose();
+  });
+
+  it("ボタンを押したまま結果に移っても、やり直した走りでは押しっぱなしにならない", async () => {
+    const session = await openSolo();
+    session.start();
+    await vi.advanceTimersByTimeAsync(3_000);
+    session.pressKey("rightHip", true);
+    frames(2);
+    expect(session.readInput("rightHip")).toBe(0.8);
+    game.onEnd({ outcome: "fell", distanceM: 2 });
+    await vi.advanceTimersByTimeAsync(FINISH_MS);
+    expect(session.getSnapshot().flow.kind).toBe("result");
+    expect(session.isKeyPressed("rightHip")).toBe(false);
+    press("Space");
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(session.getSnapshot().flow.kind).toBe("playing");
+    frames(10);
+    expect(session.readInput("rightHip")).toBe(NEUTRAL_INPUTS.rightHip);
+    session.dispose();
+  });
+
+  it("プレイ中にやり直すと、押していたボタンを離す。キーボードで押したままのキーは効き続ける", async () => {
+    const session = await openSolo();
+    session.start();
+    await vi.advanceTimersByTimeAsync(3_000);
+    session.pressKey("leftHip", true);
+    fire("keydown", "KeyQ");
+    session.restart();
+    expect(session.isKeyPressed("leftHip")).toBe(false);
+    await vi.advanceTimersByTimeAsync(3_000);
+    frames(2);
+    expect(session.readInput("leftHip")).toBe(NEUTRAL_INPUTS.leftHip);
+    expect(session.readInput("rightHip")).toBe(0.8);
+    fire("keyup", "KeyQ");
+    session.dispose();
+  });
+
+  it("4つの関節を、参加している席として見せる", async () => {
+    const session = await openSolo();
+    for (const joint of JOINTS) {
+      expect(seatsOf(session.getSnapshot())[joint]).toMatchObject({
+        state: { kind: "joined", active: true },
+        key: expect.any(String),
+      });
+    }
     session.dispose();
   });
 });

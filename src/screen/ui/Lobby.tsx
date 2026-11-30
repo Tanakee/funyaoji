@@ -92,7 +92,7 @@ function Join({ roomCode, empty }: { roomCode: string; empty: boolean }) {
  * 種目の下に「おじさん」の段を置き、難しさを選ぶ。障害物競走と駆け込み乗車では、もっとふにゃふにゃを薄くして選べなくする。
  * 札の下に、変えるキーを小さく出す（session.ts の PROGRAM_KEYS）
  */
-function EventBoard({ session, view }: { session: ScreenSession; view: ScreenView }) {
+export function EventBoard({ session, view }: { session: ScreenSession; view: ScreenView }) {
   const course = courseOf(view.mode);
   const difficulty = difficultyOf(view.mode);
   return (

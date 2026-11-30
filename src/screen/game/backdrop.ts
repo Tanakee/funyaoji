@@ -64,6 +64,15 @@ export type BackdropFrame = {
   /** おじさんの部位の位置（m、上が +y） */
   poses: Record<PartName, Pose>;
   outcome: GameResult["outcome"] | undefined;
+  /**
+   * 遠景（空の網点・校舎・観客・万国旗）の大きさ。無ければ ui。地面の線・目盛り・ゴールは ui で描く。
+   * 駅は、遠景（屋根・通勤客）に加えて、白線・乗車位置の印・放送の札もこの大きさで描く
+   */
+  sceneryUi?: number;
+  /** 万国旗の上の端の高さ（px）。無ければ、画面の上から決まった高さに吊る */
+  buntingY?: number;
+  /** 駅の放送の札の上の端の高さ（px）。無ければ、画面の上から決まった高さに出す */
+  noticeY?: number;
 };
 
 export type Backdrop = {
@@ -96,6 +105,8 @@ const BUNTING_HEIGHT = 60;
 const BUNTING_PARALLAX = 0.35;
 /** 左上のタイムの下に張る */
 const BUNTING_Y = 172;
+/** 縦長の画面で、万国旗の上の端を地面からどれだけ上に吊るか（ui が 1 のときの px）。校舎の屋根のすぐ上にする */
+export const BUNTING_ABOVE_GROUND = 300;
 const FLAG_PAD = 2;
 const FLAGS_PER_TILE = 12;
 const FLAG_HANGERS = Array.from({ length: FLAGS_PER_TILE }, (_, i) => {
@@ -375,9 +386,10 @@ export function createBackdrop(renderer: Renderer): Backdrop {
   let lastOutcome: BackdropFrame["outcome"];
 
   function updateBunting(
-    { width, height, ui, worldOriginX }: BackdropFrame,
+    { width, height, ui: markUi, sceneryUi, worldOriginX }: BackdropFrame,
     dtSec: number,
   ): number {
+    const ui = sceneryUi ?? markUi;
     if (!buntingLayer.visible) return 0;
     const origin = worldOriginX * BUNTING_PARALLAX;
     bunting.tilePosition.x = origin;
@@ -500,21 +512,22 @@ export function createBackdrop(renderer: Renderer): Backdrop {
       }
       lastOutcome = outcome;
       reaction.update(outcome, nowMs);
-      const key = `${width}|${height}|${ui}|${groundY}|${pxPerM}`;
+      const sceneryUi = frame.sceneryUi ?? ui;
+      const key = `${width}|${height}|${ui}|${sceneryUi}|${groundY}|${pxPerM}|${frame.buntingY}`;
       if (key !== drawnKey) {
         drawnKey = key;
         paperDots.setSize(width, height);
-        paperDots.tileScale.set(ui);
+        paperDots.tileScale.set(sceneryUi);
         for (const { sprite } of scenery) {
-          sprite.setSize(width, sprite.texture.height * ui);
-          sprite.tileScale.set(ui);
-          sprite.y = groundY - sprite.texture.height * ui;
+          sprite.setSize(width, sprite.texture.height * sceneryUi);
+          sprite.tileScale.set(sceneryUi);
+          sprite.y = groundY - sprite.texture.height * sceneryUi;
         }
         crowdLayer.y = groundY;
-        crowdLayer.scale.set(ui);
-        bunting.y = BUNTING_Y * ui;
-        bunting.setSize(width, buntingTexture.height * ui);
-        bunting.tileScale.set(ui);
+        crowdLayer.scale.set(sceneryUi);
+        bunting.y = frame.buntingY ?? BUNTING_Y * sceneryUi;
+        bunting.setSize(width, buntingTexture.height * sceneryUi);
+        bunting.tileScale.set(sceneryUi);
 
         const groundHeight = height - groundY;
         soilDots.y = groundY;
@@ -547,10 +560,10 @@ export function createBackdrop(renderer: Renderer): Backdrop {
       }
 
       for (const { spec, sprite } of scenery) {
-        const offset = sceneryOffset(spec, width, ui, worldOriginX);
+        const offset = sceneryOffset(spec, width, sceneryUi, worldOriginX);
         sprite.tilePosition.x = offset;
         if (spec.name === "mid") {
-          const tileWidth = spec.width * ui;
+          const tileWidth = spec.width * sceneryUi;
           crowdLayer.x = (((offset % tileWidth) + tileWidth) % tileWidth) - tileWidth;
         }
       }

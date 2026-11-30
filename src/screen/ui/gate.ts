@@ -70,7 +70,7 @@ export function screenGate(view: ScreenView): ScreenGate | undefined {
     return {
       kind: "notice",
       title: "ゲームを読み込めません",
-      reason: MAYBE_NETWORK,
+      reason: view.solo ? "読み込み直して、もう一度お試しください" : MAYBE_NETWORK,
       reload: true,
     };
   }
@@ -92,6 +92,9 @@ export function screenGate(view: ScreenView): ScreenGate | undefined {
     return view.game === "loading"
       ? { kind: "loading", progress: view.loadProgress }
       : { kind: "start" };
+  }
+  if (room.status === "solo") {
+    return view.game === "loading" ? { kind: "loading", progress: view.loadProgress } : undefined;
   }
   if (room.status === "creating" || room.connection.status === "connecting") {
     return { kind: "waiting", title: "準備しています" };

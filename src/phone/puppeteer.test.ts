@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 import { parsePhoneLayout } from "./Playing.tsx";
-import { Y0, Y90, fingerY, legGeometry, nextHandPose, tiltFraction } from "./puppeteer.ts";
+import {
+  FINGER_X,
+  Y0,
+  Y90,
+  fingerY,
+  legGeometry,
+  nextHandPose,
+  threadTransform,
+  tiltFraction,
+} from "./puppeteer.ts";
 
 describe("parsePhoneLayout", () => {
   it("phone=a のときは既存の図を選ぶ", () => {
@@ -34,6 +43,12 @@ describe("操り手の図", () => {
   it("左右のひざで脚の形と糸の付け所をそろえる", () => {
     expect(legGeometry("rightKnee", 1)).toEqual(legGeometry("leftKnee", 1));
     expect(legGeometry("leftKnee", 1).attach).not.toEqual(legGeometry("leftKnee", 0).attach);
+  });
+
+  it("糸の箱の高さを渡すと、そのぶん伸ばす倍率を下げ、同じ長さにする", () => {
+    const attach = { x: FINGER_X, y: 345 + 200 };
+    expect(threadTransform(345, attach)).toMatch(/scaleY\(200\)$/);
+    expect(threadTransform(345, attach, 100)).toMatch(/scaleY\(2\)$/);
   });
 
   it("切り替えの境目付近では直前の手の形を保つ", () => {

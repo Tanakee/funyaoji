@@ -6,7 +6,7 @@ export { SCREEN_LAYOUT, screenLayoutCssVars, screenScale } from "./layout.ts";
 export { NEUTRAL_INPUTS } from "./body.ts";
 // お手本の歩き方。デバッグ用の自動操作と、テストで使う
 export { demoGait } from "./demo.ts";
-// ゴールまでの距離（m）。結果の賞状に書く
+// ゴールまでの距離（m）。結果の賞状に書き、ひとりで遊ぶときの自己ベストの確かめにも使う
 export { GOAL_M } from "./sim.ts";
 export type { UncleArt, PartImage, Expression } from "./art.ts";
 export { loadUncleArt } from "./art-load.ts";

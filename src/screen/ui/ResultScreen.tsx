@@ -106,7 +106,7 @@ export function ResultScreen({
 }
 
 /** ゴールの賞状。タイムを主役にし、ランキングに載った順位を判子で押す */
-function Certificate({
+export function Certificate({
   layout,
   teamName,
   timeMs,
@@ -185,7 +185,7 @@ function Tcy({ children }: { children: ReactNode }) {
 }
 
 /** 転倒・座り込み・切断。見出しと、おじさんのセリフと、進んだ距離 */
-function Record({
+export function Record({
   title,
   speech,
   distanceM,

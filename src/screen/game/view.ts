@@ -20,7 +20,7 @@ import {
   type Expression,
   type UncleArt,
 } from "./art.ts";
-import { BACKDROP_COLORS } from "./backdrop.ts";
+import { BACKDROP_COLORS, BUNTING_ABOVE_GROUND } from "./backdrop.ts";
 import { createBallView } from "./ball-view.ts";
 import {
   INITIAL_POSES,
@@ -33,7 +33,7 @@ import {
 } from "./body.ts";
 import { formatDistance, formatTime } from "./format.ts";
 import { createHowtoLabels } from "./howto-labels.ts";
-import { CAMERA, Camera, type Scene } from "./camera.ts";
+import { Camera, frameLayout, type Framing, type Scene } from "./camera.ts";
 import type { Block } from "./course.ts";
 import { createCourseView } from "./course-view.ts";
 import { parseFootShadow } from "./foot-shadow.ts";
@@ -42,12 +42,7 @@ import type { Stage } from "./stage.ts";
 import { createStageBackdrop } from "./stage-backdrop.ts";
 import { createStationCourseView } from "./station-course-view.ts";
 import { STATION_NOTICE } from "./station-motion.ts";
-import {
-  bottomRightControlsLeft,
-  parseResultLayout,
-  SCREEN_LAYOUT,
-  screenScale,
-} from "./layout.ts";
+import { bottomRightControlsLeft, parseResultLayout, SCREEN_LAYOUT } from "./layout.ts";
 import { MOMENT_CHARS, createMomentsView } from "./moments-view.ts";
 import type { MomentFrame, SfxStyle } from "./moments.ts";
 import { createPuppeteer } from "./puppeteer.ts";
@@ -88,14 +83,15 @@ const PART_ART_SLOTS: Record<PartName, Exclude<ArtSlot, "head">> = {
 };
 
 const LAYOUT = {
-  /** 画面の幅に入れたい長さ（m）。高さが足りないときは縮む */
-  visibleWidthM: 9,
-  /** 地面から画面の上までに入れたい高さ（m） */
-  visibleHeightM: 3.6,
   /** 地面の目盛りに数字を出す範囲（m） */
   pegNumbers: { from: 2, to: 6 },
   /** 右上の道のり。値は 1280×720 でのもの（画面設計の S6）。fromRight は線の左端の、画面の右端からの距離 */
   route: { fromRight: 380, y: 80, length: 300 },
+  /**
+   * 切り取り方を変えた画面（ひとりで遊ぶページの縦向き）での、駅の放送の札の上の端（ui が 1 のときの px）。
+   * 上の手が出ている間は指先の下に、手を引っ込めたら（ゴールと結果）画面の上に出す
+   */
+  framedNoticeY: { belowHands: 172, top: 18 },
 };
 
 type FontState = "loaded" | "fallback";
@@ -284,10 +280,12 @@ export async function createView(
     bubbleStyle?: BubbleStyle;
     stringStyle?: StringStyle;
     sfxStyle?: SfxStyle;
+    hideHud?: () => boolean;
+    framing?: () => Framing | undefined;
     onStep?: () => void;
   } = {},
 ): Promise<View> {
-  const { onStep } = options;
+  const { onStep, hideHud, framing } = options;
   const loaded = await loadUncleArt(art);
   onStep?.();
   const app = new Application();
@@ -560,14 +558,19 @@ export async function createView(
 
   function render(state: SimState, inputs: JointInputs, dtSec: number, moment: MomentFrame): void {
     const { width: w, height: h } = app.screen;
-    const ui = screenScale(w, h);
-    const baseGroundY = h - SCREEN_LAYOUT.bandHeight * ui;
-    const basePxPerM = Math.min(w / LAYOUT.visibleWidthM, baseGroundY / LAYOUT.visibleHeightM);
+    const shot = framing?.();
+    const {
+      ui,
+      sceneryUi,
+      groundY: baseGroundY,
+      pxPerM: basePxPerM,
+      followX,
+    } = frameLayout(w, h, shot);
     // 一時的に描画領域が潰れたときは、目盛りの範囲を計算できない
     if (basePxPerM <= 0) return;
     const torso = state.poses.torso;
-    const camX = camera.centerM(torso.x, w, basePxPerM, moment.nowMs);
-    const baseOriginX = w * CAMERA.followX - camX * basePxPerM;
+    const camX = camera.centerM(torso.x, w, basePxPerM, moment.nowMs, followX);
+    const baseOriginX = w * followX - camX * basePxPerM;
     // ゴールで寄るときは、胴の画面上の位置を動かさずに、地面ごと拡大する
     const pxPerM = basePxPerM * moment.zoom;
     const worldOriginX = baseOriginX + torso.x * (basePxPerM - pxPerM);
@@ -584,9 +587,21 @@ export async function createView(
       poses: state.poses,
       outcome: state.result?.outcome,
     };
-    backdrop.update(frame);
+    const handsRetracted = moment.goal || resultScene;
+    const { belowHands, top } = LAYOUT.framedNoticeY;
+    backdrop.update(
+      shot
+        ? {
+            ...frame,
+            sceneryUi,
+            buntingY: groundY - BUNTING_ABOVE_GROUND * sceneryUi,
+            noticeY: (handsRetracted ? top : belowHands) * ui,
+          }
+        : frame,
+    );
     if (stage === "station") {
-      stationCourse.layout({ screenX, groundY, ui });
+      // 「段差」「階段」の札は、駅の白線と同じに、縦長の画面では寄せた大きさで出す
+      stationCourse.layout({ screenX, groundY, ui: sceneryUi });
       // B の横長の賞状と記録の札を避ける
       backdrop.noticeLayer.y = resultScene && resultLayout === "b" ? 200 * ui : 0;
     }
@@ -656,7 +671,7 @@ export async function createView(
     puppeteer.layout(seatLayer.x, ui);
     // 糸の両端は画面の座標（手は揺れず、糸の先は揺れた脚に付く）。scenery の揺れの分を戻す
     puppeteer.back.x -= shake;
-    puppeteer.setRetracted(moment.goal || resultScene);
+    puppeteer.setRetracted(handsRetracted);
     SEATS.forEach((joint, i) => {
       const { partGlow, stringAt } = seatGraphics[i];
       const seat = currentSeats?.[joint];
@@ -698,24 +713,30 @@ export async function createView(
     // 1m ごとの杭は backdrop が描く。数字はプレイ中だけ、紙色の下地を敷いて出す
     ruler.clear();
     for (const t of rulerLabels.values()) t.visible = false;
-    const labelLimit = Math.min(w - SCREEN_LAYOUT.safeX * ui, bottomRightControlsLeft(w, ui));
+    // 切り取り方を変えた画面（ひとりで遊ぶページの縦向き）は、右下のボタンを Canvas の外に置く
+    const labelLimit = Math.min(
+      w - SCREEN_LAYOUT.safeX * ui,
+      shot ? Infinity : bottomRightControlsLeft(w, ui),
+    );
     const { from, to } = LAYOUT.pegNumbers;
+    // 切り取り方を変えた画面（ひとりで遊ぶページの縦向き）は、Canvas を縮めて出すので、目盛りの数字を背景と同じだけ大きくする
+    const labelUi = shot ? sceneryUi : ui;
     for (let m = from; playing && m <= to; m++) {
       const x = screenX(m);
       const num = rulerLabel(`m${m}`, `${m}m`, 20, COLORS.text, true);
-      num.scale.set(ui);
-      num.position.set(x, groundY + 30 * ui);
+      num.scale.set(labelUi);
+      num.position.set(x, groundY + 30 * labelUi);
       // 右下のボタンにかかる所と、安全領域の外には出さない
       num.visible =
         x - num.width / 2 >= SCREEN_LAYOUT.safeX * ui && x + num.width / 2 <= labelLimit;
       if (!num.visible) continue;
       ruler
         .roundRect(
-          x - num.width / 2 - 5 * ui,
-          num.y - ui,
-          num.width + 10 * ui,
-          num.height + 2 * ui,
-          4 * ui,
+          x - num.width / 2 - 5 * labelUi,
+          num.y - labelUi,
+          num.width + 10 * labelUi,
+          num.height + 2 * labelUi,
+          4 * labelUi,
         )
         .fill(BACKDROP_COLORS.face);
     }
@@ -747,6 +768,7 @@ export async function createView(
         .stroke({ width: 3 * ui, color: COLORS.goal });
     }
 
+    hud.alpha = route.alpha = hideHud?.() ? 0 : 1;
     hud.scale.set(ui);
     hud.position.set(SCREEN_LAYOUT.safeX * ui, SCREEN_LAYOUT.safeY * ui);
     distanceText.text = formatDistance(state.distanceM);

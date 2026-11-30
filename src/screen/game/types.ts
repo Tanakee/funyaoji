@@ -1,6 +1,7 @@
 // スクリーンのゲーム（物理演算と描画）と、その外（React の UI・通信）のあいだの形（docs/design.md の「ディレクトリ構成」）
 import type { Joint, Mode, PlayResult } from "../../shared/messages.ts";
 import type { UncleArt } from "./art.ts";
+import type { Framing } from "./camera.ts";
 import type { ImpactOutcome, SfxStyle, SlowmoStyle } from "./moments.ts";
 import type { BubbleStyle } from "./speech.ts";
 import type { StringStyle } from "./strings.ts";
@@ -61,6 +62,10 @@ export interface GameOptions {
   stringStyle?: StringStyle;
   /** 読み込みの段階が終わるたびに、終わった割合（0〜1）を渡す */
   onProgress?: (progress: number) => void;
+  /** true を返す間は、Canvas の左上の距離とタイム、右上の道のりを描かない（ひとりで遊ぶページの縦向きは、Canvas の外に出す） */
+  hideHud?: () => boolean;
+  /** 画面の切り取り方（camera.ts の Framing）。undefined を返す間は、横長の画面に合わせたふつうの切り取り方にする */
+  framing?: () => Framing | undefined;
 }
 
 export interface GamePerf {
@@ -100,6 +105,8 @@ export interface Game {
    * 走っている間（GO! のあと、終わるまで）だけ投げ、投げたら true
    */
   throwBall(): boolean;
+  /** いまの距離（m）とタイム（ms）。最後に描いたフレームの値 */
+  hud(): { distanceM: number; elapsedMs: number };
   /** Canvas と物理演算の世界を片付ける */
   destroy(): void;
 }

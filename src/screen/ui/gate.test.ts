@@ -15,6 +15,7 @@ const closed = (code: number): ScreenView["room"] => ({
 });
 
 const view = (patch: Partial<ScreenView>): ScreenView => ({
+  solo: false,
   room: open,
   flow: { kind: "lobby" },
   joints: [],

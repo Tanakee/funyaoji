@@ -26,7 +26,11 @@ export function createStationNotice(label: StationLabel) {
 
   return {
     node,
-    update({ notice, noticeAgeMs }: ReturnType<typeof stationMotion>, width: number, ui: number) {
+    /** x・y は札の上の端の中央（px）。scale は札の大きさ */
+    update(
+      { notice, noticeAgeMs }: ReturnType<typeof stationMotion>,
+      { x, y, scale }: { x: number; y: number; scale: number },
+    ) {
       node.visible = notice !== undefined;
       if (notice === undefined) return;
       if (text?.text !== notice) {
@@ -40,8 +44,8 @@ export function createStationNotice(label: StationLabel) {
       }
       const t = Math.min(1, noticeAgeMs / 200);
       const bounce = 1 - 0.15 * (1 - t) ** 2 * Math.cos(2 * Math.PI * t);
-      node.position.set(width / 2, 110 * ui);
-      node.scale.set(ui * bounce);
+      node.position.set(x, y);
+      node.scale.set(scale * bounce);
     },
     rebuildText() {
       if (!text) return;

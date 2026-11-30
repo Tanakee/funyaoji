@@ -223,9 +223,11 @@ export function OpsOverlay({ session, view }: { session: ScreenSession; view: Sc
   const connection =
     room.status === "ready"
       ? connectionText(room.connection)
-      : room.status === "creating"
-        ? "ルームを作成中"
-        : `ルームの作成に失敗（${room.message}）`;
+      : room.status === "failed"
+        ? `ルームの作成に失敗（${room.message}）`
+        : room.status === "creating"
+          ? "ルームを作成中"
+          : "ひとりで遊ぶ";
   return (
     <div className="ops-overlay">
       <aside className="ops-panel" aria-labelledby="ops-heading">

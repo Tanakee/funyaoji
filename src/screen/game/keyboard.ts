@@ -77,6 +77,14 @@ export interface KeyboardHandle {
   reset(): void;
   /** その関節を放す。つまみでつかんだときに呼ぶ（次のフレームを待つと、つまみの値を戻してしまうことがある） */
   release(joint: Joint): void;
+  /** 画面のボタン（ひとりで遊ぶとき）でキーを押した・離した。押している間は、そのキーを押したのと同じに動かす */
+  setButton(code: string, pressed: boolean): void;
+  /** 画面のボタンがそのキーを押しているか */
+  buttonPressed(code: string): boolean;
+  /** キーボードか画面のボタンで、そのキーを押しているか */
+  pressed(code: string): boolean;
+  /** 画面のボタンで押しているキーを全部離す。結果に移るときと、やり直すときに呼ぶ */
+  releaseButtons(): void;
 }
 
 /**
@@ -89,10 +97,13 @@ export function attachKeyboard(
   target: Window = window,
 ): KeyboardHandle {
   const held = new Set<string>();
+  // 画面のボタンが押しているキー。キーボードと別に持ち、片方を離してももう片方は押したままにする
+  const buttons = new Set<string>();
   const driving = new Set<Joint>();
   let last = performance.now();
   let frame = requestAnimationFrame(function tick(now) {
-    moveInputs(inputs, held, Math.min(MAX_FRAME_S, (now - last) / 1000), driving, controls);
+    const pressed = buttons.size === 0 ? held : new Set([...held, ...buttons]);
+    moveInputs(inputs, pressed, Math.min(MAX_FRAME_S, (now - last) / 1000), driving, controls);
     last = now;
     frame = requestAnimationFrame(tick);
   });
@@ -104,7 +115,10 @@ export function attachKeyboard(
   };
   const onKeyUp = (e: KeyboardEvent) => held.delete(e.code);
   // 別のウィンドウに移ると keyup が届かず、押しっぱなしになる
-  const onBlur = () => held.clear();
+  const onBlur = () => {
+    held.clear();
+    buttons.clear();
+  };
   target.addEventListener("keydown", onKeyDown);
   target.addEventListener("keyup", onKeyUp);
   target.addEventListener("blur", onBlur);
@@ -116,9 +130,17 @@ export function attachKeyboard(
       target.removeEventListener("keyup", onKeyUp);
       target.removeEventListener("blur", onBlur);
       held.clear();
+      buttons.clear();
       driving.clear();
     },
     reset: () => driving.clear(),
     release: (joint) => void driving.delete(joint),
+    setButton(code, pressed) {
+      if (pressed) buttons.add(code);
+      else buttons.delete(code);
+    },
+    buttonPressed: (code) => buttons.has(code),
+    pressed: (code) => held.has(code) || buttons.has(code),
+    releaseButtons: () => buttons.clear(),
   };
 }
