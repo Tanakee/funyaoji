@@ -35,13 +35,14 @@ export class GhostTrack {
 
   /** step の刻みのあとの姿勢を out に書く */
   poseAt(step: number, out: Record<PartName, Pose>): Record<PartName, Pose> {
+    // 毎フレーム呼ぶので、新しいオブジェクトを作らない
     const base = this.clamp(step) * STRIDE;
-    PART_NAMES.forEach((name, i) => {
-      const pose = (out[name] ??= { x: 0, y: 0, rot: 0 });
+    for (let i = 0; i < PART_NAMES.length; i++) {
+      const pose = (out[PART_NAMES[i]] ??= { x: 0, y: 0, rot: 0 });
       pose.x = this.poses[base + i * 3];
       pose.y = this.poses[base + i * 3 + 1];
       pose.rot = this.poses[base + i * 3 + 2];
-    });
+    }
     return out;
   }
 

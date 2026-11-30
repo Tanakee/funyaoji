@@ -403,3 +403,45 @@ test("見本の再生と一緒に影を渡しても、見本の間は影を出�
     game.destroy();
   }
 });
+
+test("転倒の止まる演出の間は、AI の影も止まり、明けたら続きから進む", async () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const inputs = { ...NEUTRAL_INPUTS };
+  const onImpact = vi.fn();
+  const game = await createGame({ container: {} as HTMLElement, inputs, onImpact, onEnd() {} });
+  const track = ghostTracks(theoryRecord).track("hard")!;
+  const pose = track.poseAt(0, {} as Parameters<typeof track.poseAt>[1]);
+  // 描いた影の胴の x から、影が何刻み目にいるかを引く
+  const stepOf = (x: number | undefined) => {
+    for (let step = 0; step <= track.lastStep; step++) {
+      if (track.poseAt(step, pose).torso.x === x) return step;
+    }
+    throw new Error("影の姿勢が列に無い");
+  };
+  try {
+    game.reset("hard", undefined, track);
+    game.start();
+    for (let i = 0; i < 300 && onImpact.mock.calls.length === 0; i++) {
+      Object.assign(inputs, demoGait(i / 60));
+      now = ((i + 1) * 1000) / 60;
+      frame?.(1 / 60);
+    }
+    expect(window.__funyaojiGame?.moment).toBe("hitstop");
+    const impactStep = stepOf(rendered.at(-1));
+    expect(impactStep).toBe(Math.round(game.hud().elapsedMs / 1000 / STEP_S));
+    const impactAt = now;
+    // 止まる演出（120ms）の間
+    for (let t = 1000 / 60; t < 120; t += 1000 / 60) {
+      now = impactAt + t;
+      frame?.(1 / 60);
+    }
+    // 明けた最初のフレームは、1フレーム（1/60 秒 ＝ 4刻み）だけ進む
+    now = impactAt + 125;
+    frame?.(1 / 60);
+    expect(window.__funyaojiGame?.moment).toBe("sfx");
+    expect(stepOf(rendered.at(-1))).toBe(impactStep + 4);
+  } finally {
+    game.destroy();
+  }
+});

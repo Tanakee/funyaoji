@@ -99,7 +99,8 @@ export async function createGame({
   let ghost:
     | { track: GhostTrack; step: number; pending: number; goalReported: boolean }
     | undefined;
-  const ghostPoses = {} as Record<PartName, Pose>;
+  // 描画に渡す影の姿勢。毎フレーム書き直して使い回す
+  const ghostFrame = { poses: {} as Record<PartName, Pose>, distanceM: 0 };
   let practicing = false;
   // いまの走りか練習のモード。reset と practice で物理演算（Sim）に渡す
   let mode: Mode = "normal";
@@ -185,21 +186,8 @@ export async function createGame({
       advanceMs = performance.now() - advanceStartedAt;
     }
     const state = sim.state();
-    if (ghost && !stopped) {
-      if (steps > 0) ghost.step += steps;
-      else if (state.status === "ended") {
-        // 自分が終わったあと（FINISH・転倒の演出の間）も、スローと止まる演出をかけたまま走らせる
-        ghost.pending += Math.min(dtSec, MAX_FRAME_S) * rate;
-        const more = Math.floor(ghost.pending / STEP_S);
-        ghost.step += more;
-        ghost.pending -= more * STEP_S;
-      }
-      const { goalStep, goalTimeMs } = ghost.track;
-      if (!ghost.goalReported && goalStep !== undefined && ghost.step >= goalStep) {
-        ghost.goalReported = true;
-        onGhostGoal?.(goalTimeMs!);
-      }
-    }
+    // 影は、自分の物理が進んだ刻みの数だけ進める（スローも、タブを戻したときの上限も、自分と同じにかかる）
+    if (ghost && !stopped) ghost.step += steps;
     if (clock?.exhausted && state.status === "running" && !stopped && !reportedPlaybackExhaustion) {
       reportedPlaybackExhaustion = true;
       onPlaybackExhausted?.();
@@ -238,17 +226,31 @@ export async function createGame({
       ending.spoken = true;
       if (ending.speech !== undefined) view.say(ending.speech, moment.nowMs);
     }
+    if (ghost && !stopped) {
+      if (steps === 0 && state.status === "ended" && !moment.hitstop) {
+        // 自分が終わったあと（FINISH・転倒の演出の間）も走らせる。転倒の止まる演出の間は、影も止める
+        ghost.pending += Math.min(dtSec, MAX_FRAME_S) * rate;
+        const more = Math.floor(ghost.pending / STEP_S);
+        ghost.step += more;
+        ghost.pending -= more * STEP_S;
+      }
+      const { goalStep, goalTimeMs } = ghost.track;
+      if (!ghost.goalReported && goalStep !== undefined && ghost.step >= goalStep) {
+        ghost.goalReported = true;
+        onGhostGoal?.(goalTimeMs!);
+      }
+    }
     if (!moment.hitstop) resumeSeats();
     if (!moment.hitstop || !wasHitstop) {
-      const ghostFrame = ghost && {
-        poses: ghost.track.poseAt(ghost.step, ghostPoses),
-        distanceM: ghost.track.distanceAt(ghost.step),
-      };
-      view.render(state, inputs, moment.hitstop ? 0 : dtSec, moment, ghostFrame);
+      if (ghost) {
+        ghost.track.poseAt(ghost.step, ghostFrame.poses);
+        ghostFrame.distanceM = ghost.track.distanceAt(ghost.step);
+      }
+      view.render(state, inputs, moment.hitstop ? 0 : dtSec, moment, ghost && ghostFrame);
       hud = {
         distanceM: state.distanceM,
         elapsedMs: state.elapsedMs,
-        ghostDistanceM: ghostFrame?.distanceM,
+        ghostDistanceM: ghost && ghostFrame.distanceM,
       };
     }
     wasHitstop = moment.hitstop;

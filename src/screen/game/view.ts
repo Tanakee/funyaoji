@@ -12,7 +12,7 @@ import {
 } from "pixi.js";
 import { canvasFonts, fontsReady } from "../../shared/fonts/fonts.ts";
 import { JOINT_DISPLAY, SEATS } from "../../shared/joints.ts";
-import { loadUncleArt, type LoadedImage } from "./art-load.ts";
+import { loadUncleArt, type LoadedArt, type LoadedImage } from "./art-load.ts";
 import {
   imagePointInPart,
   imageTransform,
@@ -304,10 +304,9 @@ export async function createView(
   } = {},
 ): Promise<View> {
   const { onStep, hideHud, framing } = options;
-  const [loaded, ghostLoaded] = await Promise.all([
-    loadUncleArt(art),
-    options.ghostArt && loadUncleArt(options.ghostArt),
-  ]);
+  // 影の絵は待たずに始める（影を切っている人を、影の絵の読み込みで待たせない）。読めたら影を組み立てる
+  const ghostArtLoading = options.ghostArt && loadUncleArt(options.ghostArt);
+  const loaded = await loadUncleArt(art);
   onStep?.();
   const app = new Application();
   await app.init({
@@ -376,7 +375,9 @@ export async function createView(
   const ghostLayer = new Container();
   ghostLayer.visible = false;
   const ghostParts = {} as Record<PartName, Container>;
-  if (ghostLoaded) {
+  let ghostReady = false;
+  function buildGhost(ghostLoaded: LoadedArt): void {
+    if (ghostLayer.destroyed) return;
     for (const name of DRAW_ORDER) {
       const node = new Container();
       const body = createPartNode(ghostLoaded[PART_ART_SLOTS[name]], PART_ART_SLOTS[name]);
@@ -390,7 +391,11 @@ export async function createView(
       drawHead(ghostHead);
       ghostParts.torso.addChild(ghostHead);
     } else ghostParts.torso.addChildAt(ghostHead, 0);
+    ghostReady = true;
+  }
+  if (ghostArtLoading) {
     world.addChild(ghostLayer);
+    void ghostArtLoading.then(buildGhost);
   }
   const parts = {} as Record<PartName, { node: Container; body: Graphics | Sprite }>;
   for (const name of DRAW_ORDER) {
@@ -714,7 +719,7 @@ export async function createView(
       parts[name].node.rotation = pose.rot;
     }
     // 結果の画面では、止まった自分のおじさんだけを見せる
-    const showGhost = ghost !== undefined && ghostLoaded !== undefined && !resultScene;
+    const showGhost = ghost !== undefined && ghostReady && !resultScene;
     ghostLayer.visible = showGhost;
     routeGhost.visible = showGhost;
     ghostMarker.visible = false;
