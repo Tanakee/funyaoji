@@ -34,7 +34,7 @@ const RATE_LIMIT_PERIODS = {
  * ランキングのシーズン。値を変えると、新しい名前の Durable Object になり、ランキングが空から始まる。
  * 前の値のデータは消えずに残る。発表の前に、この値を変える PR をマージして空にする（手順書の「当日の朝」の「ランキングを空にする」）
  */
-const RANKING_SEASON = "dev";
+const RANKING_SEASON = "2026-11-30";
 
 /** ランキングの Durable Object の名前。シーズンごとに全体で1つ */
 const RANKING_OBJECT_NAME = `rankings-${RANKING_SEASON}`;
