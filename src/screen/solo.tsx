@@ -44,7 +44,7 @@ const session = new ScreenSession(document.getElementById("stage")!, false, unde
   soloKeyLabels: !matchMedia(TOUCH_QUERY).matches,
   demoRecords: theoryRecord,
   // AI の影。絵の案は ?ghost=a|b|c
-  ghost: { art: ghostArt(parseGhostArtStyle(location.search)), track: ghostTracks(theoryRecord) },
+  ghost: { art: ghostArt(parseGhostArtStyle(location.search)), ...ghostTracks(theoryRecord) },
 });
 session.open();
 import.meta.hot?.dispose(() => session.dispose());

@@ -54,15 +54,19 @@ export class GhostTrack {
   }
 }
 
+/** 少しずつ作るときに、一度に進める刻みの数 */
+const STEPS_PER_YIELD = 24;
+
 /**
  * 記録を新しい Sim で1刻みずつ再生して、影の走りを作る。initPhysics() を待ってから呼ぶ。
- * 見本の再生（PlaybackClock）と同じに、刻み k には記録の inputsAt(k) を渡す。ゴールか転倒で止める
+ * 見本の再生（PlaybackClock）と同じに、刻み k には記録の inputsAt(k) を渡す。ゴールか転倒で止める。
+ * STEPS_PER_YIELD 刻みごとに止まるので、ロビーの間に少しずつ進められる
  */
-export function buildGhostTrack(
+export function* ghostTrackSteps(
   record: InputRecord,
   options: SimOptions = {},
   stepS = STEP_S,
-): GhostTrack {
+): Generator<void, GhostTrack> {
   const playback = new RecordPlayback(record, stepS);
   const sim = new Sim({ ...options, stepS });
   const poses = new Float32Array((playback.steps + 1) * STRIDE);
@@ -86,6 +90,7 @@ export function buildGhostTrack(
     let goal: { step: number; timeMs: number } | undefined;
     // 記録が尽きたら、そこで止める（見本と違い、最後の入力のまま進めない）
     for (let step = 0; step < playback.steps; step++) {
+      if (step > 0 && step % STEPS_PER_YIELD === 0) yield;
       const inputs = playback.inputsAt(step)!;
       if (sim.advance(inputs, stepS) === 0) break;
       const state = write();
@@ -102,22 +107,67 @@ export function buildGhostTrack(
   }
 }
 
+/** 影の走りを、途中で止めずに作る */
+export function buildGhostTrack(
+  record: InputRecord,
+  options: SimOptions = {},
+  stepS = STEP_S,
+): GhostTrack {
+  const steps = ghostTrackSteps(record, options, stepS);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+/** モードごとの影の走り（ghostTracks） */
+export interface GhostTracks {
+  /** 影の走り。まだできていなければ、ここで最後まで作る。記録の無いモードは undefined */
+  track(mode: Mode): GhostTrack | undefined;
+  /**
+   * budgetMs の間だけ作り進める。できあがったか、記録の無いモードなら true。
+   * ロビーで札を入れている間に呼び、カウントダウンに入るときに止まらないようにする
+   */
+  prepare(mode: Mode, budgetMs: number): boolean;
+}
+
 /**
- * モードごとの影の走り。初めて要るとき（カウントダウンに入るとき）に1回だけ作り、覚えておく。
+ * モードごとの影の走りを1回だけ作り、覚えておく。
  * 記録があるのは、モードの一覧（modes.ts）にあるモードだけ（theory.test.ts）
  */
 export function ghostTracks(
   records: (mode: Mode) => InputRecord | undefined,
-): (mode: Mode) => GhostTrack | undefined {
+  now: () => number = () => performance.now(),
+): GhostTracks {
   const tracks = new Map<Mode, GhostTrack>();
-  return (mode) => {
+  const building = new Map<Mode, Generator<void, GhostTrack>>();
+  // 作り終えたら true。budget を使い切ったら false
+  const advance = (mode: Mode, until: number): boolean => {
+    if (tracks.has(mode)) return true;
     const record = records(mode);
-    if (!record || !(SIM_MODES as Mode[]).includes(mode)) return undefined;
-    let track = tracks.get(mode);
-    if (!track) {
-      track = buildGhostTrack(record, modeSimOptions(mode as SimMode));
-      tracks.set(mode, track);
+    if (!record || !(SIM_MODES as Mode[]).includes(mode)) return true;
+    let steps = building.get(mode);
+    if (!steps) {
+      steps = ghostTrackSteps(record, modeSimOptions(mode as SimMode));
+      building.set(mode, steps);
     }
-    return track;
+    for (;;) {
+      const next = steps.next();
+      if (next.done) {
+        tracks.set(mode, next.value);
+        building.delete(mode);
+        return true;
+      }
+      if (now() >= until) return false;
+    }
+  };
+  return {
+    track(mode) {
+      advance(mode, Infinity);
+      return tracks.get(mode);
+    },
+    prepare(mode, budgetMs) {
+      return advance(mode, now() + budgetMs);
+    },
   };
 }

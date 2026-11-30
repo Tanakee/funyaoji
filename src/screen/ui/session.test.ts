@@ -2614,6 +2614,35 @@ describe("ひとりで遊ぶ", () => {
       session.dispose();
     });
 
+    it("ロビーで札を入れている間だけ、いまの種目の影の走りを少しずつ作る", async () => {
+      const done = new Set<Mode>();
+      let slices = 0;
+      const prepare = vi.fn((mode: Mode) => {
+        // 3回目で作り終える
+        if (++slices >= 3) done.add(mode);
+        return done.has(mode);
+      });
+      vi.stubGlobal("localStorage", { getItem: () => null, setItem() {} });
+      const session = new ScreenSession({} as HTMLElement, false, undefined, undefined, {
+        solo: true,
+        demoRecords: theoryRecord,
+        ghost: { ...ghost, prepare },
+      });
+      session.open();
+      session.begin();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(prepare).not.toHaveBeenCalled();
+      session.setSoloGhost(true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(prepare.mock.calls.map(([mode]) => mode)).toEqual(["normal", "normal", "normal"]);
+      // 作り終えた種目は、もう作らない。カウントダウンに入ったら止める
+      session.start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(prepare).toHaveBeenCalledTimes(3);
+      session.dispose();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
     it("影の絵を渡さない画面（スクリーン）では、札も影も無い", async () => {
       const session = await openSolo();
       expect(session.getSnapshot().soloGhost).toBeUndefined();

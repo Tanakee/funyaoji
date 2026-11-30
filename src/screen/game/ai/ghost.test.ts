@@ -1,4 +1,4 @@
-import { beforeAll, expect, test, vi } from "vite-plus/test";
+import { beforeAll, expect, test } from "vite-plus/test";
 import { NEUTRAL_INPUTS, STEP_S, type PartName, type Pose } from "../body.ts";
 import { SIM_MODES, modeSimOptions } from "../modes.ts";
 import { Sim, initPhysics } from "../sim.ts";
@@ -50,12 +50,30 @@ test("刻みが列の外なら、最初か最後の姿勢を返す", () => {
 });
 
 test("影の走りはモードごとに1回だけ作り、記録の無いモード（障害物・駅）では作らない", () => {
-  const records = vi.fn(theoryRecord);
-  const track = ghostTracks(records);
-  const normal = track("normal");
+  const tracks = ghostTracks(theoryRecord);
+  const normal = tracks.track("normal");
   expect(normal?.goalTimeMs).toBe(theoryRecord("normal")!.timeMs);
-  expect(track("normal")).toBe(normal);
-  expect(track("hard")?.goalTimeMs).toBe(theoryRecord("hard")!.timeMs);
-  expect(track("obstacle")).toBeUndefined();
-  expect(track("station")).toBeUndefined();
+  expect(tracks.track("normal")).toBe(normal);
+  expect(tracks.track("hard")?.goalTimeMs).toBe(theoryRecord("hard")!.timeMs);
+  expect(tracks.track("obstacle")).toBeUndefined();
+  expect(tracks.track("station")).toBeUndefined();
+  expect(tracks.prepare("obstacle", 0)).toBe(true);
+});
+
+test("少しずつ作った影の走りは、一度に作ったものと同じになる", () => {
+  let clock = 0;
+  // 呼ぶたびに時計を進め、1回の prepare で少しだけ進むようにする
+  const tracks = ghostTracks(theoryRecord, () => clock++);
+  let calls = 0;
+  while (!tracks.prepare("hard", 3)) calls++;
+  expect(calls).toBeGreaterThan(10);
+  const whole = buildGhostTrack(theoryRecord("hard")!, modeSimOptions("hard"));
+  const prepared = tracks.track("hard")!;
+  expect(prepared.lastStep).toBe(whole.lastStep);
+  expect(prepared.goalTimeMs).toBe(whole.goalTimeMs);
+  const a = {} as Record<PartName, Pose>;
+  const b = {} as Record<PartName, Pose>;
+  for (const step of [0, 100, prepared.lastStep]) {
+    expect(prepared.poseAt(step, a)).toEqual(whole.poseAt(step, b));
+  }
 });

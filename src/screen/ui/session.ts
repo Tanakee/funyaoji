@@ -92,7 +92,13 @@ type DemoRecord = InputRecord & { timeMs: number };
 export interface SoloGhostOptions {
   art: UncleArt;
   track: (mode: Mode) => GhostTrack | undefined;
+  /** ロビーの間に、budgetMs だけ作り進める。できあがったら true */
+  prepare?: (mode: Mode, budgetMs: number) => boolean;
 }
+
+/** ロビーで影の走りを少しずつ作るときの、1回の時間と間隔（ms）。描画のフレームを落とさない長さにする */
+const GHOST_PREPARE_SLICE_MS = 6;
+const GHOST_PREPARE_INTERVAL_MS = 40;
 
 /**
  * ロビーの「本日の種目」の札を変えるキー（docs/game.md の「操作」）。↑ ↓ は種目、← → は「おじさん」の難しさ。
@@ -466,6 +472,9 @@ export class ScreenSession {
   private readonly mock: ResultMock | undefined;
   private readonly demoRecords?: (mode: Mode) => DemoRecord | undefined;
   private readonly ghost?: SoloGhostOptions;
+  private ghostPrepareTimer: ReturnType<typeof setTimeout> | undefined;
+  /** ロビーで作り終えたモード */
+  private readonly ghostPrepared = new Set<Mode>();
 
   constructor(
     stage: HTMLElement,
@@ -681,6 +690,7 @@ export class ScreenSession {
     clearTimeout(this.countdownTimer);
     clearTimeout(this.supportCutTimer);
     clearTimeout(this.departureBellTimer);
+    clearTimeout(this.ghostPrepareTimer);
     this.clearAbsent();
     this.clearHeckles();
     cancelAnimationFrame(this.frame);
@@ -1162,9 +1172,28 @@ export class ScreenSession {
 
   /** 次の走りの影。見本の間と、札を切っているときは無い */
   private ghostTrackFor(mode: Mode, demo: boolean): GhostTrack | undefined {
-    // 物理（Rapier）を読み込んだあと、ゲームができてから作る
+    // 物理（Rapier）を読み込んだあと、ゲームができてから作る。ロビーで作り終えていなければ、ここで残りを作る
     if (demo || !this.view.soloGhost || !this.game) return undefined;
     return this.ghost?.track(mode);
+  }
+
+  /**
+   * ロビーで札を入れている間に、いまの種目の影の走りを少しずつ作る。
+   * カウントダウンに入るときにまとめて作ると、遅いスマホでは0.3秒ほど止まるため
+   */
+  private prepareGhost(): void {
+    const prepare = this.ghost?.prepare;
+    const { flow, soloGhost, mode } = this.view;
+    if (!prepare || this.ghostPrepareTimer !== undefined || this.disposed) return;
+    if (!soloGhost || flow.kind !== "lobby" || !this.game || this.ghostPrepared.has(mode)) return;
+    this.ghostPrepareTimer = setTimeout(() => {
+      this.ghostPrepareTimer = undefined;
+      const current = this.view.mode;
+      if (this.view.flow.kind === "lobby" && prepare(current, GHOST_PREPARE_SLICE_MS)) {
+        this.ghostPrepared.add(current);
+      }
+      this.prepareGhost();
+    }, GHOST_PREPARE_INTERVAL_MS);
   }
 
   watchDemo(): void {
@@ -1733,6 +1762,7 @@ export class ScreenSession {
     if (patch.joints && patch.joints.length !== this.view.joints.length)
       this.usage.setPhones(patch.joints.length, Date.now());
     this.view = { ...this.view, ...patch };
+    if (this.ghost) this.prepareGhost();
     const { teamName } = this.view;
     if (
       this.connection !== undefined &&

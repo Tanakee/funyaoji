@@ -348,7 +348,7 @@ test.each([30, 60, 144, "変動"] as const)(
       onEnd() {},
       onGhostGoal: (timeMs) => ghostGoals.push(timeMs),
     });
-    const track = ghostTracks(theoryRecord)("normal")!;
+    const track = ghostTracks(theoryRecord).track("normal")!;
     const pose = track.poseAt(0, {} as Parameters<typeof track.poseAt>[1]);
     let seed = 7;
     try {
