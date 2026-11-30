@@ -2488,172 +2488,6 @@ describe("ひとりで遊ぶ", () => {
     await vi.advanceTimersByTimeAsync(FINISH_MS);
   }
 
-  describe("AI の影と走る", () => {
-    const ghostArt = { torso: { src: "ghost-torso.png", width: 0.5 } };
-    const tracks = {
-      normal: new GhostTrack(new Float32Array(30), new Float32Array(2), { step: 1, timeMs: 6_804 }),
-      hard: new GhostTrack(new Float32Array(30), new Float32Array(2), { step: 1, timeMs: 7_446 }),
-    } as Partial<Record<Mode, GhostTrack>>;
-    const ghost = { art: ghostArt, track: (mode: Mode) => tracks[mode] };
-    async function openGhost(records = new Map<string, string>()) {
-      vi.stubGlobal("localStorage", {
-        getItem: (key: string) => records.get(key) ?? null,
-        setItem: (key: string, value: string) => records.set(key, value),
-      });
-      const session = new ScreenSession({} as HTMLElement, false, undefined, undefined, {
-        solo: true,
-        demoRecords: theoryRecord,
-        ghost,
-      });
-      session.open();
-      session.begin();
-      await vi.advanceTimersByTimeAsync(0);
-      return session;
-    }
-    const lastGhost = () => reset.mock.lastCall?.[2];
-
-    it("札はロビーでだけ入り切りでき、ブラウザに覚え、開き直しても入ったまま", async () => {
-      const records = new Map<string, string>();
-      const session = await openGhost(records);
-      expect(game.ghostArt).toBe(ghostArt);
-      expect(session.getSnapshot().soloGhost).toBe(false);
-      session.setSoloGhost(true);
-      expect(session.getSnapshot().soloGhost).toBe(true);
-      expect(records.get("funyaoji:solo-ghost")).toBe("on");
-      session.start();
-      session.setSoloGhost(false);
-      expect(session.getSnapshot().soloGhost).toBe(true);
-      session.dispose();
-      const reopened = await openGhost(records);
-      expect(reopened.getSnapshot().soloGhost).toBe(true);
-      reopened.dispose();
-    });
-
-    it("覚えられないブラウザでは、切った状態で始め、入れればそのページでは効く", async () => {
-      vi.stubGlobal("localStorage", {
-        getItem: () => {
-          throw new Error("使えない");
-        },
-        setItem: () => {
-          throw new Error("使えない");
-        },
-      });
-      const session = new ScreenSession({} as HTMLElement, false, undefined, undefined, {
-        solo: true,
-        demoRecords: theoryRecord,
-        ghost,
-      });
-      session.open();
-      session.begin();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(session.getSnapshot().soloGhost).toBe(false);
-      session.setSoloGhost(true);
-      expect(session.getSnapshot().soloGhost).toBe(true);
-      session.start();
-      expect(lastGhost()).toBeInstanceOf(GhostTrack);
-      session.dispose();
-    });
-
-    it("入れると影と走り、その走りは自己ベストに残さない。AI のゴールを知らせる", async () => {
-      const records = new Map<string, string>();
-      const session = await openGhost(records);
-      session.setSoloGhost(true);
-      session.start();
-      const track = lastGhost()!;
-      expect(track).toBe(tracks.normal);
-      expect(session.getSnapshot().soloGhostRun).toEqual({});
-      await vi.advanceTimersByTimeAsync(3_000);
-      game.onGhostGoal?.(track.goalTimeMs!);
-      expect(session.getSnapshot().soloGhostRun).toEqual({ goalTimeMs: track.goalTimeMs });
-      await goal(8_000);
-      expect(session.getSnapshot().soloRecord).toMatchObject({
-        best: undefined,
-        isNew: false,
-        ghost: true,
-      });
-      expect(records.has(bestKey)).toBe(false);
-      press("Space");
-      expect(lastGhost()).toBe(track);
-      expect(session.getSnapshot().soloGhostRun).toEqual({});
-      session.dispose();
-    });
-
-    it("見本の間は影を出さず、見本のあとに自分で走ると影が戻る。切ると次の走りから出ない", async () => {
-      const session = await openGhost();
-      session.setSoloGhost(true);
-      session.watchDemo();
-      expect(reset.mock.lastCall?.[1]).toBeInstanceOf(RecordPlayback);
-      expect(lastGhost()).toBeUndefined();
-      expect(session.getSnapshot().soloGhostRun).toBeUndefined();
-      session.restart();
-      expect(lastGhost()).toBe(tracks.normal);
-      await vi.advanceTimersByTimeAsync(3_000);
-      await goal(9_000);
-      session.backToLobby();
-      expect(session.getSnapshot().flow.kind).toBe("lobby");
-      expect(session.getSnapshot().soloGhostRun).toBeUndefined();
-      session.setSoloGhost(false);
-      session.start();
-      expect(lastGhost()).toBeUndefined();
-      expect(session.getSnapshot().soloGhostRun).toBeUndefined();
-      session.dispose();
-    });
-
-    it("記録の無い種目（障害物・駅）では札を出さず、入れていても影を出さない", async () => {
-      const session = await openGhost();
-      session.setSoloGhost(true);
-      expect(session.hasGhost("normal")).toBe(true);
-      expect(session.hasGhost("hard")).toBe(true);
-      expect(session.hasGhost("obstacle")).toBe(false);
-      expect(session.hasGhost("station")).toBe(false);
-      press("ArrowDown");
-      expect(session.getSnapshot().mode).toBe("obstacle");
-      session.start();
-      expect(lastGhost()).toBeUndefined();
-      expect(session.getSnapshot().soloGhostRun).toBeUndefined();
-      session.dispose();
-    });
-
-    it("ロビーで札を入れている間だけ、いまの種目の影の走りを少しずつ作る", async () => {
-      const done = new Set<Mode>();
-      let slices = 0;
-      const prepare = vi.fn((mode: Mode) => {
-        // 3回目で作り終える
-        if (++slices >= 3) done.add(mode);
-        return done.has(mode);
-      });
-      vi.stubGlobal("localStorage", { getItem: () => null, setItem() {} });
-      const session = new ScreenSession({} as HTMLElement, false, undefined, undefined, {
-        solo: true,
-        demoRecords: theoryRecord,
-        ghost: { ...ghost, prepare },
-      });
-      session.open();
-      session.begin();
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(prepare).not.toHaveBeenCalled();
-      session.setSoloGhost(true);
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(prepare.mock.calls.map(([mode]) => mode)).toEqual(["normal", "normal", "normal"]);
-      // 作り終えた種目は、もう作らない。カウントダウンに入ったら止める
-      session.start();
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(prepare).toHaveBeenCalledTimes(3);
-      session.dispose();
-      expect(vi.getTimerCount()).toBe(0);
-    });
-
-    it("影の絵を渡さない画面（スクリーン）では、札も影も無い", async () => {
-      const session = await openSolo();
-      expect(session.getSnapshot().soloGhost).toBeUndefined();
-      expect(session.hasGhost("normal")).toBe(false);
-      session.setSoloGhost(true);
-      expect(session.getSnapshot().soloGhost).toBeUndefined();
-      expect(game.ghostArt).toBeUndefined();
-      session.dispose();
-    });
-  });
-
   it("通信せず、練習・カウントダウン・プレイでキーを使い、プレイ中は画面のボタンも使える", async () => {
     const session = await openSolo();
     expect(session.getSnapshot()).toMatchObject({
@@ -2974,6 +2808,188 @@ describe("ひとりで遊ぶ", () => {
         key: expect.any(String),
       });
     }
+    session.dispose();
+  });
+});
+
+describe("ひとりで遊ぶ：AI の影と走る", () => {
+  const bestKey = "funyaoji:solo-best:normal";
+  async function goal(timeMs: number) {
+    game.onEnd({ outcome: "goal", timeMs, distanceM: 10 });
+    await vi.advanceTimersByTimeAsync(FINISH_MS);
+  }
+  async function openSolo() {
+    const session = new ScreenSession({} as HTMLElement, false, undefined, undefined, {
+      solo: true,
+      demoRecords: theoryRecord,
+    });
+    session.open();
+    session.begin();
+    await vi.advanceTimersByTimeAsync(0);
+    return session;
+  }
+
+  const ghostArt = { torso: { src: "ghost-torso.png", width: 0.5 } };
+  const tracks = {
+    normal: new GhostTrack(new Float32Array(30), new Float32Array(2), { step: 1, timeMs: 6_804 }),
+    hard: new GhostTrack(new Float32Array(30), new Float32Array(2), { step: 1, timeMs: 7_446 }),
+  } as Partial<Record<Mode, GhostTrack>>;
+  const ghost = { art: ghostArt, track: (mode: Mode) => tracks[mode] };
+  async function openGhost(records = new Map<string, string>()) {
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => records.get(key) ?? null,
+      setItem: (key: string, value: string) => records.set(key, value),
+    });
+    const session = new ScreenSession({} as HTMLElement, false, undefined, undefined, {
+      solo: true,
+      demoRecords: theoryRecord,
+      ghost,
+    });
+    session.open();
+    session.begin();
+    await vi.advanceTimersByTimeAsync(0);
+    return session;
+  }
+  const lastGhost = () => reset.mock.lastCall?.[2];
+
+  it("札はロビーでだけ入り切りでき、ブラウザに覚え、開き直しても入ったまま", async () => {
+    const records = new Map<string, string>();
+    const session = await openGhost(records);
+    expect(game.ghostArt).toBe(ghostArt);
+    expect(session.getSnapshot().soloGhost).toBe(false);
+    session.setSoloGhost(true);
+    expect(session.getSnapshot().soloGhost).toBe(true);
+    expect(records.get("funyaoji:solo-ghost")).toBe("on");
+    session.start();
+    session.setSoloGhost(false);
+    expect(session.getSnapshot().soloGhost).toBe(true);
+    session.dispose();
+    const reopened = await openGhost(records);
+    expect(reopened.getSnapshot().soloGhost).toBe(true);
+    reopened.dispose();
+  });
+
+  it("覚えられないブラウザでは、切った状態で始め、入れればそのページでは効く", async () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new Error("使えない");
+      },
+      setItem: () => {
+        throw new Error("使えない");
+      },
+    });
+    const session = new ScreenSession({} as HTMLElement, false, undefined, undefined, {
+      solo: true,
+      demoRecords: theoryRecord,
+      ghost,
+    });
+    session.open();
+    session.begin();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.getSnapshot().soloGhost).toBe(false);
+    session.setSoloGhost(true);
+    expect(session.getSnapshot().soloGhost).toBe(true);
+    session.start();
+    expect(lastGhost()).toBeInstanceOf(GhostTrack);
+    session.dispose();
+  });
+
+  it("入れると影と走り、その走りは自己ベストに残さない。AI のゴールを知らせる", async () => {
+    const records = new Map<string, string>();
+    const session = await openGhost(records);
+    session.setSoloGhost(true);
+    session.start();
+    const track = lastGhost()!;
+    expect(track).toBe(tracks.normal);
+    expect(session.getSnapshot().soloGhostRun).toEqual({});
+    await vi.advanceTimersByTimeAsync(3_000);
+    game.onGhostGoal?.(track.goalTimeMs!);
+    expect(session.getSnapshot().soloGhostRun).toEqual({ goalTimeMs: track.goalTimeMs });
+    await goal(8_000);
+    expect(session.getSnapshot().soloRecord).toMatchObject({
+      best: undefined,
+      isNew: false,
+      ghost: true,
+    });
+    expect(records.has(bestKey)).toBe(false);
+    press("Space");
+    expect(lastGhost()).toBe(track);
+    expect(session.getSnapshot().soloGhostRun).toEqual({});
+    session.dispose();
+  });
+
+  it("見本の間は影を出さず、見本のあとに自分で走ると影が戻る。切ると次の走りから出ない", async () => {
+    const session = await openGhost();
+    session.setSoloGhost(true);
+    session.watchDemo();
+    expect(reset.mock.lastCall?.[1]).toBeInstanceOf(RecordPlayback);
+    expect(lastGhost()).toBeUndefined();
+    expect(session.getSnapshot().soloGhostRun).toBeUndefined();
+    session.restart();
+    expect(lastGhost()).toBe(tracks.normal);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(9_000);
+    session.backToLobby();
+    expect(session.getSnapshot().flow.kind).toBe("lobby");
+    expect(session.getSnapshot().soloGhostRun).toBeUndefined();
+    session.setSoloGhost(false);
+    session.start();
+    expect(lastGhost()).toBeUndefined();
+    expect(session.getSnapshot().soloGhostRun).toBeUndefined();
+    session.dispose();
+  });
+
+  it("記録の無い種目（障害物・駅）では札を出さず、入れていても影を出さない", async () => {
+    const session = await openGhost();
+    session.setSoloGhost(true);
+    expect(session.hasGhost("normal")).toBe(true);
+    expect(session.hasGhost("hard")).toBe(true);
+    expect(session.hasGhost("obstacle")).toBe(false);
+    expect(session.hasGhost("station")).toBe(false);
+    press("ArrowDown");
+    expect(session.getSnapshot().mode).toBe("obstacle");
+    session.start();
+    expect(lastGhost()).toBeUndefined();
+    expect(session.getSnapshot().soloGhostRun).toBeUndefined();
+    session.dispose();
+  });
+
+  it("ロビーで札を入れている間だけ、いまの種目の影の走りを少しずつ作る", async () => {
+    const done = new Set<Mode>();
+    let slices = 0;
+    const prepare = vi.fn((mode: Mode) => {
+      // 3回目で作り終える
+      if (++slices >= 3) done.add(mode);
+      return done.has(mode);
+    });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem() {} });
+    const session = new ScreenSession({} as HTMLElement, false, undefined, undefined, {
+      solo: true,
+      demoRecords: theoryRecord,
+      ghost: { ...ghost, prepare },
+    });
+    session.open();
+    session.begin();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(prepare).not.toHaveBeenCalled();
+    session.setSoloGhost(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(prepare.mock.calls.map(([mode]) => mode)).toEqual(["normal", "normal", "normal"]);
+    // 作り終えた種目は、もう作らない。カウントダウンに入ったら止める
+    session.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(prepare).toHaveBeenCalledTimes(3);
+    session.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("影の絵を渡さない画面（スクリーン）では、札も影も無い", async () => {
+    const session = await openSolo();
+    expect(session.getSnapshot().soloGhost).toBeUndefined();
+    expect(session.hasGhost("normal")).toBe(false);
+    session.setSoloGhost(true);
+    expect(session.getSnapshot().soloGhost).toBeUndefined();
+    expect(game.ghostArt).toBeUndefined();
     session.dispose();
   });
 });
