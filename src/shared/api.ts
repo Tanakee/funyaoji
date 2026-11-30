@@ -4,9 +4,6 @@ import { TeamName } from "./team-name.ts";
 
 export { TeamName, TEAM_NAME_MAX_LENGTH } from "./team-name.ts";
 
-export const PingResponse = v.object({ count: v.number() });
-export type PingResponse = v.InferOutput<typeof PingResponse>;
-
 /** POST /api/rooms のレスポンス */
 export const CreateRoomResponse = v.object({ roomCode: v.string() });
 export type CreateRoomResponse = v.InferOutput<typeof CreateRoomResponse>;
@@ -72,6 +69,9 @@ export const CreateRoomRejected = v.object({
 });
 export type CreateRoomRejected = v.InferOutput<typeof CreateRoomRejected>;
 
-/** IP ごとの回数を超えたときのレスポンス（429）。POST /api/rankings が断るのはこれだけ */
+/**
+ * IP ごとの回数を超えたときのレスポンス（429）。
+ * POST /api/rankings・GET /api/rooms/<コード>・GET /api/rankings・WebSocket の接続で使う
+ */
 export const TooManyRequests = v.object({ reason: v.literal("too-many-requests") });
 export type TooManyRequests = v.InferOutput<typeof TooManyRequests>;

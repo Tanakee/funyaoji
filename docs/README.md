@@ -36,7 +36,6 @@ npm run dev
 
 | エンドポイント | 内容 |
 |---|---|
-| `GET /api/ping` | Durable Objects が数えた、呼ばれた回数を返す |
 | `POST /api/rooms` | ルームを作り、ルームコードを返す |
 | `GET /api/rooms/<ルームコード>` | ルームがあるかを確かめる |
 | `GET /api/rooms/<ルームコード>/ws?role=screen` または `role=phone` | WebSocket で接続する（[API](api.md)） |

@@ -4,7 +4,6 @@ import {
   SubmitRankingRequest,
   type CreateRoomRejected,
   type CreateRoomResponse,
-  type PingResponse,
   type RankingsResponse,
   type SubmitRankingResponse,
   type TooManyRequests,
@@ -23,8 +22,12 @@ export { Ranking } from "./ranking.ts";
 export { Room } from "./room.ts";
 export { RoomGate } from "./room-gate.ts";
 
-/** /api/ping の Durable Object の名前。小文字で、使わない文字の I を含むので、ルームコードと重ならない */
-const PING_OBJECT_NAME = "ping";
+/** Rate Limiting の期間（秒）。cloudflare.config.ts の simple.period とそろえ、Retry-After に使う */
+const RATE_LIMIT_PERIODS = {
+  ROOM_RATE_LIMIT: 60,
+  RANKING_RATE_LIMIT: 60,
+  GET_RATE_LIMIT: 10,
+} as const;
 
 /**
  * ランキングのシーズン。値を変えると、新しい名前の Durable Object になり、ランキングが空から始まる。
@@ -61,11 +64,6 @@ app.get("/audio/*", async (c) => {
   return response || c.notFound();
 });
 
-app.get("/api/ping", async (c) => {
-  const count = await c.executionCtx.exports.Room.getByName(PING_OBJECT_NAME).countCall();
-  return c.json<PingResponse>({ count });
-});
-
 app.post("/api/rooms", async (c) => {
   const rejected = await rejectRoomCreation(c);
   if (rejected) return rejected;
@@ -81,13 +79,14 @@ app.post("/api/rooms", async (c) => {
 app.get("/api/rooms/:roomCode", async (c) => {
   const roomCode = normalizeRoomCode(c.req.param("roomCode"));
   c.header("Cache-Control", "no-store");
-  if (!isRoomCode(roomCode) || !(await getRoom(c, roomCode).exists())) {
-    return c.body(null, 404);
-  }
+  if (!isRoomCode(roomCode)) return c.body(null, 404);
+  const rejected = await rejectTooManyRequests(c, "GET_RATE_LIMIT", "room");
+  if (rejected) return rejected;
+  if (!(await getRoom(c, roomCode).exists())) return c.body(null, 404);
   return c.body(null, 204);
 });
 
-app.get("/api/rooms/:roomCode/ws", (c) => {
+app.get("/api/rooms/:roomCode/ws", async (c) => {
   if (c.req.header("Upgrade")?.toLowerCase() !== "websocket") {
     return c.text("WebSocket の接続が必要です", 426);
   }
@@ -101,6 +100,8 @@ app.get("/api/rooms/:roomCode/ws", (c) => {
     console.log({ event: "rejected", reason: "no-room", invalid: true });
     return rejectNoRoom();
   }
+  const rejected = await rejectTooManyRequests(c, "GET_RATE_LIMIT", "ws");
+  if (rejected) return rejected;
   const url = new URL(c.req.url);
   url.searchParams.set("role", role);
   return getRoom(c, roomCode).fetch(new Request(url, c.req.raw));
@@ -111,6 +112,8 @@ app.get("/api/rankings", async (c) => {
   if (!mode.success) return c.text(`mode には ${MODES.join("・")} のどれかを指定してください`, 400);
   const input = v.safeParse(InputMethod, c.req.query("input"));
   if (!input.success) return c.text("input には tilt か camera を指定してください", 400);
+  const rejected = await rejectTooManyRequests(c, "GET_RATE_LIMIT", "rankings");
+  if (rejected) return rejected;
   const rankings = await c.executionCtx.exports.Ranking.getByName(RANKING_OBJECT_NAME).getTop(
     mode.output,
     input.output,
@@ -125,7 +128,7 @@ app.post("/api/rankings", async (c) => {
   if (!parsed.success) {
     return c.text(`ランキングに保存できない値です：${parsed.issues[0].message}`, 400);
   }
-  const rejected = await rejectTooManyRequests(c, c.env.RANKING_RATE_LIMIT);
+  const rejected = await rejectTooManyRequests(c, "RANKING_RATE_LIMIT");
   if (rejected) return rejected;
   const result = await c.executionCtx.exports.Ranking.getByName(RANKING_OBJECT_NAME).submit(
     parsed.output,
@@ -164,7 +167,7 @@ function generateRoomCode(): string {
  * 先に IP ごとの連打を調べ（Durable Object を使わない）、通ったものだけ門番で1日の数を調べる
  */
 async function rejectRoomCreation(c: Context<{ Bindings: Env }>): Promise<Response | undefined> {
-  const tooMany = await rejectTooManyRequests(c, c.env.ROOM_RATE_LIMIT);
+  const tooMany = await rejectTooManyRequests(c, "ROOM_RATE_LIMIT");
   if (tooMany) return tooMany;
   let resetsAt = roomGateClosedUntil;
   // 断られた応答が届くまでに日付が変わっていたら、新しい日の分を聞き直す（1回で足りる）
@@ -182,17 +185,21 @@ async function rejectRoomCreation(c: Context<{ Bindings: Env }>): Promise<Respon
 }
 
 /**
- * 同じ IP（cf-connecting-ip）から、limiter の回数を超えて呼ばれたら、429 のレスポンスを返す。超えていなければ undefined。
- * Rate Limiting の期間は 60 秒なので、Retry-After は 60
+ * 同じ IP（cf-connecting-ip）から上限を超えて呼ばれたら、429 を返す。超えていなければ undefined。
+ * scope があれば別のキーで数え、Retry-After には binding ごとの期間を入れる
  */
 async function rejectTooManyRequests(
   c: Context<{ Bindings: Env }>,
-  limiter: RateLimit,
+  binding: keyof typeof RATE_LIMIT_PERIODS,
+  scope?: string,
 ): Promise<Response | undefined> {
   const ip = c.req.header("cf-connecting-ip") ?? "unknown";
-  if ((await limiter.limit({ key: ip })).success) return undefined;
+  const key = scope === undefined ? ip : `${scope}:${ip}`;
+  if ((await c.env[binding].limit({ key })).success) return undefined;
   console.log({ event: "rejected", reason: "too-many-requests", path: c.req.path });
-  return c.json<TooManyRequests>({ reason: "too-many-requests" }, 429, { "Retry-After": "60" });
+  return c.json<TooManyRequests>({ reason: "too-many-requests" }, 429, {
+    "Retry-After": String(RATE_LIMIT_PERIODS[binding]),
+  });
 }
 
 function rejectNoRoom(): Response {

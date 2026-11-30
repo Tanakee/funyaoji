@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, inject, test } from "vite-plus/test";
 import * as v from "valibot";
-import type { CreateRoomResponse, PingResponse } from "../shared/api.ts";
+import type { CreateRoomResponse } from "../shared/api.ts";
 import { PhaseMessage } from "../shared/messages.ts";
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, isRoomCode } from "../shared/room.ts";
 
@@ -9,6 +9,15 @@ const serverUrl = inject("serverUrl");
 
 /** メッセージが届くのを待つ時間 */
 const TIMEOUT = 3000;
+
+/** GET の上限。cloudflare.config.ts の値とそろえる */
+const GET_LIMIT = 20;
+
+// Node.js の WebSocket は2つめの引数でヘッダーを付けられる（ブラウザには無い）
+const NodeWebSocket = WebSocket as unknown as new (
+  url: URL,
+  init: { headers: Record<string, string> },
+) => WebSocket;
 
 /** テストで開いた接続。テストが失敗しても、終わったら閉じる */
 const openClients = new Set<Client>();
@@ -32,13 +41,19 @@ class Client {
    * role を省くと、クエリに role を付けない。clientId を渡すと、クエリの client に付ける。
    * spectator が true なら、クエリに spectator=1 を付ける（野次専門）
    */
-  constructor(roomCode: string, role?: string, clientId?: string, spectator = false) {
+  constructor(
+    roomCode: string,
+    role?: string,
+    clientId?: string,
+    spectator = false,
+    ip: string = crypto.randomUUID(),
+  ) {
     const url = new URL(`/api/rooms/${roomCode}/ws`, serverUrl);
     if (role !== undefined) url.searchParams.set("role", role);
     if (clientId !== undefined) url.searchParams.set("client", clientId);
     if (spectator) url.searchParams.set("spectator", "1");
     url.protocol = "ws:";
-    this.ws = new WebSocket(url);
+    this.ws = new NodeWebSocket(url, { headers: { "cf-connecting-ip": ip } });
     openClients.add(this);
     this.ws.addEventListener("message", (event) => {
       const message: unknown = JSON.parse(event.data as string);
@@ -112,6 +127,12 @@ function postRooms(ip: string = crypto.randomUUID()): Promise<Response> {
   });
 }
 
+function getRoom(roomCode: string, ip: string = crypto.randomUUID()): Promise<Response> {
+  return fetch(new URL(`/api/rooms/${roomCode}`, serverUrl), {
+    headers: { "cf-connecting-ip": ip },
+  });
+}
+
 async function createRoom(): Promise<string> {
   const response = await postRooms();
   expect(response.status).toBe(200);
@@ -176,29 +197,35 @@ describe("GET /audio/*", () => {
   });
 });
 
-describe("GET /api/ping", () => {
-  test("呼ぶたびに回数が増える", async () => {
-    const ping = async () =>
-      ((await (await fetch(new URL("/api/ping", serverUrl))).json()) as PingResponse).count;
-    const first = await ping();
-    expect(await ping()).toBe(first + 1);
-  });
-});
-
 describe("GET /api/rooms/:roomCode", () => {
   test("存在・小文字・不正なコード・終了済みを区別し、参加枠を取らない", async () => {
     const roomCode = await createRoom();
-    const check = (code: string) => fetch(new URL(`/api/rooms/${code}`, serverUrl));
-    const response = await check(roomCode.toLowerCase());
+    const response = await getRoom(roomCode.toLowerCase());
     expect(response.status).toBe(204);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect((await check("INVALID")).status).toBe(404);
+    expect((await getRoom("INVALID")).status).toBe(404);
     const screen = new Client(roomCode, "screen");
     expect(await screen.next()).toEqual({ type: "room", roomCode, joints: [] });
     await screen.send(JSON.stringify({ type: "close-room" }));
     expect(await screen.next()).toEqual({ type: "room-closed" });
-    expect((await check(roomCode)).status).toBe(404);
+    expect((await getRoom(roomCode)).status).toBe(404);
     await screen.close();
+  });
+
+  test("同じ IP から続けて呼ぶと、429（too-many-requests）で断る", async () => {
+    const roomCode = await createRoom();
+    const ip = crypto.randomUUID();
+    let response: Response | undefined;
+    // ローカルでは時計の区切りで数え直すので、上限の2倍より1回多く試す
+    for (let i = 0; i < GET_LIMIT * 2 + 1; i++) {
+      response = await getRoom(roomCode, ip);
+      if (response.status === 429) break;
+      expect(response.status).toBe(204);
+    }
+    expect(response?.status).toBe(429);
+    expect(response?.headers.get("Retry-After")).toBe("10");
+    expect(await response?.json()).toEqual({ reason: "too-many-requests" });
+    expect((await getRoom("INVALID", ip)).status).toBe(404);
   });
 });
 
@@ -220,6 +247,26 @@ describe("GET /api/rooms/:roomCode/ws", () => {
     const roomCode = await createRoom();
     const client = new Client(roomCode, "admin");
     expect(await client.opened).toBe(false);
+  });
+
+  test("同じ IP から続けてつなぐと断り、別の IP からはつながる", async () => {
+    const roomCode = ["ZZZZ", "YYYY", "XXXX"].find((code) => !createdRoomCodes.has(code))!;
+    const ip = crypto.randomUUID();
+    let opened = true;
+    // ローカルでは時計の区切りで数え直すので、上限の2倍より1回多く試す
+    for (let i = 0; i < GET_LIMIT * 2 + 1; i++) {
+      const client = new Client(roomCode, "phone", undefined, false, ip);
+      opened = await client.opened;
+      if (!opened) {
+        expect(i).toBeGreaterThanOrEqual(GET_LIMIT);
+        break;
+      }
+      client.dispose();
+    }
+    expect(opened).toBe(false);
+    const other = new Client(roomCode, "phone");
+    expect(await other.opened).toBe(true);
+    expect(await other.closed).toBe(4001);
   });
 
   test("スクリーンがつなぐと、room が届く", async () => {
