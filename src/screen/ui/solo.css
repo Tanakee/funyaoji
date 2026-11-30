@@ -377,7 +377,6 @@
   .solo-card {
     padding: 8px 12px;
   }
-  /* 横向きのスマホでは、見出しを1行にし、あそびかたの絵を省いてキーを2列に並べる */
   .solo-heading {
     display: flex;
     align-items: baseline;
@@ -389,22 +388,6 @@
   .solo-card h2 {
     margin-bottom: 4px;
     font-size: 20px;
-  }
-  .solo-guide-body {
-    grid-template-columns: 1fr;
-  }
-  .solo-guide-body .uncle-figure {
-    display: none;
-  }
-  .solo-guide-body ul {
-    grid-template-columns: 1fr 1fr;
-    gap: 6px 12px;
-  }
-  .solo-guide-body kbd {
-    font-size: 18px;
-  }
-  .solo-guide-body li {
-    font-size: 15px;
   }
   .solo-guide > p {
     margin-top: 6px;
@@ -423,7 +406,6 @@
   }
 }
 
-/* 568×320 のような幅の狭い横向きでは、見出しを折らず、キーを1列にして説明を名前の横に並べる */
 @media (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
   /* 下の真ん中に見本とやり直しのボタンが入る幅を残す */
   .solo-controls {
@@ -439,23 +421,8 @@
   .solo-heading p {
     font-size: 12px;
   }
-  .solo-guide-body ul {
-    grid-template-columns: 1fr;
-    gap: 2px;
-  }
-  .solo-guide-body li {
-    font-size: 14px;
-    line-height: 1.15;
-  }
-  .solo-guide-body kbd {
-    font-size: 13px;
-  }
   .solo-guide > p {
     font-size: 11px;
-  }
-  .solo-guide-body small {
-    display: inline;
-    margin-inline-start: 0.5em;
   }
 }
 
@@ -791,31 +758,7 @@
   .solo-scores dl div {
     padding: 2px 0;
   }
-  /* あそびかたは、絵を省いてキーを2列に並べる（おじさんは上のゲームの画面に出ている） */
   .solo-guide h2 {
-    display: none;
-  }
-  .solo-guide-body {
-    grid-template-columns: 1fr;
-  }
-  .solo-guide-body .uncle-figure {
-    display: none;
-  }
-  .solo-guide-body ul {
-    grid-template-columns: 1fr 1fr;
-    gap: 6px 10px;
-  }
-  .solo-guide-body li {
-    font-size: 14px;
-  }
-  .solo-guide-body kbd {
-    font-size: 18px;
-  }
-  /*
-   * 押し方は、プレイ中のボタンに部位の名前とキーが出るので省く（c）。
-   * a・b は、色の名前の札がロビーで押すボタンに見えないよう、プレイ中に出る札の説明だと1行で書いておく（下の「スマホの「あそびかた」」）
-   */
-  .solo-guide:not(.solo-guide-pad) > p {
     display: none;
   }
   :is(.solo-lobby, .solo-result) .solo-actions {
@@ -872,11 +815,11 @@
 }
 
 /*
- * 関節のボタンの案 a・b（?pad=、soloPad.ts）。スマホの大きな札だけに使い、PC の横長の画面はキーの札のまま。
+ * スマホの関節のボタン。スマホの大きな札だけに使い、PC の横長の画面はキーの札のまま。
  * 4人で遊ぶときの1人ひとりのスマホの画面に見立て、上に部位の色の名前の帯、その下に糸を持つ手と部位の絵を出す
  */
 @media (orientation: landscape) and (max-height: 480px), (orientation: portrait) {
-  .solo-controls:not([data-pad="c"]) .solo-key {
+  .solo-controls .solo-key {
     /* 手と部位の絵（src/phone/puppeteer.css）が読む色 */
     --figure-line: var(--color-ink);
     --inactive-soft: #e9e1d5;
@@ -896,7 +839,7 @@
    * 札の真ん中から下は親指で隠れるので、指の周りに見える縁と地の色で分かるようにする。
    * 地は半分ほどにとどめ、絵の部位の色が埋もれないようにする（黄色の右ひざでも、押していない札と見分けられる濃さ）
    */
-  .solo-controls:not([data-pad="c"]) .solo-key[data-pressed] {
+  .solo-controls .solo-key[data-pressed] {
     background: color-mix(in srgb, var(--joint-color) 45%, var(--color-surface));
     box-shadow: inset 0 0 0 5px var(--joint-color);
     transform: translate(4px, 4px);
@@ -936,10 +879,6 @@
   .solo-puppet img {
     -webkit-user-drag: none;
   }
-  /* 案 b は押した・離したの2つだけなので、手の上げ下げを短くつなぐ */
-  .solo-controls[data-pad="b"] .puppet-hand {
-    transition: transform 70ms ease-out;
-  }
 }
 
 @media (orientation: landscape) and (max-height: 480px) {
@@ -959,7 +898,7 @@
 }
 
 @media (orientation: portrait) {
-  html[data-solo]:has(.solo-controls:not([data-pad="c"])) {
+  html[data-solo]:has(.solo-controls) {
     /* 手と部位の絵を入れるので、キーの字の札より縦に長くする */
     --key-h: clamp(120px, calc(var(--solo-vh) * 0.24), 214px);
   }
@@ -970,7 +909,7 @@
   }
 }
 
-/* スマホの「あそびかた」（案 a・b）。プレイ中の4つの札と同じ並び・色で、部位の名前の帯と動き方を並べる */
+/* スマホの「あそびかた」。プレイ中の4つの札と同じ並び・色で、部位の名前の帯と動き方を並べる */
 .solo-guide.solo-guide-pad > p {
   margin: 0 0 6px;
   padding: 0;
