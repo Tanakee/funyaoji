@@ -39,6 +39,8 @@ export class RecordPlayback {
 export class PlaybackClock {
   private pending = 0;
   private step = 0;
+  /** 刻みの入力を書く前の inputs。Sim が進まなかったら戻す */
+  private readonly before = {} as JointInputs;
   private readonly playback: RecordPlayback;
   private readonly stepS: number;
 
@@ -60,10 +62,13 @@ export class PlaybackClock {
     this.pending += dtSec;
     while (this.pending >= this.stepS) {
       const next = this.playback.inputsAt(this.step);
+      Object.assign(this.before, inputs);
       // 記録が尽きたら、最後の入力のまま進める
       if (next) Object.assign(inputs, next);
       // Sim に1刻みの時間だけ渡すので、Sim に余りは残らない
       if (sim.advance(inputs, this.stepS) === 0) {
+        // 進まなかった（カウントダウン中・終わったあと）刻みの入力は、手と札に見せない
+        Object.assign(inputs, this.before);
         this.pending = 0;
         break;
       }

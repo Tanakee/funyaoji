@@ -57,6 +57,8 @@ test("Sim が進まない間は刻みを数えず、描画の余りも持ち越�
   const inputs = { ...NEUTRAL_INPUTS };
   expect(clock.advance(sim, inputs, stepS * 3)).toBe(0);
   expect(sim.advance).toHaveBeenCalledTimes(1);
+  // カウントダウン中は、記録の最初の入力を手と札に見せない
+  expect(inputs).toEqual(NEUTRAL_INPUTS);
   expect(clock.exhausted).toBe(false);
   sim.advance.mockReturnValue(1);
   expect(clock.advance(sim, inputs, stepS / 2)).toBe(0);

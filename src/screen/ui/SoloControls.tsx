@@ -8,6 +8,9 @@ import type { ScreenSession, ScreenView } from "./session.ts";
 import { PHONE_LAYOUT_QUERY, TOUCH_QUERY, useMediaQuery } from "./soloPad.ts";
 import { SoloPuppet, SoloPuppetName } from "./SoloPuppet.tsx";
 
+/** カウントダウンに入ってから、走りのボタン（見本を見る・やり直す・自分で走る）を受け付けるまでの時間（ms） */
+const RUN_ACTIONS_GUARD_MS = 500;
+
 export function SoloControls({
   session,
   view,
@@ -20,6 +23,13 @@ export function SoloControls({
   const phone = useMediaQuery(PHONE_LAYOUT_QUERY);
   const touch = useMediaQuery(TOUCH_QUERY);
   const demo = view.soloDemo !== undefined;
+
+  // ロビーと結果のボタンを続けて2回押すと、2回目が同じ所に出たこのボタンに当たる。出てすぐの間は受け付けない
+  const shownAt = useRef(Infinity);
+  useEffect(() => {
+    shownAt.current = performance.now();
+  }, []);
+  const settled = () => performance.now() - shownAt.current >= RUN_ACTIONS_GUARD_MS;
 
   // 画面が隠れると、指を離したことが届かないことがある
   useEffect(() => {
@@ -40,7 +50,7 @@ export function SoloControls({
               className="solo-button"
               aria-pressed={demo}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => session.watchDemo()}
+              onClick={() => settled() && session.watchDemo()}
             >
               見本を見る
             </button>
@@ -49,7 +59,7 @@ export function SoloControls({
             type="button"
             className="solo-button"
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => session.restart()}
+            onClick={() => settled() && session.restart()}
           >
             {demo ? "自分で走る" : "やり直す"} <kbd>Space</kbd>
           </button>
