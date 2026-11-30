@@ -10,8 +10,9 @@ const serverUrl = inject("serverUrl");
 /** メッセージが届くのを待つ時間 */
 const TIMEOUT = 3000;
 
-/** GET の上限。cloudflare.config.ts の値とそろえる */
+/** GET と WebSocket の接続の上限。cloudflare.config.ts の値とそろえる */
 const GET_LIMIT = 20;
+const WS_LIMIT = 60;
 
 // Node.js の WebSocket は2つめの引数でヘッダーを付けられる（ブラウザには無い）
 const NodeWebSocket = WebSocket as unknown as new (
@@ -254,11 +255,11 @@ describe("GET /api/rooms/:roomCode/ws", () => {
     const ip = crypto.randomUUID();
     let opened = true;
     // ローカルでは時計の区切りで数え直すので、上限の2倍より1回多く試す
-    for (let i = 0; i < GET_LIMIT * 2 + 1; i++) {
+    for (let i = 0; i < WS_LIMIT * 2 + 1; i++) {
       const client = new Client(roomCode, "phone", undefined, false, ip);
       opened = await client.opened;
       if (!opened) {
-        expect(i).toBeGreaterThanOrEqual(GET_LIMIT);
+        expect(i).toBeGreaterThanOrEqual(WS_LIMIT);
         break;
       }
       client.dispose();

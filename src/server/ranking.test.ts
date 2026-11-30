@@ -188,5 +188,8 @@ describe("/api/rankings", () => {
       const invalid = await fetch(new URL(query, url), { headers });
       expect(invalid.status, query).toBe(400);
     }
+    // ルームの確認は、同じ IP でも別に数える
+    const room = await fetch(new URL("/api/rooms/ZZZZ", serverUrl), { headers });
+    expect(room.status).not.toBe(429);
   });
 });

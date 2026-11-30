@@ -27,6 +27,7 @@ const RATE_LIMIT_PERIODS = {
   ROOM_RATE_LIMIT: 60,
   RANKING_RATE_LIMIT: 60,
   GET_RATE_LIMIT: 10,
+  WS_RATE_LIMIT: 10,
 } as const;
 
 /**
@@ -100,7 +101,7 @@ app.get("/api/rooms/:roomCode/ws", async (c) => {
     console.log({ event: "rejected", reason: "no-room", invalid: true });
     return rejectNoRoom();
   }
-  const rejected = await rejectTooManyRequests(c, "GET_RATE_LIMIT", "ws");
+  const rejected = await rejectTooManyRequests(c, "WS_RATE_LIMIT");
   if (rejected) return rejected;
   const url = new URL(c.req.url);
   url.searchParams.set("role", role);
