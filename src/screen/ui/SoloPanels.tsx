@@ -7,6 +7,7 @@ import { EventBoard } from "./Lobby.tsx";
 import { Certificate, Record } from "./ResultScreen.tsx";
 import { theoryTimeMs } from "./resultRows.ts";
 import type { ScreenSession, ScreenView } from "./session.ts";
+import { ShareLink, shareInput } from "./ShareButton.tsx";
 import { readSoloBest, soloBestOf, type SoloBest } from "./soloBest.ts";
 import { PHONE_LAYOUT_QUERY, TOUCH_QUERY, useMediaQuery, type SoloDemoResult } from "./soloPad.ts";
 
@@ -189,6 +190,11 @@ export function SoloResult({
   demoResult: SoloDemoResult;
 }) {
   const { soloDemo } = view;
+  // 見本の走りは自分の記録ではないので、投稿のボタンを出さない
+  const rank =
+    view.ranking.status === "ready" && result.outcome === "goal"
+      ? view.ranking.entry?.rank
+      : undefined;
   return (
     <main className="overlay solo-result">
       {result.outcome === "goal" ? (
@@ -240,6 +246,12 @@ export function SoloResult({
         <button type="button" className="solo-button" onClick={() => session.backToLobby()}>
           種目を変える <kbd>↑↓←→</kbd>
         </button>
+        {result.outcome === "goal" && !soloDemo && (
+          <ShareLink
+            className="solo-button solo-share"
+            input={shareInput({ place: "solo", mode: view.mode, timeMs: result.timeMs, rank })}
+          />
+        )}
       </div>
     </main>
   );

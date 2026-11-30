@@ -1528,10 +1528,89 @@ html[data-debug] .result-screen {
   font: inherit;
   cursor: pointer;
 }
-/* ?debug の「もう一度」は、下の案内（Space でもう一度・種目を変える）の右に置く */
+/* X に投稿。種目を変えるのと同じ見た目で、押すと QR を出す。新しいキーは足さない */
+.result-hint-share {
+  display: inline-flex;
+  align-items: center;
+  margin-left: calc(10 * var(--u));
+  padding: 0 0 0 calc(20 * var(--u));
+  border: 0;
+  border-left: calc(2 * var(--u)) solid var(--color-ink);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+/* 投稿の QR。札と同じ紙の色に、藍の縁と右下にずらした影 */
+.share-dialog {
+  width: min(calc(820 * var(--u)), 92vw);
+  padding: calc(28 * var(--u)) calc(32 * var(--u));
+  border: calc(3 * var(--u)) solid var(--color-ink);
+  background: var(--color-surface);
+  box-shadow: calc(6 * var(--u)) calc(6 * var(--u)) 0 rgb(31 58 104 / 0.25);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: calc(22 * var(--u));
+  font-synthesis: none;
+}
+.share-dialog::backdrop {
+  background: #1f3a6888;
+}
+.share-dialog h2 {
+  margin: 0 0 calc(16 * var(--u));
+  font-family: var(--font-display);
+  font-size: calc(40 * var(--u));
+  font-weight: var(--font-display-weight);
+}
+.share-dialog p {
+  margin: 0;
+}
+.share-dialog-body {
+  display: flex;
+  align-items: center;
+  gap: calc(28 * var(--u));
+}
+.share-dialog-body .qr {
+  flex: none;
+  /* 長い URL を入れるので細かい QR になる。読み取りやすいよう大きくする */
+  width: calc(300 * var(--u));
+  border: calc(3 * var(--u)) solid var(--color-ink);
+}
+.share-dialog-note {
+  font-size: calc(26 * var(--u));
+  font-weight: 900;
+  line-height: 1.35;
+}
+.share-dialog-text {
+  margin-top: calc(14 * var(--u)) !important;
+  color: var(--color-ink-soft);
+  font-size: calc(18 * var(--u));
+  line-height: 1.5;
+  white-space: pre-line;
+}
+.share-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: calc(16 * var(--u));
+  margin-top: calc(22 * var(--u));
+}
+.share-dialog-actions :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(52 * var(--u));
+  padding: 0 calc(22 * var(--u));
+  border: calc(2 * var(--u)) solid var(--color-ink);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 900;
+  text-decoration: none;
+  cursor: pointer;
+}
+/* ?debug の「もう一度」は、下の案内（Space でもう一度・種目を変える・X に投稿）の右に置く */
 .result-screen .debug-button--start {
   position: absolute;
-  left: calc(var(--safe-x) + 620 * var(--u));
+  left: calc(var(--safe-x) + 820 * var(--u));
   bottom: calc(var(--result-bottom) + var(--safe-y) + 12 * var(--u));
   margin: 0;
 }
