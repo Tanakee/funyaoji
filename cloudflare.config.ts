@@ -24,6 +24,11 @@ export default defineConfig({
         namespace: "1002",
         simple: { limit: 5, period: 60 },
       }),
+      // 誰でも呼べる GET /api/rooms/<コード>・GET /api/rankings を IP ごとに10秒に20回まで（設計の「読み込みと接続の回数」）。
+      // エンドポイントごとに別のキーで数える
+      GET_RATE_LIMIT: bindings.rateLimit({ namespace: "1003", simple: { limit: 20, period: 10 } }),
+      // WebSocket の接続を IP ごとに10秒に60回まで。会場で野次専門のスマホがまとめてつなぎ直しても、参加中のスマホが入れるように多くする
+      WS_RATE_LIMIT: bindings.rateLimit({ namespace: "1004", simple: { limit: 60, period: 10 } }),
     },
     // 呼び出しのログは切り、サーバーが console.log で書いた出来事と例外だけを残す。
     // 例外と 5xx は Workers の Issues でまとめ、Discord に知らせる（設計の「ログ」）

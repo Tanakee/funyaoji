@@ -51,8 +51,11 @@ export default async function setup(project: TestProject): Promise<() => Promise
         );
       }),
     ]);
-    // 最初のテストが、開発サーバーの初回の変換を待って遅くならないように、一度呼んでおく
-    const warmup = await fetch(`${url}/api/ping`, { signal: AbortSignal.timeout(START_TIMEOUT) });
+    // Worker と Durable Object の初回の変換を待つ。テストと回数を分けるため、別の IP で呼ぶ
+    const warmup = await fetch(`${url}/api/rankings?mode=normal&input=tilt`, {
+      headers: { "cf-connecting-ip": crypto.randomUUID() },
+      signal: AbortSignal.timeout(START_TIMEOUT),
+    });
     if (!warmup.ok) throw new Error(`開発サーバーが応答しません（${warmup.status}）`);
     await warmup.text();
     project.provide("serverUrl", url);

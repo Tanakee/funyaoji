@@ -140,18 +140,6 @@ export class Room extends DurableObject<Env> {
     );
   }
 
-  /** 呼ばれた回数を数える（/api/ping 用） */
-  async countCall(): Promise<number> {
-    this.ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS calls (id INTEGER PRIMARY KEY CHECK (id = 1), count INTEGER NOT NULL)",
-    );
-    return this.ctx.storage.sql
-      .exec<{ count: number }>(
-        "INSERT INTO calls (id, count) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET count = count + 1 RETURNING count",
-      )
-      .one().count;
-  }
-
   override async fetch(request: Request): Promise<Response> {
     const params = new URL(request.url).searchParams;
     const role = params.get("role");

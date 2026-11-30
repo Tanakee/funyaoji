@@ -166,4 +166,30 @@ describe("/api/rankings", () => {
     expect(response?.headers.get("Retry-After")).toBe("60");
     expect(await response?.json()).toEqual({ reason: "too-many-requests" });
   });
+
+  test("同じ IP から続けて読み込むと、429（too-many-requests）で断る", async () => {
+    const headers = { "cf-connecting-ip": crypto.randomUUID() };
+    const url = new URL("/api/rankings?mode=normal&input=tilt", serverUrl);
+    const limit = 20; // cloudflare.config.ts の GET_RATE_LIMIT とそろえる
+    let response: Response | undefined;
+    // ローカルでは時計の区切りで数え直すので、上限の2倍より1回多く試す
+    for (let i = 0; i < limit * 2 + 1; i++) {
+      response = await fetch(url, { headers });
+      if (response.status === 429) break;
+      expect(response.status).toBe(200);
+      await response.text();
+    }
+    expect(response?.status).toBe(429);
+    expect(response?.headers.get("Retry-After")).toBe("10");
+    expect(await response?.json()).toEqual({ reason: "too-many-requests" });
+
+    // 上限に達していても、mode や input が正しくなければ 400 を返す
+    for (const query of ["?mode=10m&input=tilt", "?mode=normal&input=mouse"]) {
+      const invalid = await fetch(new URL(query, url), { headers });
+      expect(invalid.status, query).toBe(400);
+    }
+    // ルームの確認は、同じ IP でも別に数える
+    const room = await fetch(new URL("/api/rooms/ZZZZ", serverUrl), { headers });
+    expect(room.status).not.toBe(429);
+  });
 });
