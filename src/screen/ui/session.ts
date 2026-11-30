@@ -33,7 +33,10 @@ import {
   PLACEHOLDER_ART,
   type KeyboardHandle,
 } from "../game/index.ts";
+import { RecordPlayback } from "../game/ai/playback.ts";
+import type { InputRecord } from "../game/ai/record.ts";
 import { SOLO_PORTRAIT_FRAMING } from "../game/camera.ts";
+import { PRESSED_INPUT, RELEASED_INPUT } from "../game/keyboard.ts";
 import { parseSfxStyle, parseSlowmoStyle } from "../game/moments.ts";
 import { parseBubbleStyle } from "../game/speech.ts";
 import { parseStringStyle } from "../game/strings.ts";
@@ -74,6 +77,8 @@ import {
 } from "./program.ts";
 import { readSoloBest, recordSoloResult, type SoloRecord } from "./soloBest.ts";
 import { RECONNECT_GRACE_MS } from "../../shared/room.ts";
+
+type DemoRecord = InputRecord & { timeMs: number };
 
 /**
  * ロビーの「本日の種目」の札を変えるキー（docs/game.md の「操作」）。↑ ↓ は種目、← → は「おじさん」の難しさ。
@@ -180,6 +185,7 @@ export interface ScreenView {
   /** ひとりで遊ぶとき、上の手首の札にキーの字を出すか（無いときは出す）。指で触る端末で、字の無いボタンにしたときは出さない */
   soloKeyLabels?: boolean;
   soloRecord?: SoloRecord & { demo: boolean };
+  soloDemo?: { timeMs: number; exhausted: boolean };
   room: RoomState;
   flow: Flow;
   /** 遊び方の残り秒数（切り上げ）。遊び方を出している間だけ持つ */
@@ -255,7 +261,7 @@ export function keyboardDrives(view: ScreenView, joint: Joint): boolean {
   const { flow, joints, debug } = view;
   if (view.solo) {
     return (
-      !debug.autoplay &&
+      !view.soloDemo &&
       (flow.kind === "lobby" || flow.kind === "countdown" || flow.kind === "playing")
     );
   }
@@ -429,8 +435,8 @@ export class ScreenSession {
   private demo: JointInputs = { ...NEUTRAL_INPUTS };
   /** プレイが始まった時刻（performance.now()）。お手本の時間はここから数える */
   private playStartedAt = 0;
-  /** ひとりで遊ぶとき、この走りのプレイ中（GO! のあと）に見本が入っていたか。入っていたら自己ベストに残さない */
-  private usedAutoplay = false;
+  /** 見本を見る操作で、次のカウントダウンに渡す記録 */
+  private nextDemo: DemoRecord | undefined;
   /** 指やマウスでつかまれている関節。お手本より、つかんでいる手を優先する */
   private readonly grabbed = new Set<Joint>();
   private frame = 0;
@@ -440,17 +446,23 @@ export class ScreenSession {
   private readonly stage: HTMLElement;
   private readonly audio: ScreenAudio;
   private readonly mock: ResultMock | undefined;
+  private readonly demoRecords?: (mode: Mode) => DemoRecord | undefined;
 
   constructor(
     stage: HTMLElement,
     debugEnabled = new URLSearchParams(location.search).has("debug"),
     audio?: ScreenAudio,
     mock?: ResultMock,
-    options: { solo?: boolean; soloKeyLabels?: boolean } = {},
+    options: {
+      solo?: boolean;
+      soloKeyLabels?: boolean;
+      demoRecords?: (mode: Mode) => DemoRecord | undefined;
+    } = {},
   ) {
     this.stage = stage;
     this.mock = mock;
     const solo = options.solo ?? false;
+    this.demoRecords = solo ? options.demoRecords : undefined;
     this.audio = audio ?? new ScreenAudioPlayer((state) => this.update({ audio: state }));
     const query = new URLSearchParams(globalThis.location?.search);
     this.view = {
@@ -681,6 +693,12 @@ export class ScreenSession {
         },
         // ハードルが倒れて地面に当たる音（合成音だけ）
         onHurdleDown: () => this.audio.play("hurdle"),
+        onPlaybackExhausted: () => {
+          const { soloDemo, mode } = this.view;
+          if (!soloDemo) return;
+          console.error("見本の記録が先に終わりました", { mode });
+          this.update({ soloDemo: { ...soloDemo, exhausted: true } });
+        },
         onEnd: (result, speech) => {
           if (this.view.flow.kind !== "playing") return;
           this.update({ speech });
@@ -1099,6 +1117,22 @@ export class ScreenSession {
     });
   }
 
+  hasDemo(mode: Mode): boolean {
+    return this.demoRecords?.(mode) !== undefined;
+  }
+
+  watchDemo(): void {
+    const record = this.demoRecords?.(this.view.mode);
+    if (!record) return;
+    this.nextDemo = record;
+    try {
+      if (this.view.flow.kind === "lobby") this.start();
+      else this.restart();
+    } finally {
+      this.nextDemo = undefined;
+    }
+  }
+
   private skipHowto(): void {
     if (this.waitingForHowtoRoom) return;
     this.operate({ type: "begin", joints: this.view.joints, delayMs: this.measuredDelays() });
@@ -1159,7 +1193,6 @@ export class ScreenSession {
 
   /** お手本の自動操作を入れる・切る。スマホのいない関節だけが動く */
   setAutoplay(autoplay: boolean): void {
-    if (this.view.solo && autoplay && this.view.flow.kind === "playing") this.usedAutoplay = true;
     this.update({ debug: { ...this.view.debug, autoplay } });
   }
 
@@ -1183,6 +1216,7 @@ export class ScreenSession {
 
   /** ひとりで遊ぶときの画面のボタン。押している間は、その関節のキーを押したのと同じに動く */
   pressKey(joint: Joint, pressed: boolean): void {
+    if (this.view.soloDemo) return;
     this.keyboard?.setButton(KEYBOARD_KEYS[joint].code, pressed);
   }
 
@@ -1191,9 +1225,16 @@ export class ScreenSession {
     return this.keyboard?.buttonPressed(KEYBOARD_KEYS[joint].code) ?? false;
   }
 
-  /** キーボードか画面のボタンで、その関節のキーを押しているか。ボタンの見た目に使う */
+  /** キーボードか画面のボタンで、その関節のキーを押しているか */
   isKeyHeld(joint: Joint): boolean {
     return this.keyboard?.pressed(KEYBOARD_KEYS[joint].code) ?? false;
+  }
+
+  /** ボタンの見た目。見本の間は、記録の入力が離した値と押した値の真ん中を超えたら引いた形にする */
+  isJointPulled(joint: Joint): boolean {
+    if (!this.view.soloDemo) return this.isKeyHeld(joint);
+    const kind = joint.endsWith("Hip") ? "hip" : "knee";
+    return this.inputs[joint] > (RELEASED_INPUT[kind] + PRESSED_INPUT[kind]) / 2;
   }
 
   /** 画面のボタンで押しているキーを全部離す。画面が隠れたときに呼ぶ */
@@ -1221,10 +1262,11 @@ export class ScreenSession {
   private readonly isKeyboardControlled = (joint: Joint): boolean =>
     keyboardDrives(this.view, joint) && !this.grabbed.has(joint);
 
-  // デバッグとひとりで遊ぶときに、お手本の値を計算する
+  // デバッグのお手本の値を計算する
   private readonly onFrame = (now: number): void => {
     this.frame = requestAnimationFrame(this.onFrame);
-    const { flow, debug } = this.view;
+    const { flow, debug, solo } = this.view;
+    if (solo) return;
     const playing = flow.kind === "playing";
     this.demo = demoGait(playing ? Math.max(0, now - this.playStartedAt) / 1000 : 0);
     if (!playing || !debug.autoplay) return;
@@ -1467,12 +1509,14 @@ export class ScreenSession {
           Object.assign(this.inputs, NEUTRAL_INPUTS);
           // 前の走りで離したキーの戻りも持ち越さない。押したままのキーは、次のフレームからまた効く
           this.keyboard?.reset();
+          const record = this.nextDemo;
           if (this.view.solo) {
-            this.usedAutoplay = false;
             // やり直す前から押していた画面のボタンは、次の走りに持ち越さない。押し直すとまた効く
             this.keyboard?.releaseButtons();
+            this.update({ soloDemo: record && { timeMs: record.timeMs, exhausted: false } });
           }
-          this.game?.reset(this.view.mode);
+          if (record) this.game?.reset(this.view.mode, new RecordPlayback(record));
+          else this.game?.reset(this.view.mode);
           const kind = next.countdownKind;
           const { durationMs } = COUNTDOWNS[kind];
           const delayMs = event.delayMs ?? {};
@@ -1498,7 +1542,6 @@ export class ScreenSession {
       case "playing":
         this.audio.play("start");
         this.playStartedAt = performance.now();
-        if (this.view.solo && this.view.debug.autoplay) this.usedAutoplay = true;
         this.countdownTimer = setTimeout(
           () => this.update({ startLabel: undefined }),
           GO_DISPLAY_MS,
@@ -1539,7 +1582,7 @@ export class ScreenSession {
         this.keyboard?.reset();
         this.game?.practice(this.view.mode);
         if (this.view.solo) {
-          if (this.view.debug.autoplay) this.setAutoplay(false);
+          this.update({ soloDemo: undefined });
         } else {
           this.inputUnsent = !this.sendLobby();
         }
@@ -1551,7 +1594,15 @@ export class ScreenSession {
     result: Extract<Flow, { kind: "result" }>["result"],
   ): NonNullable<ScreenView["soloRecord"]> {
     const storage = () => globalThis.localStorage;
-    if (this.usedAutoplay) {
+    const { soloDemo } = this.view;
+    if (soloDemo) {
+      if (result.outcome !== "goal" || result.timeMs !== soloDemo.timeMs) {
+        console.error("見本が記録どおりに走れませんでした", {
+          mode: this.view.mode,
+          timeMs: soloDemo.timeMs,
+          result,
+        });
+      }
       return { ...readSoloBest(storage, this.view.mode), isNew: false, demo: true };
     }
     return { ...recordSoloResult(storage, this.view.mode, result), demo: false };

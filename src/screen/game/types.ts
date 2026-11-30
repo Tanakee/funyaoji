@@ -1,5 +1,6 @@
 // スクリーンのゲーム（物理演算と描画）と、その外（React の UI・通信）のあいだの形（docs/design.md の「ディレクトリ構成」）
 import type { Joint, Mode, PlayResult } from "../../shared/messages.ts";
+import type { RecordPlayback } from "./ai/playback.ts";
 import type { UncleArt } from "./art.ts";
 import type { Framing } from "./camera.ts";
 import type { ImpactOutcome, SfxStyle, SlowmoStyle } from "./moments.ts";
@@ -9,7 +10,7 @@ import type { StringStyle } from "./strings.ts";
 /**
  * 関節ごとの入力。0〜1 の目標の位置。
  * 股関節は 0 が後ろ・1 が前、ひざは 0 が伸ばした・1 が曲げた。
- * 傾き（tilt）もキーボードも、この形に直して書き込む。ゲームは毎フレーム読むだけ
+ * 傾き（tilt）もキーボードも、この形に直して書き込む。記録の再生中はゲームが書き込む
  */
 export type JointInputs = Record<Joint, number>;
 
@@ -42,10 +43,12 @@ export type GameResult = PlayResult & { outcome: Exclude<PlayResult["outcome"], 
 export interface GameOptions {
   /** 描画の Canvas を入れる要素。大きさはこの要素に合わせる */
   container: HTMLElement;
-  /** 毎フレーム読む入力。呼び出し側が持ち、書き換える。ゲームは書き換えない */
+  /** 毎フレーム読む入力。呼び出し側が持ち、記録の再生中はゲームが書き換える */
   inputs: JointInputs;
   /** 1回の走りにつき1回だけ呼ぶ。speech は吹き出しの台詞 */
   onEnd: (result: GameResult, speech?: string) => void;
+  /** 走りの途中で記録が尽きたら、その走りで1回だけ呼ぶ */
+  onPlaybackExhausted?: () => void;
   /** 転倒・座り込みで終わったフレームに呼ぶ。onEnd は、その瞬間の演出のあとに呼ぶ */
   onImpact?: (outcome: ImpactOutcome) => void;
   /** 障害物モードで、ハードルが倒れたフレームに呼ぶ（1本につき1回） */
@@ -82,7 +85,7 @@ export interface Game {
   /** 席の状態を、手・糸・部位の色に出す */
   setSeats(seats: Seats): void;
   /** おじさんをスタートラインに立たせ直し、止めて待つ。タイムは 0 に戻る。mode はこの走りのモード */
-  reset(mode: Mode): void;
+  reset(mode: Mode, playback?: RecordPlayback): void;
   /** 物理演算とタイムを進め始める。reset() のあとに呼ぶ */
   start(): void;
   /**

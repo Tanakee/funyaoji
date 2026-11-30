@@ -139,6 +139,32 @@
   font-size: 0.875rem;
 }
 
+/* 「はじめる」の下の段に、「見本を見る」とリンクを並べる */
+.solo-lobby .solo-actions {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.solo-lobby .solo-actions .solo-primary {
+  grid-column: 1 / -1;
+  justify-self: center;
+}
+
+.solo-lobby .solo-actions a {
+  order: 2;
+}
+
+.solo-lobby .solo-actions .solo-button {
+  white-space: nowrap;
+}
+
+.solo-demo-slot {
+  visibility: hidden;
+}
+
 .solo-actions .solo-primary {
   min-height: 44px;
   border: 3px solid var(--color-ink);
@@ -258,6 +284,15 @@
 
 .solo-run-actions .solo-button {
   pointer-events: auto;
+}
+
+.solo-demo-warning {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 50%;
+  padding: 2px 6px;
+  background: var(--color-surface);
+  transform: translateX(-50%);
 }
 
 .solo-run-actions kbd,
@@ -403,6 +438,12 @@
     min-height: 40px;
     font-size: 22px;
   }
+  .solo-lobby .solo-actions .solo-button {
+    min-height: 32px;
+  }
+  .solo-lobby .solo-actions {
+    gap: 4px 14px;
+  }
   .solo-result .certificate-time {
     font-size: 48px;
   }
@@ -412,6 +453,9 @@
   /* 下の真ん中に見本とやり直しのボタンが入る幅を残す */
   .solo-controls {
     --key-size: 64px;
+  }
+  .solo-lobby .solo-actions a {
+    font-size: 12px;
   }
   .solo-heading {
     padding: 2px 8px;
@@ -792,6 +836,13 @@
     flex-flow: row wrap;
     justify-content: center;
     gap: 4px 14px;
+  }
+  .solo-lobby .solo-actions .solo-rotate-hint {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .solo-lobby .solo-actions .solo-button {
+    min-height: 32px;
   }
   .solo-actions .solo-rotate-hint {
     display: block;

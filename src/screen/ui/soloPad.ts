@@ -1,6 +1,16 @@
 import { useSyncExternalStore } from "react";
 
 /**
+ * ひとりで遊ぶページの、見本がゴールしたときの結果の見せ方（docs/screens.md の「見本の結果」）。
+ * a: 賞状に「見本の走り」と「AI 殿」を出す。b: 距離の札と同じ形で、見出し「見本の走り」とタイムを出す
+ */
+export type SoloDemoResult = "a" | "b";
+
+export function parseSoloDemoResult(search: string): SoloDemoResult {
+  return new URLSearchParams(search).get("demoresult") === "b" ? "b" : "a";
+}
+
+/**
  * 関節のボタンを親指で押す大きな札にする画面（縦向きと、高さ 480px 以下の横向き）。solo.css の同じ条件とそろえる。
  * それ以外（PC の横長の画面）は、キーの字の小さな札を下の角に置く
  */

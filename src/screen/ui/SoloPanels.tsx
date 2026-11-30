@@ -8,7 +8,7 @@ import { Certificate, Record } from "./ResultScreen.tsx";
 import { theoryTimeMs } from "./resultRows.ts";
 import type { ScreenSession, ScreenView } from "./session.ts";
 import { readSoloBest, soloBestOf, type SoloBest } from "./soloBest.ts";
-import { PHONE_LAYOUT_QUERY, TOUCH_QUERY, useMediaQuery } from "./soloPad.ts";
+import { PHONE_LAYOUT_QUERY, TOUCH_QUERY, useMediaQuery, type SoloDemoResult } from "./soloPad.ts";
 
 function formatBest(best: SoloBest | undefined): string {
   if (!best) return "まだありません";
@@ -22,13 +22,15 @@ function SoloScores({
   best,
   result,
   record,
+  demo,
 }: {
   mode: Mode;
   best: SoloBest | undefined;
   result?: PlayResult;
   record?: ScreenView["soloRecord"];
+  demo?: ScreenView["soloDemo"];
 }) {
-  const ai = theoryTimeMs(mode);
+  const ai = demo ? undefined : theoryTimeMs(mode);
   const difference =
     result?.outcome === "goal" && ai !== undefined ? result.timeMs - ai : undefined;
 
@@ -38,7 +40,7 @@ function SoloScores({
       <dl>
         {result && (
           <div>
-            <dt>今回</dt>
+            <dt>{demo ? "見本（AI）" : "今回"}</dt>
             <dd>{formatBest(soloBestOf(result))}</dd>
           </div>
         )}
@@ -65,7 +67,10 @@ function SoloScores({
               : `AI まで あと ${formatTime(difference)} 秒`}
         </p>
       )}
-      {record?.demo && <p>見本の走りは記録しません</p>}
+      {demo && <p>見本の走りは記録しません</p>}
+      {demo && (demo.exhausted || result?.outcome !== "goal" || result.timeMs !== demo.timeMs) && (
+        <p>見本が記録どおりに走れませんでした（記録 {formatTime(demo.timeMs)} 秒）</p>
+      )}
       {record?.storage === "unavailable" && <p>このブラウザでは記録を残せません</p>}
     </section>
   );
@@ -153,6 +158,16 @@ export function SoloLobby({ session, view }: { session: ScreenSession; view: Scr
         >
           はじめる <kbd>Space</kbd>
         </button>
+        {/* 記録の無い種目でも場所は空けておき、種目を変えたときにロビーの配置を動かさない */}
+        {session.hasDemo(view.mode) ? (
+          <button type="button" className="solo-button" onClick={() => session.watchDemo()}>
+            見本を見る
+          </button>
+        ) : (
+          <span className="solo-button solo-demo-slot" aria-hidden="true">
+            見本を見る
+          </span>
+        )}
         <p className="solo-rotate-hint">スマホを横向きにすると、大きく遊べます</p>
         <a href="/screen">みんなで遊ぶ（スクリーンを開く）</a>
       </div>
@@ -166,21 +181,35 @@ export function SoloResult({
   session,
   view,
   result,
+  demoResult,
 }: {
   session: ScreenSession;
   view: ScreenView;
   result: PlayResult;
+  demoResult: SoloDemoResult;
 }) {
+  const { soloDemo } = view;
   return (
     <main className="overlay solo-result">
       {result.outcome === "goal" ? (
-        <Certificate
-          layout="b"
-          timeMs={result.timeMs}
-          teamName={undefined}
-          rank={undefined}
-          division={undefined}
-        />
+        soloDemo && demoResult === "b" ? (
+          <section className="result-record" aria-labelledby="result-title">
+            <h1 id="result-title" className="result-title">
+              見本の走り
+            </h1>
+            <p className="result-distance">
+              {formatTime(result.timeMs)} <small>秒</small>
+            </p>
+          </section>
+        ) : (
+          <Certificate
+            layout="b"
+            timeMs={result.timeMs}
+            teamName={soloDemo ? "AI" : undefined}
+            rank={undefined}
+            division={soloDemo ? "見本の走り" : undefined}
+          />
+        )
       ) : (
         <Record
           title={RESULT_HEADINGS[result.outcome]}
@@ -193,6 +222,7 @@ export function SoloResult({
         best={view.soloRecord?.best}
         result={result}
         record={view.soloRecord}
+        demo={soloDemo}
       />
       <div className="solo-actions">
         <button
@@ -200,8 +230,13 @@ export function SoloResult({
           className="lobby-start-button solo-primary"
           onClick={() => session.restart()}
         >
-          もう一度 <kbd>Space</kbd>
+          {soloDemo ? "自分で走る" : "もう一度"} <kbd>Space</kbd>
         </button>
+        {soloDemo && (
+          <button type="button" className="solo-button" onClick={() => session.watchDemo()}>
+            もう一度見る
+          </button>
+        )}
         <button type="button" className="solo-button" onClick={() => session.backToLobby()}>
           種目を変える <kbd>↑↓←→</kbd>
         </button>
