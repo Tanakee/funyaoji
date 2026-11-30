@@ -3,7 +3,9 @@
   display: grid;
   align-items: start;
   justify-content: space-between;
-  grid-template-columns: minmax(0, 340px) minmax(0, 370px);
+  /* 左の列の「本日の種目」は4人で遊ぶスクリーンの札をそのまま使い、字が --u で大きくなる。
+     1280×720 より大きい画面では、列の幅も同じ割合で広げて、字が札からはみ出さないようにする */
+  grid-template-columns: minmax(0, max(340px, calc(340 * var(--u)))) minmax(0, 370px);
   gap: 16px 24px;
   padding: 16px clamp(16px, 4vw, 65px);
   overflow: auto;
