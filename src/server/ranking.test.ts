@@ -1,170 +1,194 @@
 import { describe, expect, inject, test } from "vite-plus/test";
+import * as v from "valibot";
 import {
   RANKING_MAX_TIME_MS,
+  type CreateRoomResponse,
   type RankingsResponse,
-  type SubmitRankingResponse,
 } from "../shared/api.ts";
+import {
+  JOINTS,
+  RankingSavedMessage,
+  type InputMethod,
+  type Mode,
+  type ScreenToServerMessage,
+} from "../shared/messages.ts";
+import { Client, fillRoom } from "./test-client.ts";
 
-// src/server/test-server.ts が立てた開発サーバーに、HTTP でつないで確かめる
 const serverUrl = inject("serverUrl");
 
-/** POST /api/rankings を呼ぶ。ip を省くと、IP ごとの回数の上限に当たらないように、呼ぶたびに別の IP にする */
-function submit(body: unknown, ip: string = crypto.randomUUID()): Promise<Response> {
-  return fetch(new URL("/api/rankings", serverUrl), {
+async function createRoom(clientIds: string[] = [], phoneCount = 4) {
+  const response = await fetch(new URL("/api/rooms", serverUrl), {
     method: "POST",
-    headers: { "Content-Type": "application/json", "cf-connecting-ip": ip },
-    body: JSON.stringify(body),
+    headers: { "cf-connecting-ip": crypto.randomUUID() },
+  });
+  expect(response.status).toBe(200);
+  const { roomCode } = (await response.json()) as CreateRoomResponse;
+  return { roomCode, ...(await fillRoom(roomCode, clientIds, phoneCount)) };
+}
+
+function send(screen: Client, message: ScreenToServerMessage): Promise<void> {
+  return screen.send(JSON.stringify(message));
+}
+
+function start(screen: Client, mode: Mode = "normal", input: InputMethod = "tilt") {
+  return send(screen, {
+    type: "phase",
+    phase: "playing",
+    mode,
+    input,
+    countdown: {
+      kind: "count",
+      durationMs: 3000,
+      remainingMs: 0,
+      delayMs: { rightHip: 0, leftHip: 0, rightKnee: 0, leftKnee: 0 },
+    },
   });
 }
 
-describe("/api/rankings", () => {
-  test("保存したタイムを、速い順に上位として返す。チーム名は NFKC で正規化し、前後の空白を除く", async () => {
-    // ほかのテストのデータと見分けるため、チーム名に印を付ける
-    const tag = crypto.randomUUID().slice(0, 4);
-    for (const [teamName, timeMs] of [
-      [`${tag}c`, 3],
-      [`${tag}a`, 1],
-      [`${tag}b`, 2],
-    ] as const) {
-      const response = await submit({ mode: "normal", input: "tilt", teamName, timeMs });
-      expect(response.status).toBe(201);
-    }
-    // 全角の英字と全角の空白
-    const response = await submit({
-      mode: "normal",
-      input: "tilt",
-      teamName: `　${tag}ＺＺ `,
-      timeMs: 2,
-    });
-    const saved = (await response.json()) as SubmitRankingResponse;
-    expect(saved.entry.teamName).toBe(`${tag}ZZ`);
+function goal(screen: Client, timeMs: number) {
+  return send(screen, {
+    type: "phase",
+    phase: "result",
+    result: { outcome: "goal", distanceM: 10, timeMs },
+  });
+}
 
-    const top = (await (
-      await fetch(new URL("/api/rankings?mode=normal&input=tilt", serverUrl))
-    ).json()) as RankingsResponse;
-    const mine = top.rankings.filter((e) => e.teamName.startsWith(tag));
-    // 同じタイムは先に保存したものが上
+async function save(
+  screen: Client,
+  mode: Mode,
+  input: InputMethod,
+  teamName: string,
+  timeMs: number,
+) {
+  await send(screen, { type: "team-name", name: teamName });
+  await start(screen, mode, input);
+  await goal(screen, timeMs);
+  const reply = await screen.next();
+  expect(reply).toMatchObject({ type: "ranking-saved" });
+  return v.parse(RankingSavedMessage, reply);
+}
+
+async function top(mode: Mode = "normal", input: InputMethod = "tilt"): Promise<RankingsResponse> {
+  const response = await fetch(new URL(`/api/rankings?mode=${mode}&input=${input}`, serverUrl), {
+    headers: { "cf-connecting-ip": crypto.randomUUID() },
+  });
+  expect(response.status).toBe(200);
+  return (await response.json()) as RankingsResponse;
+}
+
+describe("ルーム経由のランキング保存と GET /api/rankings", () => {
+  test("保存したタイムは速い順に、同じタイムは先着順に返す。チーム名は正規化し、タイムは丸める", async () => {
+    const { screen } = await createRoom();
+    const tag = crypto.randomUUID().slice(0, 4);
+    await save(screen, "normal", "tilt", `${tag}c`, 3);
+    await save(screen, "normal", "tilt", `${tag}a`, 1);
+    await save(screen, "normal", "tilt", `${tag}b`, 2);
+    const saved = await save(screen, "normal", "tilt", `　${tag}ＺＺ `, 2.4);
+    expect(saved.entry).toMatchObject({ teamName: `${tag}ZZ`, timeMs: 2 });
+
+    const mine = (await top()).rankings.filter((e) => e.teamName.startsWith(tag));
     expect(mine.map((e) => e.teamName)).toEqual([`${tag}a`, `${tag}b`, `${tag}ZZ`, `${tag}c`]);
-    // 保存したときに返した順位と、上位の中の順位が合う
     expect(saved.entry.rank).toBe(mine[2]?.rank);
   });
 
-  test("形や範囲の正しくない値は 400 で断る", async () => {
-    for (const body of [
-      { mode: "50m", input: "tilt", teamName: "a", timeMs: 1000 },
-      // 前の「10m モード」の値は、もう受け付けない
-      { mode: "10m", input: "tilt", teamName: "a", timeMs: 1000 },
-      { mode: "normal", teamName: "a", timeMs: 1000 },
-      { mode: "normal", input: "mouse", teamName: "a", timeMs: 1000 },
-      { mode: "normal", input: "tilt", teamName: "  ", timeMs: 1000 },
-      { mode: "normal", input: "tilt", teamName: "a\nb", timeMs: 1000 },
-      { mode: "normal", input: "tilt", teamName: "\u200B", timeMs: 1000 },
-      { mode: "normal", input: "tilt", teamName: "\u200D", timeMs: 1000 },
-      { mode: "normal", input: "tilt", teamName: "12345678901", timeMs: 1000 },
-      { mode: "normal", input: "tilt", teamName: "a", timeMs: 0 },
-      { mode: "normal", input: "tilt", teamName: "a", timeMs: RANKING_MAX_TIME_MS + 1 },
-      "normal",
-    ]) {
-      const response = await submit(body);
-      expect(response.status, JSON.stringify(body)).toBe(400);
-    }
+  test.each([
+    ["normal", "tilt", "normal", "camera"],
+    ["normal", "tilt", "hard", "tilt"],
+    ["obstacle", "tilt", "station", "tilt"],
+  ] as const)(
+    "モードと操作方法の組 %s/%s と %s/%s は分ける",
+    async (mode, input, otherMode, otherInput) => {
+      const { screen } = await createRoom();
+      const tag = crypto.randomUUID().slice(0, 4);
+      await save(screen, mode, input, `${tag}a`, 1);
+      const saved = await save(screen, otherMode, otherInput, `${tag}b`, 2);
+      expect(saved.rankings.some((e) => e.teamName === `${tag}a`)).toBe(false);
+      for (const [m, i, name] of [
+        [mode, input, `${tag}a`],
+        [otherMode, otherInput, `${tag}b`],
+      ] as const) {
+        const response = await top(m, i);
+        expect(response).toMatchObject({ mode: m, input: i });
+        expect(
+          response.rankings.filter((e) => e.teamName.startsWith(tag)).map((e) => e.teamName),
+        ).toEqual([name]);
+      }
+    },
+  );
+
+  test("POST /api/rankings は404を返し、送った記録は載らない", async () => {
+    const teamName = crypto.randomUUID().slice(0, 8);
+    const response = await fetch(new URL("/api/rankings", serverUrl), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "normal", input: "tilt", teamName, timeMs: 1 }),
+    });
+    expect(response.status).toBe(404);
+    expect((await top()).rankings.some((e) => e.teamName === teamName)).toBe(false);
+  });
+
+  test.each([
+    { reason: "not-playing", count: 4, playing: false, timeMs: 1 },
+    { reason: "phones-missing", count: 3, playing: true, timeMs: 1 },
+    { reason: "time-mismatch", count: 4, playing: true, timeMs: 5000 },
+    { reason: "invalid-time", count: 4, playing: true, timeMs: 0 },
+    { reason: "invalid-time", count: 4, playing: true, timeMs: RANKING_MAX_TIME_MS + 1 },
+  ])("$reason の記録を断り、ランキングに載せない", async ({ reason, count, playing, timeMs }) => {
+    const { screen } = await createRoom([], count);
+    const teamName = crypto.randomUUID().slice(0, 8);
+    await send(screen, { type: "team-name", name: teamName });
+    if (playing) await start(screen);
+    await goal(screen, timeMs);
+    expect(await screen.next()).toEqual({ type: "ranking-rejected", reason });
+    expect((await top()).rankings.some((e) => e.teamName === teamName)).toBe(false);
+  });
+
+  test("同じプレイの result が続けて届いても、ゴールを1回だけ保存する", async () => {
+    const { screen } = await createRoom();
+    const teamName = crypto.randomUUID().slice(0, 8);
+    await send(screen, { type: "team-name", name: teamName });
+    await start(screen, "hard", "camera");
+    await goal(screen, 1);
+    await goal(screen, 1);
+    const replies = [await screen.next(), await screen.next()];
+    expect(replies).toContainEqual({ type: "ranking-rejected", reason: "duplicate" });
+    expect(replies).toContainEqual(expect.objectContaining({ type: "ranking-saved" }));
+    expect(
+      (await top("hard", "camera")).rankings.filter((e) => e.teamName === teamName),
+    ).toHaveLength(1);
+  });
+
+  test("カウントダウン時に予約中の関節へ、スマホがつなぎ直しても保存できる", async () => {
+    const { roomCode, screen, phones } = await createRoom(["returning"]);
+    const teamName = crypto.randomUUID().slice(0, 8);
+    await phones[0]!.close();
+    expect(await screen.next()).toMatchObject({ type: "room", joints: JOINTS.slice(1) });
+    await send(screen, { type: "team-name", name: teamName });
+    await start(screen, "hard", "camera");
+    // ほかのスマホに playing が届いてからつなぎ、予約を含めた開始時の関節を確かめる
+    let received: unknown;
+    do {
+      received = await phones[1]!.next();
+    } while (!v.is(v.object({ type: v.literal("phase"), phase: v.literal("playing") }), received));
+    const returned = new Client(roomCode, "phone", "returning");
+    expect(await returned.next()).toEqual({ type: "joined", joint: "rightHip" });
+    expect(await screen.next()).toMatchObject({ type: "room", joints: JOINTS });
+    await goal(screen, 1);
+    expect(await screen.next()).toMatchObject({ type: "ranking-saved", entry: { teamName } });
+  });
+
+  test("GET は形や範囲の正しくないクエリを400で断る", async () => {
     for (const query of [
       "",
       "?mode=normal",
       "?mode=normal&input=mouse",
       "?mode=10m&input=tilt",
+      "?mode=50m&input=tilt",
       "?input=tilt",
     ]) {
       const response = await fetch(new URL(`/api/rankings${query}`, serverUrl));
       expect(response.status, query).toBe(400);
     }
-  });
-
-  test("傾きとカメラのランキングは分かれる", async () => {
-    const tag = crypto.randomUUID().slice(0, 4);
-    await submit({ mode: "normal", input: "tilt", teamName: `${tag}t`, timeMs: 1 });
-    const response = await submit({
-      mode: "normal",
-      input: "camera",
-      teamName: `${tag}c`,
-      timeMs: 2,
-    });
-    const saved = (await response.json()) as SubmitRankingResponse;
-    // 傾きの記録より遅くても、カメラの中では自分の順位になる
-    expect(saved.rankings.some((e) => e.teamName === `${tag}t`)).toBe(false);
-    for (const [input, name] of [
-      ["tilt", `${tag}t`],
-      ["camera", `${tag}c`],
-    ] as const) {
-      const top = (await (
-        await fetch(new URL(`/api/rankings?mode=normal&input=${input}`, serverUrl))
-      ).json()) as RankingsResponse;
-      expect(top.input).toBe(input);
-      expect(top.rankings.filter((e) => e.teamName.startsWith(tag)).map((e) => e.teamName)).toEqual(
-        [name],
-      );
-    }
-  });
-
-  test("ノーマルとハードのランキングは分かれる", async () => {
-    const tag = crypto.randomUUID().slice(0, 4);
-    await submit({ mode: "normal", input: "tilt", teamName: `${tag}n`, timeMs: 1 });
-    const response = await submit({ mode: "hard", input: "tilt", teamName: `${tag}h`, timeMs: 2 });
-    const saved = (await response.json()) as SubmitRankingResponse;
-    // ノーマルの記録より遅くても、ハードの中では自分の順位になる
-    expect(saved.rankings.some((e) => e.teamName === `${tag}n`)).toBe(false);
-    for (const [mode, name] of [
-      ["normal", `${tag}n`],
-      ["hard", `${tag}h`],
-    ] as const) {
-      const top = (await (
-        await fetch(new URL(`/api/rankings?mode=${mode}&input=tilt`, serverUrl))
-      ).json()) as RankingsResponse;
-      expect(top.mode).toBe(mode);
-      expect(top.rankings.filter((e) => e.teamName.startsWith(tag)).map((e) => e.teamName)).toEqual(
-        [name],
-      );
-    }
-  });
-
-  test("障害物競走と駆け込み乗車のランキングは分かれる", async () => {
-    const tag = crypto.randomUUID().slice(0, 4);
-    await submit({ mode: "obstacle", input: "tilt", teamName: `${tag}o`, timeMs: 1 });
-    const response = await submit({
-      mode: "station",
-      input: "tilt",
-      teamName: `${tag}s`,
-      timeMs: 2,
-    });
-    expect(response.status).toBe(201);
-    for (const [mode, name] of [
-      ["obstacle", `${tag}o`],
-      ["station", `${tag}s`],
-    ] as const) {
-      const top = (await (
-        await fetch(new URL(`/api/rankings?mode=${mode}&input=tilt`, serverUrl))
-      ).json()) as RankingsResponse;
-      expect(top.mode).toBe(mode);
-      expect(top.rankings.filter((e) => e.teamName.startsWith(tag)).map((e) => e.teamName)).toEqual(
-        [name],
-      );
-    }
-  });
-
-  // ローカルの Rate Limiting は時計の分の区切りで数え直すので、区切りをまたいでも断られるまで呼ぶ
-  test("同じ IP から続けて保存すると、429（too-many-requests）で断る", async () => {
-    const ip = crypto.randomUUID();
-    let response: Response | undefined;
-    for (let i = 0; i < 11; i++) {
-      response = await submit(
-        { mode: "normal", input: "tilt", teamName: "連打", timeMs: RANKING_MAX_TIME_MS },
-        ip,
-      );
-      if (response.status === 429) break;
-    }
-    expect(response?.status).toBe(429);
-    expect(response?.headers.get("Retry-After")).toBe("60");
-    expect(await response?.json()).toEqual({ reason: "too-many-requests" });
   });
 
   test("同じ IP から続けて読み込むと、429（too-many-requests）で断る", async () => {

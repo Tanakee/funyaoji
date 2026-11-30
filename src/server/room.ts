@@ -11,6 +11,10 @@ import {
   type JoinedMessage,
   type LeftMessage,
   type PhaseMessage,
+  type PlayResult,
+  type RankingRejectReason,
+  type RankingRejectedMessage,
+  type RankingSavedMessage,
   type HeckleMessage,
   type ThrowMessage,
   type QueuedMessage,
@@ -25,18 +29,21 @@ import {
 } from "../shared/messages.ts";
 import { HECKLE_SERVER_INTERVAL_MS, THROW_SERVER_INTERVAL_MS } from "../shared/heckle.ts";
 import { parseMessage } from "../shared/parse.ts";
+import { RANKING_OBJECT_NAME } from "./ranking.ts";
+import { judgeRanking, theoryTimeMs, type Play } from "./room-ranking.ts";
 import { upgradeStoredPhase, type StoredPhase } from "./stored-phase.ts";
 import { RECONNECT_GRACE_MS } from "../shared/room.ts";
 
 /**
  * WebSocket に付けておく情報。休止（Hibernation）から戻っても残る。connectedAt は接続した時刻（ミリ秒）。
+ * ip はスクリーンの接続元で、ランキング保存の回数を数える。前の版の接続には無い。
  * clientId は、スマホが接続の URL の client に付けてきた ID。付けていなければ無い。
  * スマホは、関節（joint）を持つか、参加列に並んでいる（queuedAt）か、野次専門（spectator）かのどれか1つ。
  * queuedAt は列に入った時刻で、小さいほど前。野次専門は、席が空いても関節を受け取らない。
  * departed は、切断を処理した、抜けるを受け付けた、または置き換えた接続のとき true
  */
 type Attachment = { connectedAt: number; departed?: true } & (
-  | { role: "screen" }
+  | { role: "screen"; ip?: string }
   | ({ role: "phone"; clientId?: string } & (
       | { joint: Joint; queuedAt?: undefined; spectator?: undefined }
       | { joint?: undefined; queuedAt: number; spectator?: undefined }
@@ -44,6 +51,7 @@ type Attachment = { connectedAt: number; departed?: true } & (
     ))
 );
 
+type ScreenAttachment = Attachment & { role: "screen" };
 type SeatedAttachment = Attachment & { role: "phone"; joint: Joint };
 type QueuedAttachment = Attachment & { role: "phone"; joint?: undefined; queuedAt: number };
 type SpectatorAttachment = Attachment & { role: "phone"; spectator: true };
@@ -97,6 +105,8 @@ const HOWTO_KEY = "howto";
 const TEAM_NAME_KEY = "teamName";
 /** サーバーの時計でカウントダウンが終わる時刻（ミリ秒） */
 const COUNTDOWN_ENDS_AT_KEY = "countdownEndsAt";
+/** ランキングへの保存を判定するために保持するプレイ */
+const PLAY_KEY = "play";
 /** 誰もいないルームを消す時刻（ミリ秒）。誰かが接続しているあいだは無い */
 const DELETE_AT_KEY = "deleteAt";
 /** 関節の予約（Reservation[]）。期限を過ぎたものは、読むときに消す */
@@ -160,7 +170,12 @@ export class Room extends DurableObject<Env> {
     if (roomCode === undefined || (await this.ctx.storage.get<boolean>(CLOSED_KEY))) {
       this.reject(server, "no-room");
     } else if (role === "screen") {
-      this.acceptScreen(server, roomCode, phase);
+      this.acceptScreen(
+        server,
+        roomCode,
+        phase,
+        request.headers.get("cf-connecting-ip") ?? "unknown",
+      );
       await this.cancelDeletion();
     } else {
       const clientId = parseClientId(params.get("client"));
@@ -506,7 +521,7 @@ export class Room extends DurableObject<Env> {
     } else if (attachment?.role === "phone") {
       await this.receiveFromSpectator(ws, message);
     } else if (attachment?.role === "screen") {
-      await this.receiveFromScreen(message);
+      await this.receiveFromScreen(ws, attachment, message);
     }
   }
 
@@ -660,7 +675,11 @@ export class Room extends DurableObject<Env> {
     if (this.openSockets(ws).length === 0) await this.scheduleDeletion(Date.now());
   }
 
-  private async receiveFromScreen(message: string | ArrayBuffer): Promise<void> {
+  private async receiveFromScreen(
+    ws: WebSocket,
+    attachment: ScreenAttachment,
+    message: string | ArrayBuffer,
+  ): Promise<void> {
     const received = parseMessage(ScreenToServerMessage, message);
     if (received === undefined) return;
     switch (received.type) {
@@ -668,23 +687,7 @@ export class Room extends DurableObject<Env> {
         await this.closeRoom();
         break;
       case "phase":
-        // プレイ中の参加を断るためと、あとから接続した人に送るために保持する。
-        // put を待たずに送る。送信は書き込みが確定するまで止められ（output gate）、次のメッセージより先に中継される
-        void this.ctx.storage.put(PHASE_KEY, received);
-        void this.ctx.storage.delete(HOWTO_KEY);
-        if (received.phase === "playing" && received.countdown !== undefined) {
-          void this.ctx.storage.put(
-            COUNTDOWN_ENDS_AT_KEY,
-            Date.now() + received.countdown.remainingMs,
-          );
-        } else {
-          void this.ctx.storage.delete(COUNTDOWN_ENDS_AT_KEY);
-        }
-        this.log({ event: "phase", phase: received.phase });
-        this.sendToPhones(received);
-        await this.onPhaseForQueue(received);
-        // 野次をプレイ中だけ送れるように、列と野次専門のスマホにも送る
-        for (const ws of this.watchingPhones()) send(ws, received);
+        await this.receivePhase(ws, attachment, received);
         break;
       case "howto":
         void this.ctx.storage.put(HOWTO_KEY, received);
@@ -705,6 +708,91 @@ export class Room extends DurableObject<Env> {
       }
       case "heartbeat":
         break;
+    }
+  }
+
+  private async receivePhase(
+    ws: WebSocket,
+    attachment: ScreenAttachment,
+    phase: PhaseMessage,
+  ): Promise<void> {
+    const now = Date.now();
+    const play = await this.ctx.storage.get<Play>(PLAY_KEY);
+    if (phase.phase === "playing" && phase.countdown !== undefined) {
+      const goAt = now + phase.countdown.remainingMs;
+      const reservations = await this.liveReservations(now);
+      void this.ctx.storage.put(COUNTDOWN_ENDS_AT_KEY, goAt);
+      void this.ctx.storage.put(PLAY_KEY, {
+        goAt,
+        mode: phase.mode,
+        input: phase.input,
+        fullAtStart: this.freeJoint(reservations) === undefined,
+      } satisfies Play);
+    } else {
+      void this.ctx.storage.delete(COUNTDOWN_ENDS_AT_KEY);
+      if (phase.phase !== "result") {
+        void this.ctx.storage.delete(PLAY_KEY);
+      } else if (play !== undefined && !play.ended) {
+        // input gate が効くストレージ処理の間に終了を記録し、次の result を重複として扱う
+        void this.ctx.storage.put(PLAY_KEY, { ...play, ended: true } satisfies Play);
+      }
+    }
+    const goal =
+      phase.phase === "result" && phase.result.outcome === "goal" ? phase.result : undefined;
+    const teamName =
+      goal === undefined ? undefined : await this.ctx.storage.get<TeamNameMessage>(TEAM_NAME_KEY);
+
+    // プレイ中の参加を断るためと、あとから接続した人に送るために保持する。
+    // put を待たずに送る。送信は書き込みが確定するまで止められ（output gate）、次のメッセージより先に中継される
+    void this.ctx.storage.put(PHASE_KEY, phase);
+    void this.ctx.storage.delete(HOWTO_KEY);
+    this.log({ event: "phase", phase: phase.phase });
+    this.sendToPhones(phase);
+    await this.onPhaseForQueue(phase);
+    // 野次をプレイ中だけ送れるように、列と野次専門のスマホにも送る
+    for (const phone of this.watchingPhones()) send(phone, phase);
+    if (goal !== undefined) await this.saveRanking(ws, attachment, play, goal, teamName?.name, now);
+  }
+
+  private async saveRanking(
+    ws: WebSocket,
+    { connectedAt, ip }: ScreenAttachment,
+    play: Play | undefined,
+    result: Extract<PlayResult, { outcome: "goal" }>,
+    teamName: string | undefined,
+    now: number,
+  ): Promise<void> {
+    const judged = judgeRanking({ play, result, teamName, now, screenConnectedAt: connectedAt });
+    const { elapsedMs } = judged;
+    const reject = (reason: RankingRejectReason) => {
+      this.log({
+        event: "ranking-rejected",
+        reason,
+        mode: play?.mode,
+        input: play?.input,
+        timeMs: result.timeMs,
+        elapsedMs,
+      });
+      send(ws, { type: "ranking-rejected", reason } satisfies RankingRejectedMessage);
+    };
+    if (!judged.ok) return reject(judged.reason);
+    if (!(await this.env.RANKING_RATE_LIMIT.limit({ key: ip ?? "unknown" })).success) {
+      return reject("too-many-requests");
+    }
+    const { mode, input, timeMs } = judged.request;
+    try {
+      const { entry, rankings } = await this.ctx.exports.Ranking.getByName(
+        RANKING_OBJECT_NAME,
+      ).submit(judged.request);
+      this.log({ event: "ranking-saved", mode, input, timeMs, rank: entry.rank, elapsedMs });
+      const aiTimeMs = theoryTimeMs(mode);
+      if (aiTimeMs !== undefined && timeMs < aiTimeMs) {
+        this.log({ event: "ranking-faster-than-ai", mode, input, timeMs, aiTimeMs });
+      }
+      send(ws, { type: "ranking-saved", entry, rankings } satisfies RankingSavedMessage);
+    } catch (error) {
+      console.error({ roomCode: this.ctx.id.name, event: "error", where: "ranking", error });
+      send(ws, { type: "ranking-rejected", reason: "error" } satisfies RankingRejectedMessage);
     }
   }
 
@@ -734,6 +822,7 @@ export class Room extends DurableObject<Env> {
       await this.ctx.storage.put(CLOSED_KEY, true);
       await this.ctx.storage.delete([
         PHASE_KEY,
+        PLAY_KEY,
         HOWTO_KEY,
         TEAM_NAME_KEY,
         RESERVATIONS_KEY,
@@ -907,7 +996,12 @@ export class Room extends DurableObject<Env> {
   }
 
   /** phase は保持している最後の phase。あれば room のあとに送り、開き直したスクリーンがルームの状態を知れるようにする */
-  private acceptScreen(ws: WebSocket, roomCode: string, phase: PhaseMessage | undefined): void {
+  private acceptScreen(
+    ws: WebSocket,
+    roomCode: string,
+    phase: PhaseMessage | undefined,
+    ip: string,
+  ): void {
     // スクリーンは1つだけ。ページを開き直したときのために、古い接続を閉じて置き換える
     for (const old of this.ctx.getWebSockets("screen")) {
       // 閉じかけの接続も返るので、開いているものを置き換えたときだけ書く
@@ -919,7 +1013,7 @@ export class Room extends DurableObject<Env> {
       }
     }
     this.ctx.acceptWebSocket(ws, ["screen"]);
-    ws.serializeAttachment({ role: "screen", connectedAt: Date.now() } satisfies Attachment);
+    ws.serializeAttachment({ role: "screen", connectedAt: Date.now(), ip } satisfies Attachment);
     this.log({ event: "connected", role: "screen" });
     send(ws, this.roomMessage(roomCode));
     if (phase !== undefined) send(ws, phase);

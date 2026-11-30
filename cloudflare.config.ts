@@ -19,7 +19,7 @@ export default defineConfig({
       // POST /api/rooms を IP ごとに1分に10回まで（設計の「ルームを作る API の乱用」）。
       // namespace はアカウントの中で重ならない整数。ロケーションごとに数えるので、厳密ではない
       ROOM_RATE_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),
-      // POST /api/rankings を IP ごとに1分に5回まで（設計の「ランキング」）。ルームとは別に数える
+      // ルームがランキングに保存する回数を、スクリーンの IP ごとに1分に5回まで（設計の「ランキング」）
       RANKING_RATE_LIMIT: bindings.rateLimit({
         namespace: "1002",
         simple: { limit: 5, period: 60 },

@@ -2,7 +2,7 @@
 // React には、画面を変える値（view）だけを渡す。tilt のたびに state は変えない（docs/design.md の「フロントエンド」）
 import { HECKLE_MAX_SHOWN, HECKLE_SHOW_MS, type HeckleStamp } from "../../shared/heckle.ts";
 import * as v from "valibot";
-import { CreateRoomError, createRoom, fetchRankings, submitRanking } from "../../net/api.ts";
+import { CreateRoomError, createRoom, fetchRankings } from "../../net/api.ts";
 import type { CreateRoomRejected, RankingEntry } from "../../shared/api.ts";
 import { TeamName } from "../../shared/api.ts";
 import {
@@ -90,6 +90,8 @@ const PROGRAM_KEYS: Record<string, readonly ["course" | "difficulty", 1 | -1]> =
 export const ACTIVE_WINDOW_MS = 500;
 /** ゴールしてから結果の画面に移るまで、FINISH を出す時間 */
 export const FINISH_MS = 2_000;
+/** ルームからランキングへの保存の返事を待つ時間 */
+const RANKING_TIMEOUT_MS = 10_000;
 /** status を送る間隔の上限。変わらなくてもこの間隔で送る */
 const STATUS_INTERVAL_MS = 1_000;
 /** active の集合が変わったかを調べる間隔 */
@@ -425,6 +427,9 @@ export class ScreenSession {
   private autoTeamNumber = 0;
   private autoTeamStorageAvailable = true;
   private disposed = false;
+  private pendingRanking:
+    | { flow: Extract<Flow, { kind: "result" }>; timer: ReturnType<typeof setTimeout> }
+    | undefined;
   /** お手本の今の値。デバッグのときだけ、毎フレーム更新する */
   private demo: JointInputs = { ...NEUTRAL_INPUTS };
   /** プレイが始まった時刻（performance.now()）。お手本の時間はここから数える */
@@ -635,6 +640,8 @@ export class ScreenSession {
 
   dispose(): void {
     this.disposed = true;
+    clearTimeout(this.pendingRanking?.timer);
+    this.pendingRanking = undefined;
     this.lifetime.abort();
     this.roomClose?.reject(new Error("画面を閉じました"));
     this.keyboard?.detach();
@@ -911,6 +918,19 @@ export class ScreenSession {
         break;
       case "phase":
         this.onPhase(message);
+        break;
+      case "ranking-saved":
+      case "ranking-rejected":
+        if (this.pendingRanking?.flow === this.view.flow) {
+          clearTimeout(this.pendingRanking.timer);
+          this.pendingRanking = undefined;
+          this.update({
+            ranking:
+              message.type === "ranking-saved"
+                ? { status: "ready", entry: message.entry, rankings: message.rankings }
+                : { status: "failed" },
+          });
+        }
         break;
       case "rejected":
         // 終了通知の前に回線が切れても、再接続で no-room になれば終了済みと分かる。
@@ -1560,13 +1580,21 @@ export class ScreenSession {
   private async loadRanking(next: Extract<Flow, { kind: "result" }>): Promise<void> {
     const { mode, input, teamName } = this.view;
     this.update({ ranking: { status: "loading" } });
+    clearTimeout(this.pendingRanking?.timer);
+    this.pendingRanking = undefined;
+    // ゴールの保存はルームが RPC を1回呼ぶので、HTTP で上位を読むときと同じく1回と数える
+    this.usage.record("http", Date.now());
+    if (next.result.outcome === "goal" && teamName) {
+      const timer = setTimeout(() => {
+        // つなぎ直して返事が届いたら、同じ結果の画面で使えるように待っている flow は残す
+        if (this.view.flow === next) this.update({ ranking: { status: "failed" } });
+      }, RANKING_TIMEOUT_MS);
+      this.pendingRanking = { flow: next, timer };
+      return;
+    }
     try {
-      this.usage.record("http", Date.now());
-      const data =
-        next.result.outcome === "goal" && teamName
-          ? await submitRanking({ mode, input, teamName, timeMs: next.result.timeMs })
-          : { rankings: await fetchRankings(mode, input) };
-      if (this.view.flow === next) this.update({ ranking: { status: "ready", ...data } });
+      const rankings = await fetchRankings(mode, input);
+      if (this.view.flow === next) this.update({ ranking: { status: "ready", rankings } });
     } catch {
       if (this.view.flow === next) this.update({ ranking: { status: "failed" } });
     }

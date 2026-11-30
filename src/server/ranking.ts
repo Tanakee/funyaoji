@@ -8,14 +8,23 @@ import {
 import type { InputMethod, Mode } from "../shared/messages.ts";
 import { setUpRankingTable } from "./ranking-table.ts";
 
+/**
+ * ランキングのシーズン。値を変えると、新しい名前の Durable Object になり、ランキングが空から始まる。
+ * 前の値のデータは消えずに残る。発表の前に、この値を変える PR をマージして空にする（手順書の「当日の朝」の「ランキングを空にする」）
+ */
+export const RANKING_SEASON = "2026-11-30";
+
+/** ランキングの Durable Object の名前。シーズンごとに全体で1つ */
+export const RANKING_OBJECT_NAME = `rankings-${RANKING_SEASON}`;
+
 /** モードと操作方法の組ごとに残す件数。超えたら遅いものから消す */
 const MAX_ENTRIES_PER_MODE = 1000;
 
 type Row = { id: number; team_name: string; time_ms: number; created_at: number };
 
 /**
- * ランキングを持つ Durable Object。全体で1つ（index.ts の RANKING_OBJECT_NAME）。
- * 入力の検査は呼ぶ側（index.ts）で済ませてある
+ * ランキングを持つ Durable Object。シーズンごとに全体で1つ。
+ * 入力の検査は呼ぶ側（room.ts）で済ませてある
  */
 export class Ranking extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
