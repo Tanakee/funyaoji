@@ -3,6 +3,8 @@ import { createRoom, fetchRankings, submitRanking } from "../../net/api.ts";
 import type { ConnectionState, Latency, ScreenReceived, ScreenSent } from "../../net/client.ts";
 import { GO_DISPLAY_MS } from "../../shared/countdown.ts";
 import { JOINTS, type Joint, type Mode } from "../../shared/messages.ts";
+import { RecordPlayback } from "../game/ai/playback.ts";
+import { theoryRecord } from "../game/ai/theory-records.ts";
 import { NEUTRAL_INPUTS } from "../game/body.ts";
 import type { Game, GameOptions, JointInputs } from "../game/types.ts";
 import { DEFAULT_VOLUME, type ScreenAudio } from "./audio.ts";
@@ -41,6 +43,10 @@ let game: GameOptions;
 const calls: string[] = [];
 /** game.reset() に渡したモード */
 const resetModes: Mode[] = [];
+const reset = vi.fn<Game["reset"]>((mode) => {
+  calls.push("reset");
+  resetModes.push(mode);
+});
 /** game.practice() に渡したモード */
 const practiceModes: Mode[] = [];
 const setSeats = vi.fn<Game["setSeats"]>();
@@ -101,10 +107,7 @@ vi.mock("../game/index.ts", async () => {
       game = options;
       return {
         setSeats,
-        reset: (mode: Mode) => {
-          calls.push("reset");
-          resetModes.push(mode);
-        },
+        reset,
         start() {},
         cutSupport,
         throwBall,
@@ -146,6 +149,7 @@ beforeEach(() => {
     });
   calls.length = 0;
   resetModes.length = 0;
+  reset.mockClear();
   practiceModes.length = 0;
   setSeats.mockClear();
   cutSupport.mockClear();
@@ -2467,12 +2471,13 @@ describe("soloViewOptions", () => {
 
 describe("ひとりで遊ぶ", () => {
   const bestKey = "funyaoji:solo-best:normal";
-  async function openSolo() {
+  async function openSolo(started = true) {
     const session = new ScreenSession({} as HTMLElement, false, undefined, undefined, {
       solo: true,
+      demoRecords: theoryRecord,
     });
     session.open();
-    session.begin();
+    if (started) session.begin();
     await vi.advanceTimersByTimeAsync(0);
     return session;
   }
@@ -2620,45 +2625,142 @@ describe("ひとりで遊ぶ", () => {
     }
   });
 
-  it("見本はプレイ中に入れた走りだけ保存せず、カウントダウンで入れて切った走りは保存する", async () => {
+  it("ロビーから見本を流し、入力を受け付けず、ゴールを保存しない", async () => {
     const setItem = vi.fn();
     vi.stubGlobal("localStorage", { getItem: () => null, setItem });
     const session = await openSolo();
-    session.start();
-    session.setAutoplay(true);
+    const record = theoryRecord("normal")!;
+    expect(session.hasDemo("normal")).toBe(true);
+    session.pressKey("leftKnee", true);
+    session.watchDemo();
+    expect(reset).toHaveBeenLastCalledWith("normal", new RecordPlayback(record));
+    expect(session.getSnapshot()).toMatchObject({
+      flow: { kind: "countdown" },
+      soloDemo: { timeMs: record.timeMs, exhausted: false },
+    });
+    expect(session.isKeyPressed("leftKnee")).toBe(false);
     expect(JOINTS.some(keyboardControls)).toBe(false);
-    session.setAutoplay(false);
     await vi.advanceTimersByTimeAsync(3_000);
-    await goal(9_000);
-    expect(session.getSnapshot().soloRecord).toMatchObject({ demo: false, isNew: true });
-    expect(setItem).toHaveBeenCalledWith(bestKey, JSON.stringify({ kind: "goal", timeMs: 9_000 }));
-    setItem.mockClear();
-    session.restart();
-    await vi.advanceTimersByTimeAsync(3_000);
-    session.setAutoplay(true);
-    session.setAutoplay(false);
-    await goal(8_000);
+    fire("keydown", "KeyQ");
+    session.pressKey("leftKnee", true);
+    frames(2);
+    expect(session.isKeyPressed("leftKnee")).toBe(false);
+    expect(inputs()).toEqual(NEUTRAL_INPUTS);
+    fire("keyup", "KeyQ");
+    inputs().rightHip = 0.5;
+    expect(session.isJointPulled("rightHip")).toBe(true);
+    expect(session.isJointPulled("leftKnee")).toBe(false);
+    await goal(record.timeMs);
     expect(session.getSnapshot().soloRecord).toMatchObject({ demo: true, isNew: false });
     expect(setItem).not.toHaveBeenCalled();
     session.dispose();
   });
 
-  it("見本で走った結果からやり直し、よーいの間に見本を切ると、その走りを保存する", async () => {
+  it("見本の結果からやり直すと自分で走り、そのゴールを保存する", async () => {
     const setItem = vi.fn();
     vi.stubGlobal("localStorage", { getItem: () => null, setItem });
     const session = await openSolo();
-    session.start();
-    session.setAutoplay(true);
+    session.watchDemo();
     await vi.advanceTimersByTimeAsync(3_000);
-    await goal(8_000);
+    await goal(theoryRecord("normal")!.timeMs);
     expect(session.getSnapshot().soloRecord).toMatchObject({ demo: true });
-    press("Space");
+    session.restart();
+    expect(reset).toHaveBeenLastCalledWith("normal");
     expect(session.getSnapshot().flow.kind).toBe("countdown");
-    session.setAutoplay(false);
+    expect(session.getSnapshot().soloDemo).toBeUndefined();
     await vi.advanceTimersByTimeAsync(3_000);
     await goal(9_000);
     expect(session.getSnapshot().soloRecord).toMatchObject({ demo: false, isNew: true });
     expect(setItem).toHaveBeenCalledWith(bestKey, JSON.stringify({ kind: "goal", timeMs: 9_000 }));
+    session.dispose();
+  });
+
+  it("プレイ中と見本の結果から、カウントダウンに戻って見本を流せる。FINISH の間は何もしない", async () => {
+    const session = await openSolo();
+    session.setMode("hard");
+    session.start();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(session.getSnapshot().flow.kind).toBe("playing");
+    const record = theoryRecord("hard")!;
+    session.watchDemo();
+    expect(reset).toHaveBeenLastCalledWith("hard", new RecordPlayback(record));
+    expect(session.getSnapshot().flow.kind).toBe("countdown");
+    await vi.advanceTimersByTimeAsync(3_000);
+    game.onEnd({ outcome: "goal", timeMs: record.timeMs, distanceM: 10 });
+    expect(session.getSnapshot().flow.kind).toBe("finish");
+    session.watchDemo();
+    press("Space");
+    expect(reset).toHaveBeenCalledTimes(2);
+    expect(session.getSnapshot().flow.kind).toBe("finish");
+    await vi.advanceTimersByTimeAsync(FINISH_MS);
+    expect(session.getSnapshot().flow.kind).toBe("result");
+    session.watchDemo();
+    expect(reset).toHaveBeenCalledTimes(3);
+    expect(reset).toHaveBeenLastCalledWith("hard", new RecordPlayback(record));
+    expect(session.getSnapshot().flow.kind).toBe("countdown");
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(record.timeMs);
+    press("Space");
+    expect(reset).toHaveBeenLastCalledWith("hard");
+    expect(session.getSnapshot().flow.kind).toBe("countdown");
+    expect(session.getSnapshot().soloDemo).toBeUndefined();
+    session.dispose();
+  });
+
+  it("記録が尽きてゴールできなかった見本を知らせ、ロビーに戻るまで情報を残す", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const session = await openSolo();
+    try {
+      session.watchDemo();
+      await vi.advanceTimersByTimeAsync(3_000);
+      game.onPlaybackExhausted?.();
+      expect(session.getSnapshot().soloDemo?.exhausted).toBe(true);
+      expect(error).toHaveBeenCalledWith("見本の記録が先に終わりました", { mode: "normal" });
+
+      game.onEnd({ outcome: "fell", distanceM: 2 });
+      expect(session.getSnapshot()).toMatchObject({
+        flow: { kind: "result" },
+        soloDemo: { exhausted: true },
+        soloRecord: { demo: true, isNew: false },
+      });
+      expect(error).toHaveBeenLastCalledWith(
+        "見本が記録どおりに走れませんでした",
+        expect.objectContaining({ mode: "normal", result: { outcome: "fell", distanceM: 2 } }),
+      );
+      session.backToLobby();
+      expect(session.getSnapshot().soloDemo).toBeUndefined();
+    } finally {
+      session.dispose();
+      error.mockRestore();
+    }
+  });
+
+  it.each(["obstacle", "station"] as const)("%s には見本が無い", async (mode) => {
+    const session = await openSolo();
+    session.setMode(mode);
+    expect(session.hasDemo(mode)).toBe(false);
+    session.watchDemo();
+    expect(session.getSnapshot().flow.kind).toBe("lobby");
+    expect(reset).not.toHaveBeenCalled();
+    session.start();
+    await vi.advanceTimersByTimeAsync(3_000);
+    session.watchDemo();
+    expect(session.getSnapshot().flow.kind).toBe("playing");
+    expect(reset).toHaveBeenCalledTimes(1);
+    expect(session.getSnapshot().soloDemo).toBeUndefined();
+    session.dispose();
+  });
+
+  it("はじめる前に断られた見本を、そのあとの Space の開始に持ち越さない", async () => {
+    const session = await openSolo(false);
+    session.watchDemo();
+    expect(reset).not.toHaveBeenCalled();
+    session.begin();
+    await vi.advanceTimersByTimeAsync(0);
+    press("Space");
+    expect(reset).toHaveBeenLastCalledWith("normal");
+    expect(session.getSnapshot().flow.kind).toBe("countdown");
+    expect(session.getSnapshot().soloDemo).toBeUndefined();
     session.dispose();
   });
 

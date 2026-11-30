@@ -2,10 +2,11 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { preloadPuppeteerArt } from "../phone/PuppeteerDiagram.tsx";
 import { applyFontSet } from "../shared/fonts/fonts.ts";
+import { theoryRecord } from "./game/ai/theory-records.ts";
 import { screenLayoutCssVars } from "./game/index.ts";
 import { SoloApp } from "./ui/SoloApp.tsx";
 import { ScreenSession } from "./ui/session.ts";
-import { PHONE_LAYOUT_QUERY, TOUCH_QUERY } from "./ui/soloPad.ts";
+import { parseSoloDemoResult, PHONE_LAYOUT_QUERY, TOUCH_QUERY } from "./ui/soloPad.ts";
 
 void applyFontSet();
 
@@ -31,18 +32,21 @@ fitStage();
 window.addEventListener("resize", fitStage);
 
 if (matchMedia(PHONE_LAYOUT_QUERY).matches) preloadPuppeteerArt();
+// 見本がゴールしたときの結果の見せ方（?demoresult=a|b）
+const demoResult = parseSoloDemoResult(location.search);
 
 // Canvas は React の外に置き、入力とゲームはセッションに任せる
 const session = new ScreenSession(document.getElementById("stage")!, false, undefined, undefined, {
   solo: true,
   // 指で触る端末では、スマホの関節のボタンにキーの字が無いので、上の手首の札にも字を出さない
   soloKeyLabels: !matchMedia(TOUCH_QUERY).matches,
+  demoRecords: theoryRecord,
 });
 session.open();
 import.meta.hot?.dispose(() => session.dispose());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <SoloApp session={session} />
+    <SoloApp session={session} demoResult={demoResult} />
   </StrictMode>,
 );

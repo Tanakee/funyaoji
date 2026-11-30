@@ -1,6 +1,7 @@
 // ゲームの組み立て。物理（Sim）を固定の刻みで進め、描画（View）に渡し、終わりを 1 回だけ知らせる
 import type { Joint, Mode } from "../../shared/messages.ts";
 import { STATION_SPEECH_LINES } from "../../shared/speech-lines.ts";
+import { PlaybackClock } from "./ai/playback.ts";
 import type { Expression } from "./art.ts";
 import type { Pose } from "./body.ts";
 import type { Scene } from "./camera.ts";
@@ -61,6 +62,7 @@ export async function createGame({
   container,
   inputs,
   onEnd,
+  onPlaybackExhausted,
   onImpact,
   onHurdleDown,
   art,
@@ -87,6 +89,8 @@ export async function createGame({
   const picker = new SpeechPicker();
   const stationPicker = new SpeechPicker(Math.random, STATION_SPEECH_LINES);
   let sim = new Sim();
+  let clock: PlaybackClock | undefined;
+  let reportedPlaybackExhaustion = false;
   let practicing = false;
   // いまの走りか練習のモード。reset と practice で物理演算（Sim）に渡す
   let mode: Mode = "normal";
@@ -166,10 +170,16 @@ export async function createGame({
     let advanceMs = 0;
     if (!stopped) {
       const advanceStartedAt = performance.now();
-      steps = sim.advance(inputs, Math.min(dtSec, MAX_FRAME_S) * rate);
+      steps = clock
+        ? clock.advance(sim, inputs, Math.min(dtSec, MAX_FRAME_S) * rate)
+        : sim.advance(inputs, Math.min(dtSec, MAX_FRAME_S) * rate);
       advanceMs = performance.now() - advanceStartedAt;
     }
     const state = sim.state();
+    if (clock?.exhausted && state.status === "running" && !stopped && !reportedPlaybackExhaustion) {
+      reportedPlaybackExhaustion = true;
+      onPlaybackExhausted?.();
+    }
     const down = state.hurdles?.filter((h) => h.knocked).length ?? 0;
     // 同じフレームに2本倒れても、1本につき1回知らせる
     for (; hurdlesDown < down; hurdlesDown++) if (!stopped) onHurdleDown?.();
@@ -279,8 +289,10 @@ export async function createGame({
       if (wasHitstop) pendingSeats = seats;
       else view.setSeats(seats);
     },
-    reset(nextMode) {
+    reset(nextMode, playback) {
       mode = nextMode;
+      clock = playback ? new PlaybackClock(playback) : undefined;
+      reportedPlaybackExhaustion = false;
       sim.free();
       const course = courseFor(mode);
       sim = new Sim(gameSimOptions(mode));
@@ -308,6 +320,7 @@ export async function createGame({
     },
     practice(nextMode) {
       mode = nextMode;
+      clock = undefined;
       sim.free();
       // 練習は吊った脚を動かすだけなので、ハード以外は障害物の無いノーマルの物理で吊り、障害物を置かず、出さない
       sim = new Sim({ ...modeSimOptions(mode === "hard" ? "hard" : "normal"), practice: true });

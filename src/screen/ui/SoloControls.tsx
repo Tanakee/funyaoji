@@ -4,21 +4,22 @@ import type { Joint } from "../../shared/messages.ts";
 import { formatDistance, formatTime } from "../game/format.ts";
 import { GOAL_M } from "../game/index.ts";
 import { KEYBOARD_KEYS } from "../game/keyboard.ts";
-import type { ScreenSession } from "./session.ts";
+import type { ScreenSession, ScreenView } from "./session.ts";
 import { PHONE_LAYOUT_QUERY, TOUCH_QUERY, useMediaQuery } from "./soloPad.ts";
 import { SoloPuppet, SoloPuppetName } from "./SoloPuppet.tsx";
 
 export function SoloControls({
   session,
-  autoplay,
+  view,
   finished,
 }: {
   session: ScreenSession;
-  autoplay: boolean;
+  view: ScreenView;
   finished: boolean;
 }) {
   const phone = useMediaQuery(PHONE_LAYOUT_QUERY);
   const touch = useMediaQuery(TOUCH_QUERY);
+  const demo = view.soloDemo !== undefined;
 
   // 画面が隠れると、指を離したことが届かないことがある
   useEffect(() => {
@@ -33,23 +34,30 @@ export function SoloControls({
     <div className="solo-controls">
       {!finished && (
         <div className="solo-run-actions">
-          <button
-            type="button"
-            className="solo-button"
-            aria-pressed={autoplay}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => session.setAutoplay(!autoplay)}
-          >
-            見本を見る
-          </button>
+          {session.hasDemo(view.mode) && (
+            <button
+              type="button"
+              className="solo-button"
+              aria-pressed={demo}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => session.watchDemo()}
+            >
+              見本を見る
+            </button>
+          )}
           <button
             type="button"
             className="solo-button"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => session.restart()}
           >
-            やり直す <kbd>Space</kbd>
+            {demo ? "自分で走る" : "やり直す"} <kbd>Space</kbd>
           </button>
+          {view.soloDemo?.exhausted && (
+            <small className="solo-demo-warning" role="status">
+              見本の記録が先に終わりました
+            </small>
+          )}
         </div>
       )}
       {[SEATS.slice(0, 2), SEATS.slice(2)].map((group) => (
@@ -61,6 +69,7 @@ export function SoloControls({
               key={joint}
               finished={finished}
               phone={phone}
+              demo={demo}
               letter={!phone || !touch ? KEYBOARD_KEYS[joint].label : undefined}
             />
           ))}
@@ -118,12 +127,14 @@ function SoloKey({
   joint,
   finished,
   phone,
+  demo,
   letter,
 }: {
   session: ScreenSession;
   joint: Joint;
   finished: boolean;
   phone: boolean;
+  demo: boolean;
   letter: string | undefined;
 }) {
   const { name, color, textOnColor } = JOINT_DISPLAY[joint];
@@ -131,12 +142,12 @@ function SoloKey({
   // このボタンに置いている指（pointerId）
   const pointers = useRef(new Set<number>());
 
-  // 押している見た目は、キーボードの側で決める（キーで押したときも光る）。
+  // キーで押したときと、見本の入力で糸を引いたときも光る。
   // やり直しや画面が隠れたときに向こうでボタンが離されたら、置いていた指も忘れる
   useEffect(() => {
     let frame = requestAnimationFrame(function tick() {
       if (!session.isKeyPressed(joint)) pointers.current.clear();
-      button.current?.toggleAttribute("data-pressed", session.isKeyHeld(joint));
+      button.current?.toggleAttribute("data-pressed", session.isJointPulled(joint));
       frame = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(frame);
@@ -161,6 +172,7 @@ function SoloKey({
       onPointerDown={(event) => {
         if (event.pointerType === "mouse" && event.button !== 0) return;
         event.preventDefault();
+        if (demo) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         pointers.current.add(event.pointerId);
         session.pressKey(joint, true);
