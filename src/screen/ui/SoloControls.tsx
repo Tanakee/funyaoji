@@ -5,30 +5,20 @@ import { formatDistance, formatTime } from "../game/format.ts";
 import { GOAL_M } from "../game/index.ts";
 import { KEYBOARD_KEYS } from "../game/keyboard.ts";
 import type { ScreenSession } from "./session.ts";
-import {
-  PHONE_LAYOUT_QUERY,
-  showsKeyLetters,
-  TOUCH_QUERY,
-  useMediaQuery,
-  type SoloPad,
-} from "./soloPad.ts";
+import { PHONE_LAYOUT_QUERY, TOUCH_QUERY, useMediaQuery } from "./soloPad.ts";
 import { SoloPuppet, SoloPuppetName } from "./SoloPuppet.tsx";
 
 export function SoloControls({
   session,
   autoplay,
   finished,
-  pad,
 }: {
   session: ScreenSession;
   autoplay: boolean;
   finished: boolean;
-  pad: SoloPad;
 }) {
   const phone = useMediaQuery(PHONE_LAYOUT_QUERY);
   const touch = useMediaQuery(TOUCH_QUERY);
-  // PC の横長の画面は、どの案でもキーの字の小さな札にする
-  const look = phone ? pad : "c";
 
   // 画面が隠れると、指を離したことが届かないことがある
   useEffect(() => {
@@ -40,7 +30,7 @@ export function SoloControls({
   }, [session]);
 
   return (
-    <div className="solo-controls" data-pad={look}>
+    <div className="solo-controls">
       {!finished && (
         <div className="solo-run-actions">
           <button
@@ -70,8 +60,8 @@ export function SoloControls({
               joint={joint}
               key={joint}
               finished={finished}
-              look={look}
-              letter={showsKeyLetters(look, touch) ? KEYBOARD_KEYS[joint].label : undefined}
+              phone={phone}
+              letter={!phone || !touch ? KEYBOARD_KEYS[joint].label : undefined}
             />
           ))}
         </div>
@@ -122,20 +112,18 @@ const PRESS_VIBRATE_MS = 8;
 
 /**
  * 押している間だけ、その関節のキーを押したのと同じに効くボタン。指を何本でも同時に置ける。
- * look が a・b のときは、4人で遊ぶときのスマホの画面のように、部位の名前の帯と、糸を持つ手と部位の絵を出す（SoloPuppet）。
- * c のときは、キーの字と部位の名前を出す
  */
 function SoloKey({
   session,
   joint,
   finished,
-  look,
+  phone,
   letter,
 }: {
   session: ScreenSession;
   joint: Joint;
   finished: boolean;
-  look: SoloPad;
+  phone: boolean;
   letter: string | undefined;
 }) {
   const { name, color, textOnColor } = JOINT_DISPLAY[joint];
@@ -185,15 +173,15 @@ function SoloKey({
       onLostPointerCapture={lift}
       onContextMenu={(event) => event.preventDefault()}
     >
-      {look === "c" ? (
+      {phone ? (
         <>
-          <kbd>{KEYBOARD_KEYS[joint].label}</kbd>
-          <span>{name}</span>
+          <SoloPuppetName joint={joint} letter={letter} />
+          <SoloPuppet session={session} joint={joint} />
         </>
       ) : (
         <>
-          <SoloPuppetName joint={joint} letter={letter} />
-          <SoloPuppet session={session} joint={joint} live={look === "a"} />
+          <kbd>{KEYBOARD_KEYS[joint].label}</kbd>
+          <span>{name}</span>
         </>
       )}
     </button>

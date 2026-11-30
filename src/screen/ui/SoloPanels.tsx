@@ -8,13 +8,7 @@ import { Certificate, Record } from "./ResultScreen.tsx";
 import { theoryTimeMs } from "./resultRows.ts";
 import type { ScreenSession, ScreenView } from "./session.ts";
 import { readSoloBest, soloBestOf, type SoloBest } from "./soloBest.ts";
-import {
-  PHONE_LAYOUT_QUERY,
-  showsKeyLetters,
-  TOUCH_QUERY,
-  useMediaQuery,
-  type SoloPad,
-} from "./soloPad.ts";
+import { PHONE_LAYOUT_QUERY, TOUCH_QUERY, useMediaQuery } from "./soloPad.ts";
 
 function formatBest(best: SoloBest | undefined): string {
   if (!best) return "まだありません";
@@ -110,15 +104,7 @@ function PadGuide({ letters }: { letters: boolean }) {
   );
 }
 
-export function SoloLobby({
-  session,
-  view,
-  pad,
-}: {
-  session: ScreenSession;
-  view: ScreenView;
-  pad: SoloPad;
-}) {
+export function SoloLobby({ session, view }: { session: ScreenSession; view: ScreenView }) {
   const { best } = readSoloBest(() => localStorage, view.mode);
   const phone = useMediaQuery(PHONE_LAYOUT_QUERY);
   const touch = useMediaQuery(TOUCH_QUERY);
@@ -132,8 +118,8 @@ export function SoloLobby({
         <EventBoard session={session} view={view} />
         <SoloScores mode={view.mode} best={best} />
       </div>
-      {phone && pad !== "c" ? (
-        <PadGuide letters={showsKeyLetters(pad, touch)} />
+      {phone ? (
+        <PadGuide letters={!touch} />
       ) : (
         <section className="solo-card solo-guide">
           <h2>あそびかた</h2>

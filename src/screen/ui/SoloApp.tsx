@@ -4,12 +4,11 @@ import { GateScreen } from "./GateScreen.tsx";
 import type { ScreenSession } from "./session.ts";
 import { SoloControls, SoloHud } from "./SoloControls.tsx";
 import { SoloLobby, SoloResult } from "./SoloPanels.tsx";
-import type { SoloPad } from "./soloPad.ts";
 import { SoundSettings } from "./SoundSettings.tsx";
 import "./screen.css";
 import "./solo.css";
 
-export function SoloApp({ session, pad }: { session: ScreenSession; pad: SoloPad }) {
+export function SoloApp({ session }: { session: ScreenSession }) {
   const view = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const { flow } = view;
   const gate = screenGate(view);
@@ -26,7 +25,7 @@ export function SoloApp({ session, pad }: { session: ScreenSession; pad: SoloPad
       />
     );
   }
-  if (flow.kind === "lobby") return <SoloLobby session={session} view={view} pad={pad} />;
+  if (flow.kind === "lobby") return <SoloLobby session={session} view={view} />;
   if (flow.kind === "result")
     return <SoloResult session={session} view={view} result={flow.result} />;
   return (
@@ -53,7 +52,6 @@ export function SoloApp({ session, pad }: { session: ScreenSession; pad: SoloPad
         session={session}
         autoplay={view.debug.autoplay}
         finished={flow.kind === "finish"}
-        pad={pad}
       />
     </>
   );

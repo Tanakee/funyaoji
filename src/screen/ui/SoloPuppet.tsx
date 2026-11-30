@@ -44,18 +44,9 @@ function handTransform(joint: Joint, lift: number): string {
 
 /**
  * 関節のボタンの中の絵。上から下りた手が糸で部位を吊る（4人で遊ぶときのスマホのプレイ中と同じ絵）。
- * live（案 a）は、毎フレーム関節の入力を読み、手の高さと部位の角度を合わせる。お手本で動いているときも動く。
- * live でない（案 b）は、糸と相方の部位を省き、押している間だけ引いた手の絵に替える
+ * 毎フレーム関節の入力を読み、手の高さと部位の角度を合わせる。お手本で動いているときも動く
  */
-export function SoloPuppet({
-  session,
-  joint,
-  live,
-}: {
-  session: ScreenSession;
-  joint: Joint;
-  live: boolean;
-}) {
+export function SoloPuppet({ session, joint }: { session: ScreenSession; joint: Joint }) {
   const fit = useRef<HTMLSpanElement>(null);
   const stage = useRef<HTMLSpanElement>(null);
   const thigh = useRef<HTMLDivElement>(null);
@@ -83,21 +74,17 @@ export function SoloPuppet({
     let drawn: number | undefined;
     let frame = requestAnimationFrame(function tick() {
       frame = requestAnimationFrame(tick);
-      // b は押しているかどうかの2つだけ。CSS の transition でつなぐ
-      const input = live
-        ? session.readInput(joint)
-        : (session.isKeyHeld(joint) ? PRESSED_INPUT : RELEASED_INPUT)[hip ? "hip" : "knee"];
+      const input = session.readInput(joint);
       if (input === drawn) return;
       drawn = input;
       const lift = handLift(joint, input);
       const handElement = hand.current!;
       handElement.style.transform = handTransform(joint, lift);
-      const next = live ? nextHandPose(pose, lift) : lift > 0.5 ? "pull" : "idle";
+      const next = nextHandPose(pose, lift);
       if (next !== pose) {
         pose = next;
         handElement.dataset.pose = next;
       }
-      if (!live) return;
       const leg = legGeometry(joint, input);
       if (hip) thigh.current!.style.transform = leg.thigh;
       shin.current!.style.transform = leg.shin;
@@ -105,10 +92,7 @@ export function SoloPuppet({
       thread.current!.style.transform = threadTransform(y, leg.attach, THREAD_BOX);
     });
     return () => cancelAnimationFrame(frame);
-  }, [session, joint, live, hip]);
-
-  // 案 b の部位は動かさない。ももは少し前に振り、ひざは少し曲げた形で止めて置く
-  const still = legGeometry(joint, hip ? 0.55 : 0.35);
+  }, [session, joint, hip]);
 
   return (
     <span className="solo-puppet" ref={fit} aria-hidden="true">
@@ -117,22 +101,16 @@ export function SoloPuppet({
         ref={stage}
         style={{ width: STAGE_WIDTH, height: STAGE_HEIGHT }}
       >
-        {live ? (
-          <>
-            {/* 担当でない部位を先に置き、担当の部位の下に隠す（P5 と同じ） */}
-            {hip ? <LegPart art={SHIN} faint elementRef={shin} /> : null}
-            <LegPart
-              art={THIGH}
-              faint={!hip}
-              transform={hip ? undefined : FIXED_THIGH_TRANSFORM}
-              elementRef={hip ? thigh : undefined}
-            />
-            {hip ? null : <LegPart art={SHIN} elementRef={shin} />}
-            <div className="puppet-thread" ref={thread} style={{ height: THREAD_BOX }} />
-          </>
-        ) : (
-          <LegPart art={hip ? THIGH : SHIN} transform={hip ? still.thigh : still.shin} />
-        )}
+        {/* 担当でない部位を先に置き、担当の部位の下に隠す（P5 と同じ） */}
+        {hip ? <LegPart art={SHIN} faint elementRef={shin} /> : null}
+        <LegPart
+          art={THIGH}
+          faint={!hip}
+          transform={hip ? undefined : FIXED_THIGH_TRANSFORM}
+          elementRef={hip ? thigh : undefined}
+        />
+        {hip ? null : <LegPart art={SHIN} elementRef={shin} />}
+        <div className="puppet-thread" ref={thread} style={{ height: THREAD_BOX }} />
         <div className="puppet-hand" ref={hand} data-pose="idle">
           <Pose pose="idle" />
           <Pose pose="pull" />
