@@ -1,9 +1,10 @@
 // ゲームの組み立て。物理（Sim）を固定の刻みで進め、描画（View）に渡し、終わりを 1 回だけ知らせる
 import type { Joint, Mode } from "../../shared/messages.ts";
 import { STATION_SPEECH_LINES } from "../../shared/speech-lines.ts";
+import type { GhostTrack } from "./ai/ghost.ts";
 import { PlaybackClock } from "./ai/playback.ts";
 import type { Expression } from "./art.ts";
-import type { Pose } from "./body.ts";
+import { STEP_S, type PartName, type Pose } from "./body.ts";
 import type { Scene } from "./camera.ts";
 import { randomThrow } from "./ball.ts";
 import { courseFor, type HurdlePose } from "./course.ts";
@@ -63,9 +64,11 @@ export async function createGame({
   inputs,
   onEnd,
   onPlaybackExhausted,
+  onGhostGoal,
   onImpact,
   onHurdleDown,
   art,
+  ghostArt,
   bubbleStyle,
   stringStyle,
   slowmoStyle,
@@ -84,6 +87,7 @@ export async function createGame({
     sfxStyle,
     hideHud,
     framing,
+    ghostArt,
     onStep: step,
   });
   const picker = new SpeechPicker();
@@ -91,6 +95,11 @@ export async function createGame({
   let sim = new Sim();
   let clock: PlaybackClock | undefined;
   let reportedPlaybackExhaustion = false;
+  // AI の影。step は、自分の物理と同じ数だけ進めた刻み。自分の走りが終わったあとは、同じ速さの時間で進める
+  let ghost:
+    | { track: GhostTrack; step: number; pending: number; goalReported: boolean }
+    | undefined;
+  const ghostPoses = {} as Record<PartName, Pose>;
   let practicing = false;
   // いまの走りか練習のモード。reset と practice で物理演算（Sim）に渡す
   let mode: Mode = "normal";
@@ -120,7 +129,7 @@ export async function createGame({
   let pendingSeats: Seats | undefined;
   // 倒れたと知らせたハードルの数。走りを立て直すたびに 0 に戻す
   let hurdlesDown = 0;
-  let hud = { distanceM: 0, elapsedMs: 0 };
+  let hud: ReturnType<Game["hud"]> = { distanceM: 0, elapsedMs: 0 };
 
   function setScene(next: Scene, nowMs = performance.now()): void {
     scene = next;
@@ -176,6 +185,21 @@ export async function createGame({
       advanceMs = performance.now() - advanceStartedAt;
     }
     const state = sim.state();
+    if (ghost && !stopped) {
+      if (steps > 0) ghost.step += steps;
+      else if (state.status === "ended") {
+        // 自分が終わったあと（FINISH・転倒の演出の間）も、スローと止まる演出をかけたまま走らせる
+        ghost.pending += Math.min(dtSec, MAX_FRAME_S) * rate;
+        const more = Math.floor(ghost.pending / STEP_S);
+        ghost.step += more;
+        ghost.pending -= more * STEP_S;
+      }
+      const { goalStep, goalTimeMs } = ghost.track;
+      if (!ghost.goalReported && goalStep !== undefined && ghost.step >= goalStep) {
+        ghost.goalReported = true;
+        onGhostGoal?.(goalTimeMs!);
+      }
+    }
     if (clock?.exhausted && state.status === "running" && !stopped && !reportedPlaybackExhaustion) {
       reportedPlaybackExhaustion = true;
       onPlaybackExhausted?.();
@@ -216,8 +240,16 @@ export async function createGame({
     }
     if (!moment.hitstop) resumeSeats();
     if (!moment.hitstop || !wasHitstop) {
-      view.render(state, inputs, moment.hitstop ? 0 : dtSec, moment);
-      hud = { distanceM: state.distanceM, elapsedMs: state.elapsedMs };
+      const ghostFrame = ghost && {
+        poses: ghost.track.poseAt(ghost.step, ghostPoses),
+        distanceM: ghost.track.distanceAt(ghost.step),
+      };
+      view.render(state, inputs, moment.hitstop ? 0 : dtSec, moment, ghostFrame);
+      hud = {
+        distanceM: state.distanceM,
+        elapsedMs: state.elapsedMs,
+        ghostDistanceM: ghostFrame?.distanceM,
+      };
     }
     wasHitstop = moment.hitstop;
 
@@ -289,9 +321,14 @@ export async function createGame({
       if (wasHitstop) pendingSeats = seats;
       else view.setSeats(seats);
     },
-    reset(nextMode, playback) {
+    reset(nextMode, playback, ghostTrack) {
       mode = nextMode;
       clock = playback ? new PlaybackClock(playback) : undefined;
+      // 見本の間は影を出さない
+      ghost =
+        ghostTrack && !playback
+          ? { track: ghostTrack, step: 0, pending: 0, goalReported: false }
+          : undefined;
       reportedPlaybackExhaustion = false;
       sim.free();
       const course = courseFor(mode);
@@ -321,6 +358,7 @@ export async function createGame({
     practice(nextMode) {
       mode = nextMode;
       clock = undefined;
+      ghost = undefined;
       sim.free();
       // 練習は吊った脚を動かすだけなので、ハード以外は障害物の無いノーマルの物理で吊り、障害物を置かず、出さない
       sim = new Sim({ ...modeSimOptions(mode === "hard" ? "hard" : "normal"), practice: true });

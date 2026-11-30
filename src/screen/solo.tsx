@@ -2,7 +2,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { preloadPuppeteerArt } from "../phone/PuppeteerDiagram.tsx";
 import { applyFontSet } from "../shared/fonts/fonts.ts";
+import { ghostTracks } from "./game/ai/ghost.ts";
 import { theoryRecord } from "./game/ai/theory-records.ts";
+import { ghostArt, parseGhostArtStyle } from "./game/ghost-art/ghost-art.ts";
 import { screenLayoutCssVars } from "./game/index.ts";
 import { SoloApp } from "./ui/SoloApp.tsx";
 import { ScreenSession } from "./ui/session.ts";
@@ -41,6 +43,8 @@ const session = new ScreenSession(document.getElementById("stage")!, false, unde
   // 指で触る端末では、スマホの関節のボタンにキーの字が無いので、上の手首の札にも字を出さない
   soloKeyLabels: !matchMedia(TOUCH_QUERY).matches,
   demoRecords: theoryRecord,
+  // AI の影。絵の案は ?ghost=a|b|c
+  ghost: { art: ghostArt(parseGhostArtStyle(location.search)), track: ghostTracks(theoryRecord) },
 });
 session.open();
 import.meta.hot?.dispose(() => session.dispose());

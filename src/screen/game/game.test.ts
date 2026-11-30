@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { NEUTRAL_INPUTS } from "./body.ts";
+import { buildGhostTrack, ghostTracks } from "./ai/ghost.ts";
+import { theoryRecord } from "./ai/theory-records.ts";
+import { NEUTRAL_INPUTS, STEP_S } from "./body.ts";
 import { STATION_COURSE } from "./course.ts";
 import { demoGait } from "./demo.ts";
 import { createGame } from "./game.ts";
@@ -24,6 +26,8 @@ vi.mock("./sim.ts", async (importOriginal) => {
 // 描画（PixiJS）は使わない。フレームはテストが進める。
 // 本物の View の形で作るので、View にメソッドが増えたら、ここが型エラーになる
 let frame: ((dtSec: number) => void) | undefined;
+// render に渡した影の胴の x。影がいないフレームは undefined
+const rendered: (number | undefined)[] = [];
 vi.mock("./view.ts", () => {
   const createView: typeof import("./view.ts").createView = async () => {
     let speech: string | undefined;
@@ -50,7 +54,9 @@ vi.mock("./view.ts", () => {
       get speech() {
         return speech;
       },
-      render() {},
+      render(_state, _inputs, _dt, _moment, ghost) {
+        rendered.push(ghost ? ghost.poses.torso.x : undefined);
+      },
       resetMoments() {},
       sfx: undefined,
       destroy() {},
@@ -63,6 +69,7 @@ vi.mock("./view.ts", () => {
 beforeEach(() => {
   created.length = 0;
   frame = undefined;
+  rendered.length = 0;
   // 開発のときだけ書く、自動の確認用の値の置き場。Rapier も window から時計などを読むので、空のものにはしない
   vi.stubGlobal("window", globalThis);
 });
@@ -326,6 +333,72 @@ test("駅では、座り込みとゴールで駅のセリフを言う", async ()
     expect(onEnd.mock.calls[0]?.[0]).toMatchObject({ outcome: "goal" });
     expect(onEnd.mock.calls[0]?.[1]).toBe("セーフ！");
     expect(window.__funyaojiGame?.speech).toBe("セーフ！");
+  } finally {
+    game.destroy();
+  }
+});
+
+test.each([30, 60, 144, "変動"] as const)(
+  "AI の影は、自分の物理と同じ刻みだけ進む（%s fps。タブを戻したときの大きな間隔も）",
+  async (fps) => {
+    const ghostGoals: number[] = [];
+    const game = await createGame({
+      container: {} as HTMLElement,
+      inputs: { ...NEUTRAL_INPUTS },
+      onEnd() {},
+      onGhostGoal: (timeMs) => ghostGoals.push(timeMs),
+    });
+    const track = ghostTracks(theoryRecord)("normal")!;
+    const pose = track.poseAt(0, {} as Parameters<typeof track.poseAt>[1]);
+    let seed = 7;
+    try {
+      game.reset("normal", undefined, track);
+      // カウントダウンの間は、スタートの姿勢で待つ
+      frame?.(1 / 60);
+      expect(rendered.at(-1)).toBe(pose.torso.x);
+      game.start();
+      for (let i = 0; i < 2_000 && ghostGoals.length === 0; i++) {
+        seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+        const dt =
+          fps === "変動"
+            ? i % 41 === 0
+              ? 2 // タブを戻したとき
+              : 1 / 144 + (seed / 2 ** 32) * (1 / 30 - 1 / 144)
+            : 1 / fps;
+        frame?.(dt);
+        const { elapsedMs, ghostDistanceM } = game.hud();
+        const step = Math.round(elapsedMs / 1000 / STEP_S);
+        expect(rendered.at(-1)).toBe(track.poseAt(step, pose).torso.x);
+        expect(ghostDistanceM).toBe(track.distanceAt(step));
+      }
+      expect(ghostGoals).toEqual([theoryRecord("normal")!.timeMs]);
+      // 止めたら、影もその場で止まる
+      game.stop();
+      const stoppedAt = rendered.at(-1);
+      frame?.(1 / 60);
+      expect(rendered.at(-1)).toBe(stoppedAt);
+      // 練習（ロビー）に戻ると、影は出さない
+      game.practice("normal");
+      frame?.(1 / 60);
+      expect(rendered.at(-1)).toBeUndefined();
+    } finally {
+      game.destroy();
+    }
+  },
+);
+
+test("見本の再生と一緒に影を渡しても、見本の間は影を出さない", async () => {
+  const game = await createGame({
+    container: {} as HTMLElement,
+    inputs: { ...NEUTRAL_INPUTS },
+    onEnd() {},
+  });
+  try {
+    const { RecordPlayback } = await import("./ai/playback.ts");
+    const record = theoryRecord("normal")!;
+    game.reset("normal", new RecordPlayback(record), buildGhostTrack(record));
+    frame?.(1 / 60);
+    expect(rendered.at(-1)).toBeUndefined();
   } finally {
     game.destroy();
   }

@@ -68,6 +68,11 @@ export function SoloControls({
               見本の記録が先に終わりました
             </small>
           )}
+          {view.soloGhostRun?.goalTimeMs !== undefined && (
+            <small className="solo-demo-warning solo-ghost-goal" role="status">
+              AI がゴール {formatTime(view.soloGhostRun.goalTimeMs)} 秒
+            </small>
+          )}
         </div>
       )}
       {[SEATS.slice(0, 2), SEATS.slice(2)].map((group) => (
@@ -97,6 +102,7 @@ export function SoloHud({ session }: { session: ScreenSession }) {
   const distance = useRef<HTMLElement>(null);
   const time = useRef<HTMLSpanElement>(null);
   const route = useRef<HTMLDivElement>(null);
+  const ai = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let frame = requestAnimationFrame(function tick() {
@@ -106,6 +112,12 @@ export function SoloHud({ session }: { session: ScreenSession }) {
         time.current.textContent = `${formatTime(hud.elapsedMs)}秒`;
         const progress = Math.min(1, Math.max(0, hud.distanceM / GOAL_M));
         route.current.style.setProperty("--progress", String(progress));
+      }
+      // AI の影と走っているときだけ、道のりに AI の印を出す
+      if (hud && ai.current) {
+        ai.current.hidden = hud.ghostDistanceM === undefined;
+        const aiProgress = Math.min(1, Math.max(0, (hud.ghostDistanceM ?? 0) / GOAL_M));
+        route.current?.style.setProperty("--ai-progress", String(aiProgress));
       }
       frame = requestAnimationFrame(tick);
     });
@@ -119,7 +131,11 @@ export function SoloHud({ session }: { session: ScreenSession }) {
       </p>
       <div className="solo-hud-route" ref={route}>
         <span>0</span>
-        <i />
+        <i>
+          <b ref={ai} hidden>
+            AI
+          </b>
+        </i>
         <span>{GOAL_M}m</span>
       </div>
     </div>

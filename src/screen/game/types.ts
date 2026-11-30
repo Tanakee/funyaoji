@@ -1,5 +1,6 @@
 // スクリーンのゲーム（物理演算と描画）と、その外（React の UI・通信）のあいだの形（docs/design.md の「ディレクトリ構成」）
 import type { Joint, Mode, PlayResult } from "../../shared/messages.ts";
+import type { GhostTrack } from "./ai/ghost.ts";
 import type { RecordPlayback } from "./ai/playback.ts";
 import type { UncleArt } from "./art.ts";
 import type { Framing } from "./camera.ts";
@@ -49,6 +50,8 @@ export interface GameOptions {
   onEnd: (result: GameResult, speech?: string) => void;
   /** 走りの途中で記録が尽きたら、その走りで1回だけ呼ぶ */
   onPlaybackExhausted?: () => void;
+  /** AI の影がゴールしたら、その走りで1回だけ呼ぶ。timeMs は影のタイム */
+  onGhostGoal?: (timeMs: number) => void;
   /** 転倒・座り込みで終わったフレームに呼ぶ。onEnd は、その瞬間の演出のあとに呼ぶ */
   onImpact?: (outcome: ImpactOutcome) => void;
   /** 障害物モードで、ハードルが倒れたフレームに呼ぶ（1本につき1回） */
@@ -59,6 +62,8 @@ export interface GameOptions {
   sfxStyle?: SfxStyle;
   /** おじさんの部位画像。省略時は UNCLE_ART を使う */
   art?: UncleArt;
+  /** AI の影の部位の画像。渡したときだけ読み込む（ひとりで遊ぶページだけ） */
+  ghostArt?: UncleArt;
   /** デバッグで吹き出しの形を切り替える。省略時は SPEECH.defaultStyle */
   bubbleStyle?: BubbleStyle;
   /** 糸の見た目（?string= で切り替える）。省略時は DEFAULT_STRING_STYLE */
@@ -85,7 +90,7 @@ export interface Game {
   /** 席の状態を、手・糸・部位の色に出す */
   setSeats(seats: Seats): void;
   /** おじさんをスタートラインに立たせ直し、止めて待つ。タイムは 0 に戻る。mode はこの走りのモード */
-  reset(mode: Mode, playback?: RecordPlayback): void;
+  reset(mode: Mode, playback?: RecordPlayback, ghost?: GhostTrack): void;
   /** 物理演算とタイムを進め始める。reset() のあとに呼ぶ */
   start(): void;
   /**
@@ -109,7 +114,7 @@ export interface Game {
    */
   throwBall(): boolean;
   /** いまの距離（m）とタイム（ms）。最後に描いたフレームの値 */
-  hud(): { distanceM: number; elapsedMs: number };
+  hud(): { distanceM: number; elapsedMs: number; ghostDistanceM?: number };
   /** Canvas と物理演算の世界を片付ける */
   destroy(): void;
 }
