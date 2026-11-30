@@ -115,6 +115,7 @@
 - `tilt` と `pong` の中継ではログを書かない
 - スマホの ID そのものは書かない。付いていたか（`hasClientId`）と、予約か置き換えで関節を取り戻したか（`returning`）だけを書く
 - 発表の日は、`npx cf observability tail --worker funyaoji` を手元で流しておき、リクエストの様子はそれで見る
+- 例外・失敗した呼び出し・5xx・`console.error` は、Workers の Issues（ベータの間は無料）がまとめる（`cloudflare.config.ts` の `observability.issues`）。新しい Issue ができたら、ダッシュボードの Issues の automation で、GitHub の通知と同じ Discord のチャンネルに送る。Durable Objects の1日の上限に届いて操作が失敗したときも、例外か 5xx になるので、ここで気づける。送り先と automation はダッシュボードで作るので、リポジトリには入らない
 - 上限の数字は [Cloudflare の注意点](cloudflare.md) の「上限」にある
 
 | 見送った案 | 理由 |

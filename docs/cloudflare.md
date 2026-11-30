@@ -19,6 +19,7 @@
 - ローカルからのデプロイ（`npx cf deploy`）は、GitHub Actions が使えないときだけ行う。レビューと CI を通らず、コミットしていない変更も本番に出る
 - ローカルからデプロイすると、本番の内容が `main` とずれる。同じ変更を、あとで `main` に入れる
 - 本番で問題が起きたときは、前のバージョンに戻す（[Rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)）
+- Worker の設定（ログ・Issues・binding など）は、`cloudflare.config.ts` に書く。ダッシュボードで変えても、次のデプロイで設定ファイルの内容に戻る。たとえば Issues は、ダッシュボードで有効にしただけだと、次のデプロイで切れる（[Issues](https://developers.cloudflare.com/workers/observability/issues/)）
 
 ## アカウントのロール
 
