@@ -123,7 +123,7 @@ export const SoloSavedResponse = v.object({
 export type SoloSavedResponse = v.InferOutput<typeof SoloSavedResponse>;
 
 export const SoloRejectedResponse = v.object({
-  reason: v.picklist(["unknown-play", "time-mismatch", "invalid-inputs"]),
+  reason: v.picklist(["unknown-play", "too-fast", "time-mismatch", "invalid-inputs"]),
 });
 export type SoloRejectedResponse = v.InferOutput<typeof SoloRejectedResponse>;
 

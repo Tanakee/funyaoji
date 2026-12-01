@@ -17,7 +17,10 @@ const inputs = {
     [10, 0.123456789, 0, 0, 1],
   ],
 };
-const finish = { name: "　走者Ａ ", timeMs: 200, inputs };
+// ノーマルの AI の記録（6,804ms）の半分（3,402ms）以上で、サーバーの経過時間との差が 2秒以内になるタイム
+const finish = { name: "　走者Ａ ", timeMs: 3_500, inputs };
+const WAIT_MS = 1_600;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function request(path: string, body?: unknown) {
   return fetch(new URL(path, serverUrl), {
@@ -37,12 +40,12 @@ async function start(): Promise<string> {
 describe("/api/solo", () => {
   test("タイムを1回だけ保存し、モードの上位と自分の順位を返す", async () => {
     const path = await start();
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await sleep(WAIT_MS);
     const response = await request(path, finish);
     expect(response.status).toBe(200);
     const { entry, rankings } = v.parse(SoloSavedResponse, await response.json());
-    expect(entry).toMatchObject({ rank: 1, teamName: "走者A", timeMs: 200 });
-    expect(rankings[0]).toMatchObject({ rank: 1, teamName: "走者A", timeMs: 200 });
+    expect(entry).toMatchObject({ rank: 1, teamName: "走者A", timeMs: 3_500 });
+    expect(rankings[0]).toMatchObject({ rank: 1, teamName: "走者A", timeMs: 3_500 });
     const repeated = await request(path, finish);
     expect(repeated.status).toBe(409);
     expect(await repeated.json()).toEqual({ reason: "unknown-play" });
@@ -62,16 +65,31 @@ describe("/api/solo", () => {
   });
 
   test.each([
+    [{ timeMs: 1 }, "too-fast"],
+    [{ timeMs: 3_401 }, "too-fast"],
     [{ timeMs: 5_000 }, "time-mismatch"],
     [{ inputs: { ...inputs, steps: [[1, 0, 0, 0, 0]] } }, "invalid-inputs"],
   ])("断ったプレイの ID も使い直せない（%j）", async (patch, reason) => {
     const path = await start();
+    // invalid-inputs は、時間の辻褄が合ったあとで断られる
+    if (reason === "invalid-inputs") await sleep(WAIT_MS);
     const rejected = await request(path, { ...finish, ...patch });
     expect(rejected.status).toBe(409);
     expect(await rejected.json()).toEqual({ reason });
     const repeated = await request(path, finish);
     expect(repeated.status).toBe(409);
     expect(await repeated.json()).toEqual({ reason: "unknown-play" });
+  });
+
+  test("AI の記録の半分ちょうどのタイムは載せ、ID を取ってすぐ送った 1ms は断る", async () => {
+    const path = await start();
+    await sleep(WAIT_MS);
+    const response = await request(path, { ...finish, timeMs: 3_402 });
+    expect(response.status).toBe(200);
+    expect(v.parse(SoloSavedResponse, await response.json()).entry.timeMs).toBe(3_402);
+    const rejected = await request(await start(), { ...finish, timeMs: 1 });
+    expect(rejected.status).toBe(409);
+    expect(await rejected.json()).toEqual({ reason: "too-fast" });
   });
 
   test.each([

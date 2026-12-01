@@ -1,20 +1,40 @@
 import { RANKING_MAX_TIME_MS, SOLO_INPUT_HZ, type SoloInputLog } from "../shared/api.ts";
 import { MODES, type Mode } from "../shared/messages.ts";
+import { theoryTimeMs } from "./room-ranking.ts";
 
 export const SOLO_PLAY_TTL_MS = RANKING_MAX_TIME_MS + 60_000;
 const SOLO_EARLY_TOLERANCE_MS = 2_000;
 const SOLO_LATE_TOLERANCE_MS = 5_000;
 
+/** AI の記録（理論値）の、この割合より速いタイムは、人の走りではないとして断る */
+const SOLO_MIN_TIME_RATIO = 0.5;
+
+/**
+ * このモードで、載せるタイムの下限（ms）。AI の記録の半分。
+ * 障害物競走と駆け込み乗車には AI の記録が無い。おじさんの体と物理、ゴールまでの 10m はノーマルと同じで、
+ * 障害物は進みを遅らせるだけなので、ノーマルの AI の記録を使う
+ */
+export function soloMinTimeMs(mode: Mode): number {
+  const aiTimeMs = theoryTimeMs(mode) ?? theoryTimeMs("normal");
+  return aiTimeMs === undefined ? 0 : aiTimeMs * SOLO_MIN_TIME_RATIO;
+}
+
 export function judgeSoloTime({
+  mode,
   startedAt,
   now,
   timeMs,
 }: {
+  mode: Mode;
   startedAt: number;
   now: number;
   timeMs: number;
-}): { ok: true; elapsedMs: number } | { ok: false; reason: "time-mismatch"; elapsedMs: number } {
+}):
+  | { ok: true; elapsedMs: number }
+  | { ok: false; reason: "too-fast" | "time-mismatch"; elapsedMs: number } {
   const elapsedMs = now - startedAt;
+  // ID を取ってすぐ小さなタイムを送る走りを、時間の辻褄より先に断る
+  if (timeMs < soloMinTimeMs(mode)) return { ok: false, reason: "too-fast", elapsedMs };
   if (timeMs > elapsedMs + SOLO_EARLY_TOLERANCE_MS || elapsedMs > timeMs + SOLO_LATE_TOLERANCE_MS) {
     return { ok: false, reason: "time-mismatch", elapsedMs };
   }

@@ -138,7 +138,7 @@ export class Ranking extends DurableObject<Env> {
       if (used.length > 0) return { ok: false, reason: "unknown-play", mode } as const;
       // 断るときも使ったことにする（同じ ID で、タイムを変えて送り直させない）
       sql.exec("INSERT INTO solo_used_plays (nonce, started_at) VALUES (?, ?)", nonce, startedAt);
-      const time = judgeSoloTime({ startedAt, now, timeMs });
+      const time = judgeSoloTime({ mode, startedAt, now, timeMs });
       if (!time.ok) return { ...time, mode };
       const { elapsedMs } = time;
       if (!validSoloInputs(inputs, timeMs)) {

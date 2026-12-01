@@ -250,7 +250,7 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 | 200 | `SoloSavedResponse { entry, rankings }`。保存した1件と、そのモードの上位10件。`entry` は `RankingEntry` に `id` を足したもの。`teamName` には整えた名前が入る |
 | 400 | 本文の形が合わない。理由を文字列で返す。名前の場合は `TeamName` のメッセージ |
 | 404 | `playId` の形か署名が合わない |
-| 409 | `SoloRejectedResponse { reason }`。`unknown-play`（使い切った ID か、期限を過ぎた ID）、`time-mismatch`（時間が合わない）、`invalid-inputs`（刻みが合わない）のいずれか |
+| 409 | `SoloRejectedResponse { reason }`。`unknown-play`（使い切った ID か、期限を過ぎた ID）、`too-fast`（そのモードの AI の記録の半分より速い）、`time-mismatch`（時間が合わない）、`invalid-inputs`（刻みが合わない）のいずれか |
 | 413 | 本文が 600,000 バイトを超えた。`Content-Length` があれば先に、無ければ読みながら断る |
 | 429 | 同じ IP から1分に5回を超えた。4人用の保存とは別に数える。`Retry-After` は 60 |
 
@@ -722,9 +722,10 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 
 - 名前を入れて自分で走るとき、GO! でプレイの ID を取りに行く。名前の無い走り、見本、AI の影と走るときは ID を取らない
 - ゴールで同じ ID と名前・タイム・入力を送る。Worker が署名を確かめ、Durable Object が、その ID を1回だけ受け付ける。受け付けた ID の乱数を、ID を出した時刻と一緒に残す。時間や刻みの検査で断ったときも ID を使い切る。タイムの上限に1分を足した時間を過ぎた ID は断り、残した乱数もゴールを受けるときに消す
+- タイムが、そのモードの AI の記録（理論値）の半分より速ければ `too-fast`。ノーマルは 3,402ms、ハードは 3,723ms 未満。AI の記録が無い障害物競走と駆け込み乗車は、ノーマルの AI の記録を使う（同じ体・物理・10m で、障害物は遅くするだけなので）。ちょうど半分は載せる。時間の辻褄より先に調べる
 - ID を発行してからゴールを受け取るまでの時間と、物理演算で測ったタイムを比べる。タイムが経過時間より2秒を超えて長いか、経過時間がタイムより5秒を超えて長ければ `time-mismatch`
 - 同じタイムは先に保存したものを上にする。モードごとに1,000件を残し、超えた記録は遅い順に入力と一緒に消す。保存時の順位が1,001位以下なら、その後の取得では自分の行を返さない
-- AI の記録より速くても保存し、`solo-ranking-faster-than-ai` をログに書く
+- AI の記録より速くても、半分以上なら保存し、`solo-ranking-faster-than-ai` をログに書く
 
 ## 設計方針
 
