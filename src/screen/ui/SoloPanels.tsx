@@ -37,7 +37,7 @@ function SoloScores({
   record?: ScreenView["soloRecord"];
   demo?: ScreenView["soloDemo"];
   nameField?: ReactNode;
-  /** AI の記録の横に添えるもの（ロビーの「影と走る」の札） */
+  /** AI の記録の横に添えるもの（ロビーの「AI と走る」の札） */
   children?: ReactNode;
 }) {
   const ai = demo ? undefined : theoryTimeMs(mode);
@@ -81,7 +81,7 @@ function SoloScores({
         </p>
       )}
       {demo && <p>見本の走りは記録しません</p>}
-      {record?.ghost && <p>AI の影と走った走りは記録しません</p>}
+      {record?.ghost && <p>AI と走った走りは記録しません</p>}
       {demo && (demo.exhausted || result?.outcome !== "goal" || result.timeMs !== demo.timeMs) && (
         <p>見本が記録どおりに走れませんでした（記録 {formatTime(demo.timeMs)} 秒）</p>
       )}
@@ -91,7 +91,7 @@ function SoloScores({
 }
 
 /**
- * ロビーの「AI の影と走る」の札。AI の記録の横に置き、入れると次の走りから自分のおじさんの奥を AI の影が走る。
+ * ロビーの「AI と走る」の札。AI の記録の横に置き、入れると次の走りから自分のおじさんの奥を AI の影が走る。
  * 押してもフォーカスを取らない（Space は「はじめる」に使う）
  */
 function GhostToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
@@ -101,11 +101,11 @@ function GhostToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) =>
       role="switch"
       className="solo-ghost-toggle"
       aria-checked={on}
-      aria-label="AI の影と走る"
+      aria-label="AI と走る"
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => onChange(!on)}
     >
-      影と走る
+      AI と走る
     </button>
   );
 }
