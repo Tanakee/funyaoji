@@ -10,7 +10,7 @@ import { setUpRankingTable } from "./ranking-table.ts";
 
 /**
  * ランキングのシーズン。値を変えると、新しい名前の Durable Object になり、ランキングが空から始まる。
- * 前の値のデータは消えずに残る。発表の前に、この値を変える PR をマージして空にする（手順書の「当日の朝」の「ランキングを空にする」）
+ * 前の値のデータは消えずに残る。空にするときは、この値を変える PR をマージする（docs/runbook.md の「ランキングを空にする」）
  */
 export const RANKING_SEASON = "2026-11-30";
 
