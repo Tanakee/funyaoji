@@ -33,14 +33,14 @@ export function setUpRankingTable(run: RunSql): void {
 }
 
 export function setUpSoloTables(run: RunSql): void {
+  // ゴールを受け付けたプレイの ID（署名した ID の乱数の部分）。同じ ID を2回受け付けないために、期限まで残す。
+  // 開始では書かない（開始は Worker が署名するだけで、Durable Object を呼ばない）
   run(`
-    CREATE TABLE IF NOT EXISTS solo_plays (
-      id TEXT PRIMARY KEY,
-      mode TEXT NOT NULL,
+    CREATE TABLE IF NOT EXISTS solo_used_plays (
+      nonce TEXT PRIMARY KEY,
       started_at INTEGER NOT NULL
     ) WITHOUT ROWID
   `);
-  run("CREATE INDEX IF NOT EXISTS solo_plays_started_at ON solo_plays (started_at)");
   run(`
     CREATE TABLE IF NOT EXISTS solo_rankings (
       id INTEGER PRIMARY KEY,

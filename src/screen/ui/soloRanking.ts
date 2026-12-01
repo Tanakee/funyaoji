@@ -53,3 +53,13 @@ export function writeSoloEntry(
     // ブラウザに残せなくてもランキングには載る
   }
 }
+
+/** 覚えている記録が id のときだけ忘れる（読んでいるあいだに、新しい記録を覚え直していたら残す） */
+export function forgetSoloEntry(getStorage: () => Storage, mode: Mode, id: number): void {
+  if (readSoloEntry(getStorage, mode)?.id !== id) return;
+  try {
+    getStorage().removeItem(entryKey(mode));
+  } catch {
+    // 消せなくても、ロビーに自分の順位が出ないだけ
+  }
+}

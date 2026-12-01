@@ -82,20 +82,32 @@ describe("/api/solo", () => {
     [{ inputs: { ...inputs, joints: JOINTS.toReversed() } }, undefined],
     [{ inputs: { ...inputs, steps: [[0, 2, 0, 0, 0]] } }, undefined],
   ])("形が合わない本文を断る（%j）", async (patch, message) => {
-    const response = await request(`/api/solo/plays/${crypto.randomUUID()}`, {
-      ...finish,
-      ...patch,
-    });
+    const response = await request(await start(), { ...finish, ...patch });
     expect(response.status).toBe(400);
     const text = await response.text();
     expect(text).not.toBe("");
     if (message !== undefined) expect(text).toBe(message);
   });
 
-  test("モードと UUID の形を検査する", async () => {
+  test("モードと ID の形を検査する", async () => {
     expect((await request("/api/solo/plays", { mode: "10m" })).status).toBe(400);
     expect((await request("/api/solo/rankings?mode=10m")).status).toBe(400);
     expect((await request("/api/solo/plays/invalid", finish)).status).toBe(404);
+  });
+
+  test("署名の合わないプレイの ID は 404 で断る（時刻・モード・乱数を書き換えたもの）", async () => {
+    const path = await start();
+    const [mode, startedAt, nonce, signature] = path.split("/").at(-1)!.split(".");
+    const forged = [
+      [mode, Number(startedAt) - 60_000, nonce, signature],
+      ["hard", startedAt, nonce, signature],
+      [mode, startedAt, "0".repeat(32), signature],
+      [mode, startedAt, nonce, "0".repeat(64)],
+    ];
+    for (const parts of forged) {
+      const response = await request(`/api/solo/plays/${parts.join(".")}`, finish);
+      expect(response.status, parts.join(".")).toBe(404);
+    }
   });
 
   test("1,000,000 バイトを超える本文は Content-Length の有無に関わらず断る", async () => {

@@ -215,6 +215,8 @@ export interface ScreenView {
   soloName?: string;
   soloNameInput: string;
   soloNameError?: string;
+  /** ひとりで遊ぶとき、今回のゴールがランキングに載らなかった（断られた・送れなかった） */
+  soloRankingRejected?: boolean;
   /** ひとりで遊ぶとき、上の手首の札にキーの字を出すか（無いときは出す）。指で触る端末で、字の無いボタンにしたときは出さない */
   soloKeyLabels?: boolean;
   soloRecord?: SoloRecord & { demo: boolean; ghost?: boolean };
@@ -1530,7 +1532,9 @@ export class ScreenSession {
       howtoRemainingSec,
       speech,
       ...clearSoloRecord,
-      ...(resetSoloRanking ? { ranking: { status: "idle" as const } } : {}),
+      ...(resetSoloRanking
+        ? { ranking: { status: "idle" as const }, soloRankingRejected: undefined }
+        : {}),
       ...autoTeam,
     });
     // 野次はプレイ中だけ出す。ゴールや転倒の瞬間は見せたいので、プレイ中でなくなったら消す
@@ -1774,16 +1778,25 @@ export class ScreenSession {
       const playId = await this.soloPlayId;
       if (!current()) return;
       if (playId && inputs) {
-        const saved = await finishSoloPlay(playId, { name: soloName, timeMs, inputs }, signal);
-        if (!current()) return;
+        // 保存の返事を待つあいだにやり直しても、送った記録は取り消さない。保存できたら、自分の記録として覚える
+        const saved = await finishSoloPlay(playId, { name: soloName, timeMs, inputs });
         if (saved.status === "saved") {
           writeSoloEntry(() => globalThis.localStorage, mode, saved.entry);
-          this.update({
-            ranking: { status: "ready", entry: saved.entry, rankings: saved.rankings },
-          });
+          if (current()) {
+            this.update({
+              ranking: { status: "ready", entry: saved.entry, rankings: saved.rankings },
+            });
+          }
           return;
         }
+        if (!current()) return;
+        if (saved.status === "error") throw new Error("ゴールを保存できませんでした");
       }
+      // 断られた走りと、ID か入力の記録が無い走り（記録が長すぎるときなど）は、載らなかったことと上位を出す
+      const { rankings } = await fetchSoloRankings(mode, undefined, signal);
+      if (current())
+        this.update({ ranking: { status: "ready", rankings }, soloRankingRejected: true });
+      return;
     } catch {
       // 結果の画面には、通信に失敗したことだけを出す
     }

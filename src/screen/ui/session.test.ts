@@ -2687,11 +2687,11 @@ describe("ひとりで遊ぶ", () => {
       ranking: { status: "loading" },
     });
     await vi.advanceTimersByTimeAsync(0);
-    expect(finishSoloPlay).toHaveBeenCalledWith(
-      "play-id",
-      { name: "走者A", timeMs: 8_000, inputs: soloInputs },
-      expect.any(AbortSignal),
-    );
+    expect(finishSoloPlay).toHaveBeenCalledWith("play-id", {
+      name: "走者A",
+      timeMs: 8_000,
+      inputs: soloInputs,
+    });
     expect(JSON.parse(records.get("funyaoji:solo-entry:normal")!)).toEqual({
       id: 1,
       timeMs: 8_000,
@@ -2701,7 +2701,13 @@ describe("ひとりで遊ぶ", () => {
     session.dispose();
   });
 
-  it("結果からやり直すと、前の走りの応答を取り消す", async () => {
+  it("保存の返事を待つあいだにやり直しても、保存は取り消さず自分の記録を覚え、前の順位は出さない", async () => {
+    const records = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => records.get(key) ?? null,
+      setItem: (key: string, value: string) => records.set(key, value),
+      removeItem: (key: string) => records.delete(key),
+    });
     let reply!: (result: Awaited<ReturnType<typeof finishSoloPlay>>) => void;
     vi.mocked(finishSoloPlay).mockReturnValueOnce(
       new Promise((resolve) => {
@@ -2713,13 +2719,34 @@ describe("ひとりで遊ぶ", () => {
     session.start();
     await vi.advanceTimersByTimeAsync(3_000);
     await goal(8_000);
-    const signal = vi.mocked(finishSoloPlay).mock.lastCall?.[2];
-    expect(signal?.aborted).toBe(false);
+    expect(finishSoloPlay).toHaveBeenCalledTimes(1);
     session.restart();
-    expect(signal?.aborted).toBe(true);
     reply({ status: "saved", entry: soloEntry, rankings: [soloEntry] });
     await vi.advanceTimersByTimeAsync(0);
     expect(session.getSnapshot().ranking).toEqual({ status: "idle" });
+    expect(JSON.parse(records.get("funyaoji:solo-entry:normal")!)).toEqual({
+      id: 1,
+      timeMs: 8_000,
+    });
+    session.dispose();
+  });
+
+  it("断られたゴールは、載らなかったことと上位を出す", async () => {
+    vi.mocked(finishSoloPlay).mockResolvedValueOnce({
+      status: "rejected",
+      reason: "time-mismatch",
+    });
+    vi.mocked(fetchSoloRankings).mockResolvedValueOnce({ mode: "normal", rankings: [soloEntry] });
+    const session = await openSolo();
+    session.setSoloName("走者A");
+    session.start();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(8_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.getSnapshot()).toMatchObject({
+      ranking: { status: "ready", rankings: [soloEntry] },
+      soloRankingRejected: true,
+    });
     session.dispose();
   });
 

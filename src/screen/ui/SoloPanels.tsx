@@ -19,7 +19,7 @@ import {
   type SoloDemoResult,
   type SoloRankingLayout,
 } from "./soloPad.ts";
-import { readSoloEntry } from "./soloRanking.ts";
+import { forgetSoloEntry, readSoloEntry } from "./soloRanking.ts";
 
 function formatBest(best: SoloBest | undefined): string {
   if (!best) return "まだありません";
@@ -294,7 +294,13 @@ function useLobbyRanking(mode: Mode, entryId: number | undefined): ScreenView["r
       if (!signal.aborted) setLoaded({ mode, entryId, ranking });
     };
     void fetchSoloRankings(mode, entryId, signal).then(
-      ({ rankings, entry }) => update({ status: "ready", rankings, entry }),
+      ({ rankings, entry }) => {
+        // 覚えていた記録が、件数の上限で消えたかシーズンが変わって無くなっていたら忘れる。次に保存した記録を覚え直す
+        if (entryId !== undefined && entry === undefined && !signal.aborted) {
+          forgetSoloEntry(() => localStorage, mode, entryId);
+        }
+        update({ status: "ready", rankings, entry });
+      },
       () => update({ status: "failed" }),
     );
     return () => controller.abort();
@@ -451,9 +457,11 @@ export function SoloResult({
             mode={view.mode}
             ranking={view.ranking}
             note={
-              !view.soloName && !view.soloGhostRun
-                ? "名前を入れると、ランキングに載ります"
-                : undefined
+              view.soloRankingRejected
+                ? "この走りは、ランキングに載せられませんでした"
+                : !view.soloName && !view.soloGhostRun
+                  ? "名前を入れると、ランキングに載ります"
+                  : undefined
             }
           />
         )}

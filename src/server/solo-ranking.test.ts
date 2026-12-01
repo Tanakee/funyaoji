@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vite-plus/test";
 import { JOINTS } from "../shared/messages.ts";
-import { judgeSoloTime, validSoloInputs } from "./solo-ranking.ts";
+import {
+  importSoloPlayKey,
+  judgeSoloTime,
+  signSoloPlay,
+  validSoloInputs,
+  verifySoloPlay,
+} from "./solo-ranking.ts";
 
 describe("judgeSoloTime", () => {
   test.each([
@@ -31,5 +37,23 @@ describe("validSoloInputs", () => {
         5,
       ),
     ).toBe(ok);
+  });
+});
+
+describe("signSoloPlay と verifySoloPlay", () => {
+  test("署名した ID からモードと時刻を読め、別の鍵や書き換えた ID は通さない", async () => {
+    const key = await importSoloPlayKey(new Uint8Array(32).fill(1));
+    const other = await importSoloPlayKey(new Uint8Array(32).fill(2));
+    const playId = await signSoloPlay(key, "hard", 1_800_000_000_000);
+    const play = await verifySoloPlay(key, playId);
+    expect(play).toMatchObject({ mode: "hard", startedAt: 1_800_000_000_000 });
+    expect(play?.nonce).toMatch(/^[0-9a-f]{32}$/);
+    expect(await verifySoloPlay(other, playId)).toBeUndefined();
+    expect(await verifySoloPlay(key, playId.replace("hard", "normal"))).toBeUndefined();
+    expect(
+      await verifySoloPlay(key, playId.replace("1800000000000", "1800000000001")),
+    ).toBeUndefined();
+    expect(await verifySoloPlay(key, "hard.1.x.y")).toBeUndefined();
+    expect(await signSoloPlay(key, "hard", 1)).not.toBe(await signSoloPlay(key, "hard", 1));
   });
 });

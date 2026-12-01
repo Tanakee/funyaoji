@@ -69,13 +69,13 @@ test("ひとり用の表と索引を用意する。2回目も記録と4人用の
   setUpRankingTable(run);
   setUpSoloTables(run);
   db.exec(`
-    INSERT INTO solo_plays VALUES ('a', 'normal', 1);
+    INSERT INTO solo_used_plays VALUES ('a', 1);
     INSERT INTO solo_rankings VALUES (1, 'normal', '一人', 200, 2);
     INSERT INTO solo_inputs VALUES (1, '{"steps":[]}');
     INSERT INTO rankings (mode, team_name, time_ms, created_at) VALUES ('normal', '四人', 100, 2);
   `);
   setUpSoloTables(run);
-  expect(db.prepare("SELECT started_at FROM solo_plays WHERE id = 'a'").get()).toEqual({
+  expect(db.prepare("SELECT started_at FROM solo_used_plays WHERE nonce = 'a'").get()).toEqual({
     started_at: 1,
   });
   expect(
@@ -91,6 +91,6 @@ test("ひとり用の表と索引を用意する。2回目も記録と4人用の
         "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name LIKE 'solo_%' ORDER BY name",
       )
       .all(),
-  ).toEqual([{ name: "solo_plays_started_at" }, { name: "solo_rankings_order" }]);
+  ).toEqual([{ name: "solo_rankings_order" }]);
   db.close();
 });

@@ -82,10 +82,10 @@ type FinishSoloPlayResult =
 export async function finishSoloPlay(
   playId: string,
   body: FinishSoloPlayRequest,
-  signal: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<FinishSoloPlayResult> {
   try {
-    const response = await fetch(`/api/solo/plays/${playId}`, {
+    const response = await fetch(`/api/solo/plays/${encodeURIComponent(playId)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

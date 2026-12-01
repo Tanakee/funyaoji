@@ -65,7 +65,13 @@ export const TooManyRequests = v.object({ reason: v.literal("too-many-requests")
 export type TooManyRequests = v.InferOutput<typeof TooManyRequests>;
 
 export const SOLO_INPUT_HZ = 240;
-export const SOLO_INPUT_MAX_STEPS = 20_000;
+/**
+ * 入力の記録の件数の上限。Workers の無料プランの CPU（1回10ms）で、本文を読んで検査し終えるため。
+ * 手元の Node で、6,000件の検査は約4ms。ふつうの走りは1秒に20件前後（11秒の走りで185件）
+ */
+export const SOLO_INPUT_MAX_STEPS = 6_000;
+/** ゴールの本文の上限（バイト）。1件は値によって約90バイトになる */
+export const SOLO_FINISH_MAX_BYTES = 600_000;
 const SoloInputValue = v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(1));
 const SoloEntryId = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
 
@@ -106,8 +112,8 @@ export type SoloRankingEntry = v.InferOutput<typeof SoloRankingEntry>;
 export const StartSoloPlayRequest = v.object({ mode: Mode });
 export type StartSoloPlayRequest = v.InferOutput<typeof StartSoloPlayRequest>;
 
-export const SoloPlayId = v.pipe(v.string(), v.uuid());
-export const StartSoloPlayResponse = v.object({ playId: SoloPlayId });
+/** プレイの ID。中身はサーバーが確かめる（src/server/solo-ranking.ts の signSoloPlay） */
+export const StartSoloPlayResponse = v.object({ playId: v.pipe(v.string(), v.maxLength(200)) });
 export type StartSoloPlayResponse = v.InferOutput<typeof StartSoloPlayResponse>;
 
 export const SoloSavedResponse = v.object({
