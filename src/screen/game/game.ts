@@ -8,6 +8,7 @@ import { STEP_S, type PartName, type Pose } from "./body.ts";
 import type { Scene } from "./camera.ts";
 import { randomThrow } from "./ball.ts";
 import { courseFor, type HurdlePose } from "./course.ts";
+import { InputLogRecorder } from "./input-log.ts";
 import { UncleExpression } from "./expression.ts";
 import { modeSimOptions, type ModeSimOptions } from "./modes.ts";
 import { Moments } from "./moments.ts";
@@ -94,6 +95,7 @@ export async function createGame({
   const stationPicker = new SpeechPicker(Math.random, STATION_SPEECH_LINES);
   let sim = new Sim();
   let clock: PlaybackClock | undefined;
+  let inputLog: InputLogRecorder | undefined;
   let reportedPlaybackExhaustion = false;
   // AI の影。step は、自分の物理と同じ数だけ進めた刻み。自分の走りが終わったあとは、同じ速さの時間で進める
   let ghost:
@@ -184,6 +186,7 @@ export async function createGame({
         ? clock.advance(sim, inputs, Math.min(dtSec, MAX_FRAME_S) * rate)
         : sim.advance(inputs, Math.min(dtSec, MAX_FRAME_S) * rate);
       advanceMs = performance.now() - advanceStartedAt;
+      inputLog?.record(steps, inputs);
     }
     const state = sim.state();
     // 影は、自分の物理が進んだ刻みの数だけ進める（スローも、タブを戻したときの上限も、自分と同じにかかる）
@@ -323,9 +326,11 @@ export async function createGame({
       if (wasHitstop) pendingSeats = seats;
       else view.setSeats(seats);
     },
+    inputLog: () => inputLog?.log(),
     reset(nextMode, playback, ghostTrack) {
       mode = nextMode;
       clock = playback ? new PlaybackClock(playback) : undefined;
+      inputLog = clock ? undefined : new InputLogRecorder();
       // 見本の間は影を出さない
       ghost =
         ghostTrack && !playback
@@ -360,6 +365,7 @@ export async function createGame({
     practice(nextMode) {
       mode = nextMode;
       clock = undefined;
+      inputLog = undefined;
       ghost = undefined;
       sim.free();
       // 練習は吊った脚を動かすだけなので、ハード以外は障害物の無いノーマルの物理で吊り、障害物を置かず、出さない

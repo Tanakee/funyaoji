@@ -1,0 +1,119 @@
+import { describe, expect, inject, test } from "vite-plus/test";
+import {
+  RANKING_MAX_TIME_MS,
+  SoloRankingsResponse,
+  SoloSavedResponse,
+  StartSoloPlayResponse,
+} from "../shared/api.ts";
+import { JOINTS } from "../shared/messages.ts";
+import * as v from "valibot";
+
+const serverUrl = inject("serverUrl");
+const inputs = {
+  hz: 240,
+  joints: JOINTS,
+  steps: [
+    [0, 0, 0, 0, 0],
+    [10, 0.123456789, 0, 0, 1],
+  ],
+};
+const finish = { name: "　走者Ａ ", timeMs: 200, inputs };
+
+function request(path: string, body?: unknown) {
+  return fetch(new URL(path, serverUrl), {
+    method: body === undefined ? "GET" : "POST",
+    headers: { "cf-connecting-ip": crypto.randomUUID(), "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function start(): Promise<string> {
+  const response = await request("/api/solo/plays", { mode: "normal" });
+  expect(response.status).toBe(200);
+  const { playId } = v.parse(StartSoloPlayResponse, await response.json());
+  return `/api/solo/plays/${playId}`;
+}
+
+describe("/api/solo", () => {
+  test("タイムを1回だけ保存し、モードの上位と自分の順位を返す", async () => {
+    const path = await start();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const response = await request(path, finish);
+    expect(response.status).toBe(200);
+    const { entry, rankings } = v.parse(SoloSavedResponse, await response.json());
+    expect(entry).toMatchObject({ rank: 1, teamName: "走者A", timeMs: 200 });
+    expect(rankings[0]).toMatchObject({ rank: 1, teamName: "走者A", timeMs: 200 });
+    const repeated = await request(path, finish);
+    expect(repeated.status).toBe(409);
+    expect(await repeated.json()).toEqual({ reason: "unknown-play" });
+    const normal = await request(`/api/solo/rankings?mode=normal&entry=${entry.id}`);
+    expect(normal.status).toBe(200);
+    expect(v.parse(SoloRankingsResponse, await normal.json())).toEqual({
+      mode: "normal",
+      rankings,
+      entry,
+    });
+
+    for (const query of ["mode=hard&entry=" + entry.id, "mode=normal&entry=-1"]) {
+      const other = await request(`/api/solo/rankings?${query}`);
+      expect(other.status).toBe(200);
+      expect(v.parse(SoloRankingsResponse, await other.json()).entry).toBeUndefined();
+    }
+  });
+
+  test.each([
+    [{ timeMs: 5_000 }, "time-mismatch"],
+    [{ inputs: { ...inputs, steps: [[1, 0, 0, 0, 0]] } }, "invalid-inputs"],
+  ])("断ったプレイの ID も使い直せない（%j）", async (patch, reason) => {
+    const path = await start();
+    const rejected = await request(path, { ...finish, ...patch });
+    expect(rejected.status).toBe(409);
+    expect(await rejected.json()).toEqual({ reason });
+    const repeated = await request(path, finish);
+    expect(repeated.status).toBe(409);
+    expect(await repeated.json()).toEqual({ reason: "unknown-play" });
+  });
+
+  test.each([
+    [{ name: "" }, "チーム名を入れてください"],
+    [{ name: "あ".repeat(11) }, "チーム名は10文字までです"],
+    [{ timeMs: 0 }, undefined],
+    [{ timeMs: RANKING_MAX_TIME_MS + 1 }, undefined],
+    [{ inputs: { ...inputs, joints: JOINTS.toReversed() } }, undefined],
+    [{ inputs: { ...inputs, steps: [[0, 2, 0, 0, 0]] } }, undefined],
+  ])("形が合わない本文を断る（%j）", async (patch, message) => {
+    const response = await request(`/api/solo/plays/${crypto.randomUUID()}`, {
+      ...finish,
+      ...patch,
+    });
+    expect(response.status).toBe(400);
+    const text = await response.text();
+    expect(text).not.toBe("");
+    if (message !== undefined) expect(text).toBe(message);
+  });
+
+  test("モードと UUID の形を検査する", async () => {
+    expect((await request("/api/solo/plays", { mode: "10m" })).status).toBe(400);
+    expect((await request("/api/solo/rankings?mode=10m")).status).toBe(400);
+    expect((await request("/api/solo/plays/invalid", finish)).status).toBe(404);
+  });
+
+  test("1,000,000 バイトを超える本文は Content-Length の有無に関わらず断る", async () => {
+    const path = `/api/solo/plays/${crypto.randomUUID()}`;
+    const text = " ".repeat(1_000_001);
+    expect((await request(path, text)).status).toBe(413);
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(text));
+        controller.close();
+      },
+    });
+    const response = await fetch(new URL(path, serverUrl), {
+      method: "POST",
+      headers: { "cf-connecting-ip": crypto.randomUUID(), "Content-Type": "application/json" },
+      body,
+      duplex: "half",
+    } as RequestInit & { duplex: "half" });
+    expect(response.status).toBe(413);
+  });
+});

@@ -1,0 +1,55 @@
+import * as v from "valibot";
+import { RANKING_MAX_TIME_MS, TeamName } from "../../shared/api.ts";
+import type { Mode } from "../../shared/messages.ts";
+
+const NAME_KEY = "funyaoji:solo-name";
+const entryKey = (mode: Mode) => `funyaoji:solo-entry:${mode}`;
+
+const StoredEntry = v.object({
+  id: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+  timeMs: v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(RANKING_MAX_TIME_MS)),
+});
+type StoredEntry = v.InferOutput<typeof StoredEntry>;
+
+export function readSoloName(getStorage: () => Storage): string | undefined {
+  try {
+    const result = v.safeParse(TeamName, getStorage().getItem(NAME_KEY));
+    return result.success ? result.output : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function writeSoloName(getStorage: () => Storage, name: string | undefined): void {
+  try {
+    if (name === undefined) getStorage().removeItem(NAME_KEY);
+    else getStorage().setItem(NAME_KEY, name);
+  } catch {
+    // 覚えられなくても、そのページを開いている間は使える
+  }
+}
+
+export function readSoloEntry(getStorage: () => Storage, mode: Mode): StoredEntry | undefined {
+  try {
+    const value = getStorage().getItem(entryKey(mode));
+    if (value === null) return undefined;
+    const result = v.safeParse(StoredEntry, JSON.parse(value));
+    return result.success ? result.output : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function writeSoloEntry(
+  getStorage: () => Storage,
+  mode: Mode,
+  { id, timeMs }: StoredEntry,
+): void {
+  const previous = readSoloEntry(getStorage, mode);
+  if (previous && previous.timeMs <= timeMs) return;
+  try {
+    getStorage().setItem(entryKey(mode), JSON.stringify({ id, timeMs }));
+  } catch {
+    // ブラウザに残せなくてもランキングには載る
+  }
+}

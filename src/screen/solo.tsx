@@ -8,7 +8,12 @@ import { ghostArt } from "./game/ghost-art/ghost-art.ts";
 import { screenLayoutCssVars } from "./game/index.ts";
 import { SoloApp } from "./ui/SoloApp.tsx";
 import { ScreenSession } from "./ui/session.ts";
-import { parseSoloDemoResult, PHONE_LAYOUT_QUERY, TOUCH_QUERY } from "./ui/soloPad.ts";
+import {
+  parseSoloDemoResult,
+  parseSoloRankingLayout,
+  PHONE_LAYOUT_QUERY,
+  TOUCH_QUERY,
+} from "./ui/soloPad.ts";
 
 void applyFontSet();
 
@@ -36,6 +41,7 @@ window.addEventListener("resize", fitStage);
 if (matchMedia(PHONE_LAYOUT_QUERY).matches) preloadPuppeteerArt();
 // 見本がゴールしたときの結果の見せ方（?demoresult=a|b）
 const demoResult = parseSoloDemoResult(location.search);
+const rankingLayout = parseSoloRankingLayout(location.search);
 
 // Canvas は React の外に置き、入力とゲームはセッションに任せる
 const session = new ScreenSession(document.getElementById("stage")!, false, undefined, undefined, {
@@ -51,6 +57,6 @@ import.meta.hot?.dispose(() => session.dispose());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <SoloApp session={session} demoResult={demoResult} />
+    <SoloApp session={session} demoResult={demoResult} rankingLayout={rankingLayout} />
   </StrictMode>,
 );

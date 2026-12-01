@@ -31,3 +31,31 @@ export function setUpRankingTable(run: RunSql): void {
   run("DROP INDEX IF EXISTS rankings_order");
   run("CREATE INDEX IF NOT EXISTS rankings_order_by_input ON rankings (mode, input, time_ms, id)");
 }
+
+export function setUpSoloTables(run: RunSql): void {
+  run(`
+    CREATE TABLE IF NOT EXISTS solo_plays (
+      id TEXT PRIMARY KEY,
+      mode TEXT NOT NULL,
+      started_at INTEGER NOT NULL
+    ) WITHOUT ROWID
+  `);
+  run("CREATE INDEX IF NOT EXISTS solo_plays_started_at ON solo_plays (started_at)");
+  run(`
+    CREATE TABLE IF NOT EXISTS solo_rankings (
+      id INTEGER PRIMARY KEY,
+      mode TEXT NOT NULL,
+      name TEXT NOT NULL,
+      time_ms INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    )
+  `);
+  run("CREATE INDEX IF NOT EXISTS solo_rankings_order ON solo_rankings (mode, time_ms, id)");
+  // 順位を数えるときに入力の JSON を読まずに済むようにする
+  run(`
+    CREATE TABLE IF NOT EXISTS solo_inputs (
+      ranking_id INTEGER PRIMARY KEY,
+      inputs TEXT NOT NULL
+    )
+  `);
+}

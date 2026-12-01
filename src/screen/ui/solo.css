@@ -1340,3 +1340,251 @@
     display: none;
   }
 }
+
+.solo-lobby-side,
+.solo-result-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.solo-name {
+  margin-bottom: 4px;
+}
+
+.solo-name label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.solo-name input {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 6px;
+  border: 1px solid var(--color-ink);
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: max(16px, 1em);
+}
+
+.solo-name p {
+  color: var(--color-mark);
+}
+
+.solo-ranking-tabs {
+  display: flex;
+}
+
+.solo-ranking-tabs button {
+  flex: 1;
+  padding: 4px;
+  border: 2px solid var(--color-ink);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.solo-ranking-tabs button + button {
+  border-left: 0;
+}
+
+.solo-ranking-tabs button[aria-pressed="true"] {
+  background: var(--color-ink);
+  color: var(--color-surface);
+}
+
+.solo-lobby--b .solo-guide-body {
+  display: block;
+}
+
+.solo-lobby--b .solo-guide-body ul {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.solo-ranking {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.solo-ranking .result-board-title small {
+  font-size: clamp(11px, calc(16 * var(--u)), 16px);
+}
+
+.solo-ranking .result-board-note {
+  font-size: clamp(12px, calc(16 * var(--u)), 16px);
+  margin-bottom: 4px;
+}
+
+.solo-ranking .result-board-rows {
+  max-height: min(34dvh, 290px);
+  overflow: auto;
+  margin: 0;
+}
+
+.solo-ranking .board-row {
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  column-gap: 6px;
+  min-height: 25px;
+}
+
+.solo-ranking .board-row--gap {
+  min-height: 0;
+}
+
+.solo-ranking :is(.board-rank, .board-time, .board-name) {
+  font-size: clamp(13px, calc(18 * var(--u)), 18px);
+}
+
+.solo-ranking .board-rank {
+  height: 24px;
+}
+
+.solo-ranking .board-row--current .board-rank {
+  width: 29px;
+  font-size: 12px;
+}
+
+.solo-ranking .board-row--ai .board-rank {
+  font-size: 11px;
+}
+
+.solo-ranking-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.solo-ranking-summary > button {
+  min-height: 28px;
+  margin-left: auto;
+}
+
+.solo-ranking-dialog {
+  width: min(370px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  padding: 8px;
+  border: 3px solid var(--color-ink);
+  background: var(--color-bg);
+  color: var(--color-ink);
+  overflow: auto;
+}
+
+.solo-ranking-dialog::backdrop {
+  background: rgb(31 58 104 / 0.6);
+}
+
+.solo-ranking-dialog form {
+  margin-top: 8px;
+  text-align: right;
+}
+
+.solo-ranking-dialog .result-board-rows {
+  max-height: min(50dvh, 360px);
+}
+
+@media (orientation: landscape) {
+  .solo-result:has(.solo-ranking) {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .solo-result:has(.solo-ranking) .solo-result-side {
+    max-height: 100%;
+  }
+
+  .solo-result:has(.solo-ranking) .solo-actions {
+    grid-row: 2;
+  }
+}
+
+/*
+ * 横長の画面のロビー。右の列（あそびかた・ランキング）は真ん中の段の高さに収め、入らないランキングの行は札の中で送る。
+ * 札が高くなっても「はじめる」を画面の下に押し出さない
+ */
+@media (orientation: landscape) {
+  .solo-lobby {
+    grid-template-rows: auto minmax(0, auto) auto;
+  }
+
+  .solo-lobby-side {
+    grid-row: 2;
+    grid-column: 2;
+    max-height: 100%;
+    min-height: 0;
+  }
+
+  .solo-lobby-side > * {
+    flex: none;
+  }
+
+  .solo-lobby-side .solo-ranking {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+
+  .solo-lobby-side .solo-ranking .result-board-rows {
+    min-height: 0;
+    max-height: none;
+  }
+
+  .solo-lobby .solo-actions {
+    grid-row: 3;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  /* 左の列が3段にまたがるので、余った高さが見出しと「はじめる」の段に回らないよう、真ん中の段に回す */
+  .solo-lobby {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .solo-lobby-side {
+    align-self: center;
+  }
+
+  .solo-lobby--b .solo-guide > p {
+    border-top: 0;
+    margin-top: 0;
+    padding-top: 0;
+  }
+
+  .solo-lobby--b .solo-guide-pad small {
+    display: none;
+  }
+
+  .solo-lobby--b .solo-guide,
+  .solo-lobby-side .solo-ranking {
+    padding: 4px 8px;
+  }
+
+  .solo-result .solo-ranking .result-board-rows {
+    max-height: 28dvh;
+  }
+}
+
+@media (orientation: portrait) {
+  .solo-lobby-side,
+  .solo-result-side {
+    flex: none;
+  }
+}
+
+/* 568×320 のような幅の狭い横向きでは、名前の欄の分だけ左の列が下にはみ出さないよう詰める */
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
+  .solo-name {
+    margin-bottom: 2px;
+    font-size: 12px;
+  }
+
+  .solo-name input {
+    padding: 0 4px;
+  }
+}

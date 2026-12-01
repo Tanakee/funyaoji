@@ -2,7 +2,14 @@
 // React には、画面を変える値（view）だけを渡す。tilt のたびに state は変えない（docs/design.md の「フロントエンド」）
 import { HECKLE_MAX_SHOWN, HECKLE_SHOW_MS, type HeckleStamp } from "../../shared/heckle.ts";
 import * as v from "valibot";
-import { CreateRoomError, createRoom, fetchRankings } from "../../net/api.ts";
+import {
+  CreateRoomError,
+  createRoom,
+  fetchRankings,
+  fetchSoloRankings,
+  finishSoloPlay,
+  startSoloPlay,
+} from "../../net/api.ts";
 import type { CreateRoomRejected, RankingEntry } from "../../shared/api.ts";
 import { TeamName } from "../../shared/api.ts";
 import {
@@ -84,6 +91,7 @@ import {
   writeSoloGhost,
   type SoloRecord,
 } from "./soloBest.ts";
+import { readSoloName, writeSoloEntry, writeSoloName } from "./soloRanking.ts";
 import { RECONNECT_GRACE_MS } from "../../shared/room.ts";
 
 type DemoRecord = InputRecord & { timeMs: number };
@@ -204,6 +212,9 @@ export interface DebugState {
 /** 画面に出す値。変わったときだけ新しいオブジェクトにする */
 export interface ScreenView {
   solo: boolean;
+  soloName?: string;
+  soloNameInput: string;
+  soloNameError?: string;
   /** ひとりで遊ぶとき、上の手首の札にキーの字を出すか（無いときは出す）。指で触る端末で、字の無いボタンにしたときは出さない */
   soloKeyLabels?: boolean;
   soloRecord?: SoloRecord & { demo: boolean; ghost?: boolean };
@@ -381,6 +392,7 @@ export class ScreenSession {
   private readonly inputs: JointInputs = { ...NEUTRAL_INPUTS };
   private view: ScreenView = {
     solo: false,
+    soloNameInput: "",
     room: { status: "creating" },
     flow: INITIAL_FLOW,
     howtoRemainingSec: undefined,
@@ -457,6 +469,8 @@ export class ScreenSession {
   private autoTeamNumber = 0;
   private autoTeamStorageAvailable = true;
   private disposed = false;
+  private soloRankingAbort?: AbortController;
+  private soloPlayId?: Promise<string | undefined>;
   /** ルームからのゴールへの返事を待っている結果の画面。timeMs は送った result の timeMs で、返事がどのゴールへのものかを見分ける */
   private pendingRanking:
     | {
@@ -506,9 +520,12 @@ export class ScreenSession {
     this.ghost = solo ? options.ghost : undefined;
     this.audio = audio ?? new ScreenAudioPlayer((state) => this.update({ audio: state }));
     const query = new URLSearchParams(globalThis.location?.search);
+    const soloName = solo ? readSoloName(() => globalThis.localStorage) : undefined;
     this.view = {
       ...this.view,
       solo,
+      soloName,
+      soloNameInput: soloName ?? "",
       ...(options.soloKeyLabels === false ? { soloKeyLabels: false } : {}),
       ...(this.ghost ? { soloGhost: readSoloGhost(() => globalThis.localStorage) } : {}),
       mode: query.get("stage") === "station" ? "station" : "normal",
@@ -689,6 +706,7 @@ export class ScreenSession {
 
   dispose(): void {
     this.disposed = true;
+    this.cancelSoloRanking();
     clearTimeout(this.pendingRanking?.timer);
     this.pendingRanking = undefined;
     this.lifetime.abort();
@@ -1496,6 +1514,12 @@ export class ScreenSession {
       this.view.teamName === undefined
         ? { teamName: formatAutoTeamName(this.takeAutoTeamNumber()), teamNameInput: "" }
         : {};
+    const resetSoloRanking =
+      this.view.solo &&
+      ((next.kind === "countdown" && (prev.kind !== "countdown" || event.type === "restart")) ||
+        next.kind === "lobby" ||
+        (next.kind === "result" && next.result.outcome !== "goal"));
+    if (resetSoloRanking) this.cancelSoloRanking();
     const speech =
       next.kind === "countdown" || next.kind === "lobby" ? undefined : this.view.speech;
     const clearSoloRecord =
@@ -1506,6 +1530,7 @@ export class ScreenSession {
       howtoRemainingSec,
       speech,
       ...clearSoloRecord,
+      ...(resetSoloRanking ? { ranking: { status: "idle" as const } } : {}),
       ...autoTeam,
     });
     // 野次はプレイ中だけ出す。ゴールや転倒の瞬間は見せたいので、プレイ中でなくなったら消す
@@ -1656,8 +1681,10 @@ export class ScreenSession {
           GO_DISPLAY_MS,
         );
         this.game?.start();
+        if (this.view.solo) this.startSoloRanking();
         break;
       case "finish":
+        if (this.view.solo) void this.finishSoloRanking(next);
         // ゴールの音は FINISH と一緒に鳴らす
         clearTimeout(this.countdownTimer);
         this.audio.play(this.view.mode === "station" ? "stationGoal" : "goal");
@@ -1697,6 +1724,70 @@ export class ScreenSession {
         }
         break;
     }
+  }
+
+  setSoloName(input: string): void {
+    if (!this.view.solo || this.view.flow.kind !== "lobby") return;
+    const name = input.trim() === "" ? undefined : v.safeParse(TeamName, input);
+    const soloName = name?.success ? name.output : undefined;
+    this.update({
+      soloNameInput: input,
+      soloName,
+      soloNameError: name?.issues?.[0].message,
+    });
+    if (!name || name.success) writeSoloName(() => globalThis.localStorage, soloName);
+  }
+
+  private cancelSoloRanking(): void {
+    this.soloRankingAbort?.abort();
+    this.soloRankingAbort = undefined;
+    this.soloPlayId = undefined;
+  }
+
+  private startSoloRanking(): void {
+    const { mode, soloName, soloDemo, soloGhostRun } = this.view;
+    if (!soloName || soloDemo || soloGhostRun) return;
+    const controller = new AbortController();
+    this.soloRankingAbort = controller;
+    this.soloPlayId = startSoloPlay(mode, controller.signal);
+  }
+
+  private async finishSoloRanking(flow: Extract<Flow, { kind: "finish" }>): Promise<void> {
+    const { soloDemo, soloGhostRun, mode, soloName } = this.view;
+    if (soloDemo || flow.result.outcome !== "goal") return;
+    const controller = this.soloRankingAbort ?? new AbortController();
+    this.soloRankingAbort = controller;
+    const { signal } = controller;
+    this.update({ ranking: { status: "loading" } });
+    const { timeMs } = flow.result;
+    const current = () =>
+      !signal.aborted &&
+      (this.view.flow === flow ||
+        (this.view.flow.kind === "result" && this.view.flow.result === flow.result));
+    try {
+      if (!soloName || soloGhostRun) {
+        const { rankings } = await fetchSoloRankings(mode, undefined, signal);
+        if (current()) this.update({ ranking: { status: "ready", rankings } });
+        return;
+      }
+      const inputs = this.game?.inputLog();
+      const playId = await this.soloPlayId;
+      if (!current()) return;
+      if (playId && inputs) {
+        const saved = await finishSoloPlay(playId, { name: soloName, timeMs, inputs }, signal);
+        if (!current()) return;
+        if (saved.status === "saved") {
+          writeSoloEntry(() => globalThis.localStorage, mode, saved.entry);
+          this.update({
+            ranking: { status: "ready", entry: saved.entry, rankings: saved.rankings },
+          });
+          return;
+        }
+      }
+    } catch {
+      // 結果の画面には、通信に失敗したことだけを出す
+    }
+    if (current()) this.update({ ranking: { status: "failed" } });
   }
 
   private recordSoloRun(
