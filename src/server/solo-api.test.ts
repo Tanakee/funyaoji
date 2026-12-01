@@ -1,6 +1,7 @@
 import { describe, expect, inject, test } from "vite-plus/test";
 import {
   RANKING_MAX_TIME_MS,
+  RANKING_PERIODS,
   SoloRankingsResponse,
   SoloSavedResponse,
   StartSoloPlayResponse,
@@ -43,9 +44,9 @@ describe("/api/solo", () => {
     await sleep(WAIT_MS);
     const response = await request(path, finish);
     expect(response.status).toBe(200);
-    const { entry, rankings } = v.parse(SoloSavedResponse, await response.json());
+    const { entry, boards } = v.parse(SoloSavedResponse, await response.json());
     expect(entry).toMatchObject({ rank: 1, teamName: "走者A", timeMs: 3_500 });
-    expect(rankings[0]).toMatchObject({ rank: 1, teamName: "走者A", timeMs: 3_500 });
+
     const repeated = await request(path, finish);
     expect(repeated.status).toBe(409);
     expect(await repeated.json()).toEqual({ reason: "unknown-play" });
@@ -53,9 +54,28 @@ describe("/api/solo", () => {
     expect(normal.status).toBe(200);
     expect(v.parse(SoloRankingsResponse, await normal.json())).toEqual({
       mode: "normal",
-      rankings,
+      ...boards.all,
+      period: "all",
       entry,
     });
+
+    for (const period of RANKING_PERIODS) {
+      const response = await request(
+        `/api/solo/rankings?mode=normal&period=${period}&entry=${entry.id}`,
+      );
+      expect(response.status).toBe(200);
+      expect(boards[period].rankings[0]).toMatchObject({
+        rank: 1,
+        teamName: "走者A",
+        timeMs: 3500,
+      });
+      expect(v.parse(SoloRankingsResponse, await response.json())).toEqual({
+        ...boards[period],
+        period,
+        mode: "normal",
+        entry,
+      });
+    }
 
     for (const query of ["mode=hard&entry=" + entry.id, "mode=normal&entry=-1"]) {
       const other = await request(`/api/solo/rankings?${query}`);

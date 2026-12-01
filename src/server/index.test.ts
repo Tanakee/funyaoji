@@ -67,6 +67,15 @@ describe("POST /api/rooms", () => {
   });
 });
 
+test.each([
+  "/api/rankings?mode=normal&input=tilt&period=month",
+  "/api/solo/rankings?mode=normal&period=month",
+])("%s は期間を検査する", async (path) => {
+  const response = await fetch(new URL(path, serverUrl));
+  expect(response.status).toBe(400);
+  expect(await response.text()).toBe("period には day・week・all のどれかを指定してください");
+});
+
 describe("GET /audio/*", () => {
   test.each(["/audio/sfx/missing.mp3", "/audio/..%2Fx"])("%s は 404 を返す", async (path) => {
     const response = await fetch(new URL(path, serverUrl));

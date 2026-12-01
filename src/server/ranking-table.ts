@@ -2,6 +2,8 @@
 // Durable Object の SQLite（ctx.storage.sql）のほか、テストでは Node.js の SQLite にもかけられるように、
 // SQL の文を1つずつ流して結果の行を返す関数だけを受け取る
 
+import { BOARD_COLUMNS } from "./ranking-board.ts";
+
 /** SQL の文を1つ流し、結果の行を返す */
 export type RunSql = (query: string) => Record<string, unknown>[];
 
@@ -29,7 +31,8 @@ export function setUpRankingTable(run: RunSql): void {
   // モードが「10m」だけだったころの記録は、ノーマルモードの記録として扱う（docs/game.md の「ランキング」）
   run("UPDATE rankings SET mode = 'normal' WHERE mode = '10m'");
   run("DROP INDEX IF EXISTS rankings_order");
-  run("CREATE INDEX IF NOT EXISTS rankings_order_by_input ON rankings (mode, input, time_ms, id)");
+  run("DROP INDEX IF EXISTS rankings_order_by_input");
+  setUpBoards(run, "rankings", "mode, input");
 }
 
 export function setUpSoloTables(run: RunSql): void {
@@ -50,7 +53,8 @@ export function setUpSoloTables(run: RunSql): void {
       created_at INTEGER NOT NULL
     )
   `);
-  run("CREATE INDEX IF NOT EXISTS solo_rankings_order ON solo_rankings (mode, time_ms, id)");
+  run("DROP INDEX IF EXISTS solo_rankings_order");
+  setUpBoards(run, "solo_rankings", "mode");
   // 順位を数えるときに入力の JSON を読まずに済むようにする
   run(`
     CREATE TABLE IF NOT EXISTS solo_inputs (
@@ -58,4 +62,24 @@ export function setUpSoloTables(run: RunSql): void {
       inputs TEXT NOT NULL
     )
   `);
+}
+
+function setUpBoards(
+  run: RunSql,
+  table: "rankings" | "solo_rankings",
+  partition: "mode" | "mode, input",
+): void {
+  const existing = run(`PRAGMA table_info(${table})`);
+  const day = "(created_at + 32400000) / 86400000";
+  const values = { day_key: day, week_key: `((${day}) + 3) / 7`, all_key: "0" };
+  for (const [period, column] of Object.entries(BOARD_COLUMNS)) {
+    // すでに列があれば、枠から外れた記録を復活させない
+    if (!existing.some((info) => info.name === column)) {
+      run(`ALTER TABLE ${table} ADD COLUMN ${column} INTEGER`);
+      run(`UPDATE ${table} SET ${column} = ${values[column]}`);
+    }
+    run(
+      `CREATE INDEX IF NOT EXISTS ${table}_${period} ON ${table} (${partition}, ${column}, time_ms, id) WHERE ${column} IS NOT NULL`,
+    );
+  }
 }

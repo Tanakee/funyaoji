@@ -9,6 +9,7 @@ import {
   StartSoloPlayResponse,
   type FinishSoloPlayRequest,
   type RankingEntry,
+  type RankingPeriod,
 } from "../shared/api.ts";
 import type { InputMethod, Mode } from "../shared/messages.ts";
 
@@ -45,9 +46,14 @@ export async function createRoom(signal?: AbortSignal): Promise<string> {
 }
 
 /** ランキングの上位を、速い順に返す（GET /api/rankings）。モードと操作方法の組ごとに分かれる */
-export async function fetchRankings(mode: Mode, input: InputMethod): Promise<RankingEntry[]> {
-  const query = new URLSearchParams({ mode, input });
-  const response = await fetch(`/api/rankings?${query}`);
+export async function fetchRankings(
+  mode: Mode,
+  input: InputMethod,
+  period: RankingPeriod,
+  signal?: AbortSignal,
+): Promise<RankingEntry[]> {
+  const query = new URLSearchParams({ mode, input, period });
+  const response = await fetch(`/api/rankings?${query}`, { signal });
   if (!response.ok) {
     throw new Error(`/api/rankings が ${response.status} を返しました`);
   }
@@ -106,10 +112,11 @@ export async function finishSoloPlay(
 
 export async function fetchSoloRankings(
   mode: Mode,
+  period: RankingPeriod,
   entryId?: number,
   signal?: AbortSignal,
 ): Promise<SoloRankingsResponse> {
-  const query = new URLSearchParams({ mode });
+  const query = new URLSearchParams({ mode, period });
   if (entryId !== undefined) query.set("entry", String(entryId));
   const response = await fetch(`/api/solo/rankings?${query}`, { signal });
   if (!response.ok) throw new Error(`/api/solo/rankings が ${response.status} を返しました`);

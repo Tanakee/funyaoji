@@ -2,7 +2,7 @@
 import * as v from "valibot";
 import { COUNTDOWN_KINDS } from "./countdown.ts";
 import { HECKLE_STAMPS } from "./heckle.ts";
-import { RankingEntry } from "./ranking.ts";
+import { RankingBoards } from "./ranking.ts";
 import { TeamName } from "./team-name.ts";
 
 // 参加順に割り当てる順番
@@ -242,8 +242,7 @@ export type ServerToPhoneMessage = v.InferOutput<typeof ServerToPhoneMessage>;
 export const RankingSavedMessage = v.object({
   type: v.literal("ranking-saved"),
   timeMs: FiniteNumber,
-  entry: RankingEntry,
-  rankings: v.array(RankingEntry),
+  boards: RankingBoards,
 });
 export type RankingSavedMessage = v.InferOutput<typeof RankingSavedMessage>;
 

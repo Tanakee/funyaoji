@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import * as v from "valibot";
 import {
   FinishSoloPlayRequest,
+  RankingPeriod,
   SOLO_FINISH_MAX_BYTES,
   StartSoloPlayRequest,
   type SoloRankingsResponse,
@@ -109,18 +110,28 @@ app.get("/api/rooms/:roomCode/ws", async (c) => {
   return getRoom(c, roomCode).fetch(new Request(url, c.req.raw));
 });
 
+const RANKING_PERIOD_ERROR = "period には day・week・all のどれかを指定してください";
+
 app.get("/api/rankings", async (c) => {
   const mode = v.safeParse(Mode, c.req.query("mode"));
   if (!mode.success) return c.text(`mode には ${MODES.join("・")} のどれかを指定してください`, 400);
   const input = v.safeParse(InputMethod, c.req.query("input"));
   if (!input.success) return c.text("input には tilt か camera を指定してください", 400);
+  const period = v.safeParse(RankingPeriod, c.req.query("period") ?? "all");
+  if (!period.success) return c.text(RANKING_PERIOD_ERROR, 400);
   const rejected = await rejectTooManyRequests(c, "GET_RATE_LIMIT", "rankings");
   if (rejected) return rejected;
   const rankings = await c.executionCtx.exports.Ranking.getByName(RANKING_OBJECT_NAME).getTop(
     mode.output,
     input.output,
+    period.output,
   );
-  return c.json<RankingsResponse>({ mode: mode.output, input: input.output, rankings });
+  return c.json<RankingsResponse>({
+    mode: mode.output,
+    input: input.output,
+    period: period.output,
+    rankings,
+  });
 });
 
 app.post("/api/solo/plays", async (c) => {
@@ -146,22 +157,25 @@ app.post("/api/solo/plays/:playId", bodyLimit({ maxSize: SOLO_FINISH_MAX_BYTES }
     { ...request.output, play },
   );
   if (!result.ok) return c.json<SoloRejectedResponse>({ reason: result.reason }, 409);
-  return c.json<SoloSavedResponse>({ entry: result.entry, rankings: result.rankings });
+  return c.json<SoloSavedResponse>({ entry: result.entry, boards: result.boards });
 });
 
 app.get("/api/solo/rankings", async (c) => {
   const mode = v.safeParse(Mode, c.req.query("mode"));
   if (!mode.success) return c.text(`mode には ${MODES.join("・")} のどれかを指定してください`, 400);
+  const period = v.safeParse(RankingPeriod, c.req.query("period") ?? "all");
+  if (!period.success) return c.text(RANKING_PERIOD_ERROR, 400);
   const rejected = await rejectTooManyRequests(c, "GET_RATE_LIMIT", "solo-rankings");
   if (rejected) return rejected;
   const entry = c.req.query("entry") ?? "";
   const id = /^\d+$/.test(entry) ? Number(entry) : 0;
   const result = await c.executionCtx.exports.Ranking.getByName(RANKING_OBJECT_NAME).getSoloTop(
     mode.output,
+    period.output,
     Number.isSafeInteger(id) && id > 0 ? id : undefined,
   );
   c.header("Cache-Control", "no-store");
-  return c.json<SoloRankingsResponse>({ mode: mode.output, ...result });
+  return c.json<SoloRankingsResponse>({ mode: mode.output, period: period.output, ...result });
 });
 
 /**

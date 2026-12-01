@@ -2,6 +2,8 @@ import { describe, expect, inject, test } from "vite-plus/test";
 import * as v from "valibot";
 import {
   RANKING_MAX_TIME_MS,
+  RANKING_PERIODS,
+  type RankingPeriod,
   type CreateRoomResponse,
   type RankingsResponse,
 } from "../shared/api.ts";
@@ -102,8 +104,14 @@ async function save(
   return v.parse(RankingSavedMessage, reply);
 }
 
-async function top(mode: Mode = "normal", input: InputMethod = "tilt"): Promise<RankingsResponse> {
-  const response = await fetch(new URL(`/api/rankings?mode=${mode}&input=${input}`, serverUrl), {
+async function top(
+  mode: Mode = "normal",
+  input: InputMethod = "tilt",
+  period?: RankingPeriod,
+): Promise<RankingsResponse> {
+  const query = new URLSearchParams({ mode, input });
+  if (period) query.set("period", period);
+  const response = await fetch(new URL(`/api/rankings?${query}`, serverUrl), {
     headers: { "cf-connecting-ip": crypto.randomUUID() },
   });
   expect(response.status).toBe(200);
@@ -118,11 +126,20 @@ describe("ルーム経由のランキング保存と GET /api/rankings", () => {
     await save(room, "normal", "tilt", `${tag}a`, 1);
     await save(room, "normal", "tilt", `${tag}b`, 2);
     const saved = await save(room, "normal", "tilt", `　${tag}ＺＺ `, 2.4);
-    expect(saved.entry).toMatchObject({ teamName: `${tag}ZZ`, timeMs: 2 });
-
-    const mine = (await top()).rankings.filter((e) => e.teamName.startsWith(tag));
-    expect(mine.map((e) => e.teamName)).toEqual([`${tag}a`, `${tag}b`, `${tag}ZZ`, `${tag}c`]);
-    expect(saved.entry.rank).toBe(mine[2]?.rank);
+    expect((await top()).period).toBe("all");
+    for (const period of RANKING_PERIODS) {
+      const response = await top("normal", "tilt", period);
+      expect(response.period).toBe(period);
+      const mine = response.rankings.filter((entry) => entry.teamName.startsWith(tag));
+      expect(mine.map((entry) => entry.teamName)).toEqual([
+        `${tag}a`,
+        `${tag}b`,
+        `${tag}ZZ`,
+        `${tag}c`,
+      ]);
+      expect(saved.boards[period].entry).toEqual(mine[2]);
+      expect(saved.boards[period].around).toContainEqual(mine[2]);
+    }
     // 1回の保存ごとに WAIT_FOR_GOAL_MS 待つ
   }, 20_000);
 
@@ -137,7 +154,7 @@ describe("ルーム経由のランキング保存と GET /api/rankings", () => {
       const tag = crypto.randomUUID().slice(0, 4);
       await save(room, mode, input, `${tag}a`, 1);
       const saved = await save(room, otherMode, otherInput, `${tag}b`, 2);
-      expect(saved.rankings.some((e) => e.teamName === `${tag}a`)).toBe(false);
+      expect(saved.boards.all.rankings.some((e) => e.teamName === `${tag}a`)).toBe(false);
       for (const [m, i, name] of [
         [mode, input, `${tag}a`],
         [otherMode, otherInput, `${tag}b`],
@@ -207,7 +224,10 @@ describe("ルーム経由のランキング保存と GET /api/rankings", () => {
     expect(await screen.next()).toMatchObject({ type: "room", joints: JOINTS });
     await sleep(WAIT_FOR_GOAL_MS);
     await goal(screen, 1);
-    expect(await screen.next()).toMatchObject({ type: "ranking-saved", entry: { teamName } });
+    expect(await screen.next()).toMatchObject({
+      type: "ranking-saved",
+      boards: { all: { entry: { teamName } } },
+    });
   });
 
   test("カウントダウンのときに予約だけの関節があれば、保存しない", async () => {
@@ -238,7 +258,7 @@ describe("ルーム経由のランキング保存と GET /api/rankings", () => {
     expect(await reconnected.next()).toMatchObject({
       type: "ranking-saved",
       timeMs: 1,
-      entry: { teamName },
+      boards: { all: { entry: { teamName } } },
     });
   });
 

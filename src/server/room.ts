@@ -788,15 +788,22 @@ export class Room extends DurableObject<Env> {
     }
     const { mode, input, timeMs } = judged.request;
     try {
-      const { entry, rankings } = await this.ctx.exports.Ranking.getByName(
-        RANKING_OBJECT_NAME,
-      ).submit(judged.request);
-      this.log({ event: "ranking-saved", mode, input, timeMs, rank: entry.rank, elapsedMs });
+      const { boards } = await this.ctx.exports.Ranking.getByName(RANKING_OBJECT_NAME).submit(
+        judged.request,
+      );
+      this.log({
+        event: "ranking-saved",
+        mode,
+        input,
+        timeMs,
+        rank: boards.all.entry?.rank,
+        elapsedMs,
+      });
       const aiTimeMs = theoryTimeMs(mode);
       if (aiTimeMs !== undefined && timeMs < aiTimeMs) {
         this.log({ event: "ranking-faster-than-ai", mode, input, timeMs, aiTimeMs });
       }
-      this.replyRanking({ type: "ranking-saved", timeMs: result.timeMs, entry, rankings });
+      this.replyRanking({ type: "ranking-saved", timeMs: result.timeMs, boards });
     } catch (error) {
       console.error({ roomCode: this.ctx.id.name, event: "error", where: "ranking", error });
       this.replyRanking({ type: "ranking-rejected", timeMs: result.timeMs, reason: "error" });

@@ -10,8 +10,14 @@ import {
   finishSoloPlay,
   startSoloPlay,
 } from "../../net/api.ts";
-import type { CreateRoomRejected, RankingEntry } from "../../shared/api.ts";
-import { TeamName } from "../../shared/api.ts";
+import {
+  RANKING_PERIODS,
+  RankingPeriod,
+  TeamName,
+  type CreateRoomRejected,
+  type RankingBoard,
+  type RankingBoards,
+} from "../../shared/api.ts";
 import {
   connectScreen,
   type Connection,
@@ -118,6 +124,13 @@ const PROGRAM_KEYS: Record<string, readonly ["course" | "difficulty", 1 | -1]> =
   ArrowLeft: ["difficulty", -1],
   ArrowRight: ["difficulty", 1],
 };
+
+async function loadRankingBoards(
+  load: (period: RankingPeriod) => Promise<RankingBoard>,
+): Promise<RankingBoards> {
+  const [day, week, all] = await Promise.all(RANKING_PERIODS.map(load));
+  return { day, week, all };
+}
 
 /** この時間のうちに tilt が届いた関節を、入力が効いている（active）とする（docs/api.md の status） */
 export const ACTIVE_WINDOW_MS = 500;
@@ -255,9 +268,8 @@ export interface ScreenView {
   audio: AudioState;
   /** 転倒・座り込みで、おじさんが吹き出しで言ったセリフ。次の走りかロビーで消す */
   speech: string | undefined;
-  ranking:
-    | { status: "idle" | "loading" | "failed" }
-    | { status: "ready"; rankings: readonly RankingEntry[]; entry?: RankingEntry };
+  ranking: { status: "idle" | "loading" | "failed" } | { status: "ready"; boards: RankingBoards };
+  rankingPeriod: RankingPeriod;
   /** 入力中のチーム名。正規化前の文字列を保ち、日本語の変換を妨げない */
   teamNameInput: string;
   teamNameError: string | undefined;
@@ -414,6 +426,7 @@ export class ScreenSession {
     opsOpen: false,
     speech: undefined,
     ranking: { status: "idle" },
+    rankingPeriod: "day",
     teamNameInput: "",
     teamNameError: undefined,
     teamName: undefined,
@@ -522,12 +535,14 @@ export class ScreenSession {
     this.ghost = solo ? options.ghost : undefined;
     this.audio = audio ?? new ScreenAudioPlayer((state) => this.update({ audio: state }));
     const query = new URLSearchParams(globalThis.location?.search);
+    const period = query.get("period");
     const soloName = solo ? readSoloName(() => globalThis.localStorage) : undefined;
     this.view = {
       ...this.view,
       solo,
       soloName,
       soloNameInput: soloName ?? "",
+      rankingPeriod: v.is(RankingPeriod, period) ? period : "day",
       ...(options.soloKeyLabels === false ? { soloKeyLabels: false } : {}),
       ...(this.ghost ? { soloGhost: readSoloGhost(() => globalThis.localStorage) } : {}),
       mode: query.get("stage") === "station" ? "station" : "normal",
@@ -541,6 +556,10 @@ export class ScreenSession {
     return () => this.listeners.delete(listener);
   };
   readonly getSnapshot = (): ScreenView => this.view;
+
+  setRankingPeriod(rankingPeriod: RankingPeriod): void {
+    this.update({ rankingPeriod });
+  }
 
   toggleOps(): void {
     this.update({ opsOpen: !this.view.opsOpen });
@@ -691,7 +710,7 @@ export class ScreenSession {
         teamNameInput: mock.teamName,
         speech: mock.speech,
         flow: { kind: "result", result: mock.result, players: JOINTS },
-        ranking: { status: "ready", ...mock.ranking },
+        ranking: { status: "ready", boards: mock.boards },
       });
       void this.openGame();
       return;
@@ -1011,7 +1030,7 @@ export class ScreenSession {
           this.update({
             ranking:
               message.type === "ranking-saved"
-                ? { status: "ready", entry: message.entry, rankings: message.rankings }
+                ? { status: "ready", boards: message.boards }
                 : { status: "failed" },
           });
         }
@@ -1137,7 +1156,17 @@ export class ScreenSession {
     if (target?.closest("input, textarea, select, dialog, [role=dialog]")) return;
     // ボタンの Space / Enter はブラウザのクリックに任せ、開始・やり直しを二重に起こさない。
     if (target?.closest("button") && (event.code === "Space" || event.code === "Enter")) return;
-    if (event.code === "KeyD") {
+    const rankingPeriod = RANKING_PERIODS.find(
+      (_, index) => event.code === `Digit${index + 1}` || event.code === `Numpad${index + 1}`,
+    );
+    if (
+      rankingPeriod &&
+      (flow.kind === "lobby" || flow.kind === "result") &&
+      (solo || screenGate(this.view) === undefined)
+    ) {
+      event.preventDefault();
+      this.setRankingPeriod(rankingPeriod);
+    } else if (event.code === "KeyD") {
       if (!solo) this.toggleOps();
     } else if (event.code === "KeyM") {
       this.toggleMute();
@@ -1768,10 +1797,15 @@ export class ScreenSession {
       !signal.aborted &&
       (this.view.flow === flow ||
         (this.view.flow.kind === "result" && this.view.flow.result === flow.result));
+    const loadBoards = () =>
+      loadRankingBoards(async (period) => {
+        const { rankings } = await fetchSoloRankings(mode, period, undefined, signal);
+        return { rankings };
+      });
     try {
       if (!soloName || soloGhostRun) {
-        const { rankings } = await fetchSoloRankings(mode, undefined, signal);
-        if (current()) this.update({ ranking: { status: "ready", rankings } });
+        const boards = await loadBoards();
+        if (current()) this.update({ ranking: { status: "ready", boards } });
         return;
       }
       const inputs = this.game?.inputLog();
@@ -1784,7 +1818,7 @@ export class ScreenSession {
           writeSoloEntry(() => globalThis.localStorage, mode, saved.entry);
           if (current()) {
             this.update({
-              ranking: { status: "ready", entry: saved.entry, rankings: saved.rankings },
+              ranking: { status: "ready", boards: saved.boards },
             });
           }
           return;
@@ -1793,9 +1827,9 @@ export class ScreenSession {
         if (saved.status === "error") throw new Error("ゴールを保存できませんでした");
       }
       // 断られた走りと、ID か入力の記録が無い走り（記録が長すぎるときなど）は、載らなかったことと上位を出す
-      const { rankings } = await fetchSoloRankings(mode, undefined, signal);
+      const boards = await loadBoards();
       if (current())
-        this.update({ ranking: { status: "ready", rankings }, soloRankingRejected: true });
+        this.update({ ranking: { status: "ready", boards }, soloRankingRejected: true });
       return;
     } catch {
       // 結果の画面には、通信に失敗したことだけを出す
@@ -1830,9 +1864,9 @@ export class ScreenSession {
     this.update({ ranking: { status: "loading" } });
     clearTimeout(this.pendingRanking?.timer);
     this.pendingRanking = undefined;
-    // ゴールの保存はルームが RPC を1回呼ぶので、HTTP で上位を読むときと同じく1回と数える
-    this.usage.record("http", Date.now());
     if (next.result.outcome === "goal" && teamName) {
+      // ゴールの保存はルームの RPC を1回と数える
+      this.usage.record("http", Date.now());
       const timer = setTimeout(() => {
         // つなぎ直して返事が届いたら、同じ結果の画面で使えるように待っている flow は残す
         if (this.view.flow === next) this.update({ ranking: { status: "failed" } });
@@ -1841,8 +1875,11 @@ export class ScreenSession {
       return;
     }
     try {
-      const rankings = await fetchRankings(mode, input);
-      if (this.view.flow === next) this.update({ ranking: { status: "ready", rankings } });
+      const boards = await loadRankingBoards(async (period) => {
+        this.usage.record("http", Date.now());
+        return { rankings: await fetchRankings(mode, input, period) };
+      });
+      if (this.view.flow === next) this.update({ ranking: { status: "ready", boards } });
     } catch {
       if (this.view.flow === next) this.update({ ranking: { status: "failed" } });
     }

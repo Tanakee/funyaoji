@@ -25,6 +25,7 @@
   "exclude": [
     "src/server/test-setup.ts",
     "src/server/test-server.ts",
+    "src/server/ranking-board.test.ts",
     "src/server/ranking-table.test.ts"
   ]
 }

@@ -1,9 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import {
-  RANKING_TOP_COUNT,
+  type RankingPeriod,
   type RankingEntry,
   type FinishSoloPlayRequest,
-  type SoloRankingEntry,
   type SoloRankingsResponse,
   type SoloRejectedResponse,
   type SoloSavedResponse,
@@ -11,6 +10,14 @@ import {
   type SubmitRankingResponse,
 } from "../shared/api.ts";
 import type { InputMethod, Mode } from "../shared/messages.ts";
+import {
+  boardKeys,
+  readRankingBoard,
+  saveRankingBoards,
+  sweepRankingBoards,
+  RANKING_KEEP_COUNT,
+  type RankingSql,
+} from "./ranking-board.ts";
 import { setUpRankingTable, setUpSoloTables } from "./ranking-table.ts";
 import { theoryTimeMs } from "./room-ranking.ts";
 import { judgeSoloTime, SOLO_PLAY_TTL_MS, validSoloInputs, type SoloPlay } from "./solo-ranking.ts";
@@ -24,30 +31,15 @@ export const RANKING_SEASON = "2026-11-30";
 /** ランキングの Durable Object の名前。シーズンごとに全体で1つ */
 export const RANKING_OBJECT_NAME = `rankings-${RANKING_SEASON}`;
 
-/** モードと操作方法の組ごとに残す件数。超えたら遅いものから消す */
-const MAX_ENTRIES_PER_MODE = 1000;
-
+const RANKING_SWEPT_DAY_KEY = "ranking-swept-day";
 const SOLO_LAST_ENTRY_ID_KEY = "solo-last-entry-id";
 const SOLO_PLAY_KEY_KEY = "solo-play-key";
 /** Worker と Durable Object の時計のずれを許す幅。ID を出した時刻が、これより先なら断る */
 const SOLO_CLOCK_SKEW_MS = 60_000;
 
-type SoloRow = { id: number; name: string; time_ms: number; created_at: number };
 type SoloFinishResult =
   | ({ ok: true; elapsedMs: number } & SoloSavedResponse)
   | ({ ok: false } & SoloRejectedResponse);
-
-function soloEntry(row: SoloRow, rank: number): SoloRankingEntry {
-  return {
-    id: row.id,
-    rank,
-    teamName: row.name,
-    timeMs: row.time_ms,
-    createdAt: row.created_at,
-  };
-}
-
-type Row = { id: number; team_name: string; time_ms: number; created_at: number };
 
 /**
  * ランキングを持つ Durable Object。シーズンごとに全体で1つ。
@@ -57,51 +49,59 @@ export class Ranking extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     const sql = ctx.storage.sql;
-    setUpRankingTable((query) => sql.exec(query).toArray());
-    setUpSoloTables((query) => sql.exec(query).toArray());
+    ctx.storage.transactionSync(() => {
+      setUpRankingTable((query) => sql.exec(query).toArray());
+      setUpSoloTables((query) => sql.exec(query).toArray());
+    });
   }
 
-  /** 1件保存し、その順位と、保存したあとの上位を返す */
-  async submit(request: SubmitRankingRequest): Promise<SubmitRankingResponse> {
-    const { mode, input, teamName, timeMs } = request;
-    const createdAt = Date.now();
-    const sql = this.ctx.storage.sql;
-    const { id } = sql
-      .exec<{ id: number }>(
-        "INSERT INTO rankings (mode, input, team_name, time_ms, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
+  private readonly run: RankingSql = <Row extends Record<string, string | number | null>>(
+    query: string,
+    ...params: (string | number)[]
+  ) => this.ctx.storage.sql.exec<Row>(query, ...params).toArray();
+
+  private sweep(keys: ReturnType<typeof boardKeys>): void {
+    const { kv } = this.ctx.storage;
+    if (kv.get<number>(RANKING_SWEPT_DAY_KEY) === keys.day) return;
+    sweepRankingBoards(this.run, keys);
+    kv.put(RANKING_SWEPT_DAY_KEY, keys.day);
+  }
+
+  async submit({
+    mode,
+    input,
+    teamName,
+    timeMs,
+  }: SubmitRankingRequest): Promise<SubmitRankingResponse> {
+    const now = Date.now();
+    const keys = boardKeys(now);
+    return this.ctx.storage.transactionSync(() => {
+      this.sweep(keys);
+      const [{ id }] = this.run<{ id: number }>(
+        "INSERT INTO rankings (mode, input, team_name, time_ms, created_at, day_key, week_key, all_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         mode,
         input,
         teamName,
         timeMs,
-        createdAt,
-      )
-      .one();
-    const { ahead } = sql
-      .exec<{ ahead: number }>(
-        "SELECT COUNT(*) AS ahead FROM rankings WHERE mode = ? AND input = ? AND (time_ms < ? OR (time_ms = ? AND id < ?))",
-        mode,
-        input,
-        timeMs,
-        timeMs,
-        id,
-      )
-      .one();
-    // 件数を抑え、順位を数えるときに読む行が増え続けないようにする
-    sql.exec(
-      `DELETE FROM rankings WHERE id IN (
-        SELECT id FROM rankings WHERE mode = ? AND input = ? ORDER BY time_ms, id LIMIT -1 OFFSET ?
-      )`,
-      mode,
-      input,
-      MAX_ENTRIES_PER_MODE,
-    );
-    const entry: RankingEntry = { rank: ahead + 1, teamName, timeMs, createdAt };
-    return { entry, rankings: this.top(mode, input) };
+        now,
+        keys.day,
+        keys.week,
+        keys.all,
+      );
+      const boards = saveRankingBoards(
+        this.run,
+        { mode, input },
+        { id, name: teamName, time_ms: timeMs, created_at: now },
+        keys,
+        RANKING_KEEP_COUNT,
+      );
+      return { boards };
+    });
   }
 
-  /** 速い順に上位を返す */
-  async getTop(mode: Mode, input: InputMethod): Promise<RankingEntry[]> {
-    return this.top(mode, input);
+  async getTop(mode: Mode, input: InputMethod, period: RankingPeriod): Promise<RankingEntry[]> {
+    return readRankingBoard(this.run, { mode, input }, period, boardKeys(Date.now())[period])
+      .rankings;
   }
 
   /**
@@ -145,108 +145,57 @@ export class Ranking extends DurableObject<Env> {
         return { ok: false, reason: "invalid-inputs", mode, elapsedMs } as const;
       }
 
+      const keys = boardKeys(now);
+      this.sweep(keys);
+
       // 遅い記録を消したあとでも、ブラウザが覚えた ID が別の記録を指さないようにする
       const id = Math.max(now, (kv.get<number>(SOLO_LAST_ENTRY_ID_KEY) ?? 0) + 1);
       kv.put(SOLO_LAST_ENTRY_ID_KEY, id);
       sql.exec(
-        "INSERT INTO solo_rankings (id, mode, name, time_ms, created_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO solo_rankings (id, mode, name, time_ms, created_at, day_key, week_key, all_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         id,
         mode,
         name,
         timeMs,
         now,
+        keys.day,
+        keys.week,
+        keys.all,
       );
       sql.exec(
         "INSERT INTO solo_inputs (ranking_id, inputs) VALUES (?, ?)",
         id,
         JSON.stringify(inputs),
       );
-      const rank = this.soloRank(mode, timeMs, id);
-      const excess = sql
-        .exec<{ id: number }>(
-          "SELECT id FROM solo_rankings WHERE mode = ? ORDER BY time_ms, id LIMIT -1 OFFSET ?",
-          mode,
-          MAX_ENTRIES_PER_MODE,
-        )
-        .toArray();
-      for (const row of excess) {
-        sql.exec("DELETE FROM solo_inputs WHERE ranking_id = ?", row.id);
-        sql.exec("DELETE FROM solo_rankings WHERE id = ?", row.id);
-      }
-      const entry = soloEntry({ id, name, time_ms: timeMs, created_at: now }, rank);
-      return { ok: true, mode, entry, rankings: this.soloTop(mode), elapsedMs } as const;
+      const boards = saveRankingBoards(
+        this.run,
+        { mode },
+        { id, name, time_ms: timeMs, created_at: now },
+        keys,
+        RANKING_KEEP_COUNT,
+      );
+      const entry = { ...boards.all.entry, id };
+      return { ok: true, mode, entry, boards, elapsedMs } as const;
     });
     if (!outcome.ok) {
       const { ok, reason, ...details } = outcome;
       console.log({ event: "solo-ranking-rejected", reason, timeMs, ...details });
       return { ok, reason };
     }
-    const { entry, rankings, elapsedMs } = outcome;
+    const { entry, boards, elapsedMs } = outcome;
     console.log({ event: "solo-ranking-saved", mode, timeMs, rank: entry.rank, elapsedMs });
     const aiTimeMs = theoryTimeMs(mode);
     if (aiTimeMs !== undefined && timeMs < aiTimeMs) {
       console.log({ event: "solo-ranking-faster-than-ai", mode, timeMs, aiTimeMs });
     }
-    return { ok: true, entry, rankings, elapsedMs };
+    return { ok: true, entry, boards, elapsedMs };
   }
 
-  async getSoloTop(mode: Mode, entryId?: number): Promise<Omit<SoloRankingsResponse, "mode">> {
-    const rankings = this.soloTop(mode);
-    if (entryId === undefined) return { rankings };
-    const row = this.ctx.storage.sql
-      .exec<SoloRow>(
-        "SELECT id, name, time_ms, created_at FROM solo_rankings WHERE id = ? AND mode = ?",
-        entryId,
-        mode,
-      )
-      .toArray()[0];
-    return row
-      ? { rankings, entry: soloEntry(row, this.soloRank(mode, row.time_ms, row.id)) }
-      : { rankings };
-  }
-
-  private soloRank(mode: Mode, timeMs: number, id: number): number {
-    const { ahead } = this.ctx.storage.sql
-      .exec<{ ahead: number }>(
-        "SELECT COUNT(*) AS ahead FROM solo_rankings WHERE mode = ? AND (time_ms, id) < (?, ?)",
-        mode,
-        timeMs,
-        id,
-      )
-      .one();
-    return ahead + 1;
-  }
-
-  private soloTop(mode: Mode): RankingEntry[] {
-    return this.ctx.storage.sql
-      .exec<Omit<SoloRow, "id">>(
-        "SELECT name, time_ms, created_at FROM solo_rankings WHERE mode = ? ORDER BY time_ms, id LIMIT ?",
-        mode,
-        RANKING_TOP_COUNT,
-      )
-      .toArray()
-      .map((row, i) => ({
-        rank: i + 1,
-        teamName: row.name,
-        timeMs: row.time_ms,
-        createdAt: row.created_at,
-      }));
-  }
-
-  private top(mode: Mode, input: InputMethod): RankingEntry[] {
-    return this.ctx.storage.sql
-      .exec<Row>(
-        "SELECT id, team_name, time_ms, created_at FROM rankings WHERE mode = ? AND input = ? ORDER BY time_ms, id LIMIT ?",
-        mode,
-        input,
-        RANKING_TOP_COUNT,
-      )
-      .toArray()
-      .map((row, i) => ({
-        rank: i + 1,
-        teamName: row.team_name,
-        timeMs: row.time_ms,
-        createdAt: row.created_at,
-      }));
+  async getSoloTop(
+    mode: Mode,
+    period: RankingPeriod,
+    entryId?: number,
+  ): Promise<Omit<SoloRankingsResponse, "mode" | "period">> {
+    return readRankingBoard(this.run, { mode }, period, boardKeys(Date.now())[period], entryId);
   }
 }

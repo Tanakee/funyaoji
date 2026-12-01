@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import type { RankingBoard, RankingPeriod } from "../../shared/api.ts";
 import { fetchSoloRankings } from "../../net/api.ts";
 import { JOINT_DISPLAY, SEATS } from "../../shared/joints.ts";
 import { MODES, type Mode, type PlayResult } from "../../shared/messages.ts";
@@ -7,6 +8,7 @@ import { formatTime } from "../game/format.ts";
 import { KEYBOARD_KEYS } from "../game/keyboard.ts";
 import { EventBoard } from "./Lobby.tsx";
 import { Certificate, RankingLine, Record } from "./ResultScreen.tsx";
+import { RankingPeriodTabs } from "./RankingPeriodTabs.tsx";
 import { MODE_LABELS } from "./program.ts";
 import { rankingRows, theoryTimeMs } from "./resultRows.ts";
 import type { ScreenSession, ScreenView } from "./session.ts";
@@ -172,14 +174,20 @@ function SoloNameField({ session, view }: { session: ScreenSession; view: Screen
   );
 }
 
+type SoloBoard = { status: "idle" | "loading" | "failed" } | ({ status: "ready" } & RankingBoard);
+
 function SoloRanking({
+  session,
+  period,
   mode,
   ranking,
   note,
 }: {
   mode: Mode;
-  ranking: ScreenView["ranking"];
+  ranking: SoloBoard;
   note?: string;
+  period: RankingPeriod;
+  session: ScreenSession;
 }) {
   const rows =
     ranking.status === "ready"
@@ -190,6 +198,7 @@ function SoloRanking({
       <h2 className="result-board-title">
         ランキング <small>{MODE_LABELS[mode]}</small>
       </h2>
+      <RankingPeriodTabs session={session} period={period} />
       {note && <p className="result-board-note">{note}</p>}
       {ranking.status === "loading" && <p className="result-board-note">記録を集計中…</p>}
       {ranking.status === "failed" && <p className="result-board-note">記録を読めませんでした</p>}
@@ -245,42 +254,49 @@ function KeyboardGuide() {
 
 const RANKING_LOADING = { status: "loading" } as const;
 
-function useLobbyRanking(mode: Mode, entryId: number | undefined): ScreenView["ranking"] {
+function useLobbyRanking(
+  mode: Mode,
+  entryId: number | undefined,
+  period: RankingPeriod,
+): SoloBoard {
   const [loaded, setLoaded] = useState<{
     mode: Mode;
     entryId: number | undefined;
-    ranking: ScreenView["ranking"];
+    period: RankingPeriod;
+    ranking: SoloBoard;
   }>();
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const update = (ranking: ScreenView["ranking"]) => {
-      if (!signal.aborted) setLoaded({ mode, entryId, ranking });
+    const update = (ranking: SoloBoard) => {
+      if (!signal.aborted) setLoaded({ mode, entryId, period, ranking });
     };
-    void fetchSoloRankings(mode, entryId, signal).then(
-      ({ rankings, entry }) => {
+    void fetchSoloRankings(mode, period, entryId, signal).then(
+      ({ rankings, entry, around }) => {
         // 覚えていた記録が、件数の上限で消えたかシーズンが変わって無くなっていたら忘れる。次に保存した記録を覚え直す
-        if (entryId !== undefined && entry === undefined && !signal.aborted) {
+        if (period === "all" && entryId !== undefined && entry === undefined && !signal.aborted) {
           forgetSoloEntry(() => localStorage, mode, entryId);
         }
-        update({ status: "ready", rankings, entry });
+        update({ status: "ready", rankings, entry, around });
       },
       () => update({ status: "failed" }),
     );
     return () => controller.abort();
-  }, [mode, entryId]);
-  return loaded?.mode === mode && loaded.entryId === entryId ? loaded.ranking : RANKING_LOADING;
+  }, [mode, entryId, period]);
+  return loaded?.mode === mode && loaded.entryId === entryId && loaded.period === period
+    ? loaded.ranking
+    : RANKING_LOADING;
 }
 
 export function SoloLobby({ session, view }: { session: ScreenSession; view: ScreenView }) {
-  const { mode } = view;
+  const { mode, rankingPeriod } = view;
   const { best } = readSoloBest(() => localStorage, mode);
   const entryId = readSoloEntry(() => localStorage, mode)?.id;
   const [tab, setTab] = useState<"guide" | "ranking">(() => {
     const hasEntry = MODES.some((mode) => readSoloEntry(() => localStorage, mode) !== undefined);
     return view.soloName || hasEntry ? "ranking" : "guide";
   });
-  const ranking = useLobbyRanking(mode, entryId);
+  const ranking = useLobbyRanking(mode, entryId, rankingPeriod);
   const phone = useMediaQuery(PHONE_LAYOUT_QUERY);
   const touch = useMediaQuery(TOUCH_QUERY);
   return (
@@ -316,7 +332,9 @@ export function SoloLobby({ session, view }: { session: ScreenSession; view: Scr
           ))}
         </div>
         {tab === "guide" && (phone ? <PadGuide letters={!touch} /> : <KeyboardGuide />)}
-        {tab === "ranking" && <SoloRanking mode={mode} ranking={ranking} />}
+        {tab === "ranking" && (
+          <SoloRanking session={session} period={rankingPeriod} mode={mode} ranking={ranking} />
+        )}
       </div>
       <div className="solo-actions">
         <button
@@ -360,12 +378,12 @@ export function SoloResult({
   result: PlayResult;
   demoResult: SoloDemoResult;
 }) {
-  const { soloDemo } = view;
+  const { soloDemo, rankingPeriod, ranking } = view;
+  const board: SoloBoard =
+    ranking.status === "ready" ? { status: "ready", ...ranking.boards[rankingPeriod] } : ranking;
   // 見本の走りは自分の記録ではないので、投稿のボタンを出さない
   const rank =
-    view.ranking.status === "ready" && result.outcome === "goal"
-      ? view.ranking.entry?.rank
-      : undefined;
+    board.status === "ready" && result.outcome === "goal" ? board.entry?.rank : undefined;
   return (
     <main className="overlay solo-result">
       {result.outcome === "goal" ? (
@@ -404,8 +422,10 @@ export function SoloResult({
         />
         {result.outcome === "goal" && !soloDemo && (
           <SoloRanking
+            session={session}
+            period={rankingPeriod}
             mode={view.mode}
-            ranking={view.ranking}
+            ranking={board}
             note={
               view.soloRankingRejected
                 ? "この走りは、ランキングに載せられませんでした"
@@ -435,7 +455,13 @@ export function SoloResult({
         {result.outcome === "goal" && !soloDemo && (
           <ShareLink
             className="solo-button solo-share"
-            input={{ place: "solo", mode: view.mode, timeMs: result.timeMs, rank }}
+            input={{
+              place: "solo",
+              mode: view.mode,
+              timeMs: result.timeMs,
+              rank,
+              period: rankingPeriod,
+            }}
           />
         )}
       </div>

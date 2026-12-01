@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchRankings } from "../../net/api.ts";
-import type { RankingEntry } from "../../shared/api.ts";
+import type { RankingEntry, RankingPeriod } from "../../shared/api.ts";
 import { JOINTS, type InputMethod, type Mode } from "../../shared/messages.ts";
 import { isFull } from "./flow.ts";
 import {
@@ -13,6 +13,7 @@ import {
   DIFFICULTY_LABELS,
   difficultyOf,
 } from "./program.ts";
+import { RankingPeriodTabs } from "./RankingPeriodTabs.tsx";
 import { QrCode } from "./QrCode.tsx";
 import { canOperate, type ScreenSession, type ScreenView } from "./session.ts";
 
@@ -58,7 +59,13 @@ export function Lobby({ session, view }: { session: ScreenSession; view: ScreenV
         </button>
       )}
       {empty ? (
-        <LobbyRanking mode={view.mode} input={view.input} />
+        <LobbyRanking
+          key={`${view.mode}:${view.input}:${view.rankingPeriod}`}
+          mode={view.mode}
+          input={view.input}
+          period={view.rankingPeriod}
+          session={session}
+        />
       ) : (
         <>
           <TeamCard session={session} view={view} />
@@ -169,31 +176,43 @@ export function EventBoard({ session, view }: { session: ScreenSession; view: Sc
   );
 }
 
-/** 0人のときだけ出す、ランキングの上位3つ。空のときと読めないときは出さない */
-function LobbyRanking({ mode, input }: { mode: Mode; input: InputMethod }) {
-  const [rankings, setRankings] = useState<readonly RankingEntry[]>([]);
+/** 0人のときだけ、ランキングの上位3件を出す */
+function LobbyRanking({
+  mode,
+  input,
+  period,
+  session,
+}: {
+  mode: Mode;
+  input: InputMethod;
+  period: RankingPeriod;
+  session: ScreenSession;
+}) {
+  const [rankings, setRankings] = useState<RankingEntry[] | null>();
   useEffect(() => {
-    let current = true;
-    setRankings([]);
-    fetchRankings(mode, input)
-      .then((entries) => {
-        if (current) setRankings(entries.slice(0, 3));
-      })
-      .catch(() => {
-        if (current) setRankings([]);
-      });
-    return () => {
-      current = false;
-    };
-  }, [mode, input]);
-  if (rankings.length === 0) return null;
+    const controller = new AbortController();
+    void fetchRankings(mode, input, period, controller.signal).then(
+      (entries) => {
+        if (!controller.signal.aborted) setRankings(entries.slice(0, 3));
+      },
+      () => {
+        if (!controller.signal.aborted) setRankings(null);
+      },
+    );
+    return () => controller.abort();
+  }, [mode, input, period]);
+  if (rankings === null) return null;
   return (
     <section className="lobby-ranking" aria-labelledby="lobby-ranking-title">
-      <h2 id="lobby-ranking-title" className="lobby-ranking-title">
-        ランキング
-      </h2>
+      <div className="lobby-ranking-heading">
+        <h2 id="lobby-ranking-title" className="lobby-ranking-title">
+          ランキング
+        </h2>
+        <RankingPeriodTabs session={session} period={period} showKeys />
+      </div>
+      {rankings?.length === 0 && <p className="result-board-note">まだ記録がありません</p>}
       <ol>
-        {rankings.map((entry) => (
+        {rankings?.map((entry) => (
           <li key={`${entry.rank}-${entry.createdAt}`}>
             <span className="lobby-ranking-rank">{entry.rank}</span>
             <span className="lobby-ranking-name">{entry.teamName}</span>

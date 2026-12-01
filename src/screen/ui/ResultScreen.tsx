@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { RANKING_PERIOD_LABELS, type RankingPeriod } from "../../shared/api.ts";
 import { JOINTS, type Mode, type PlayResult } from "../../shared/messages.ts";
 import { GOAL_M } from "../game/index.ts";
 import { parseResultLayout, type ResultLayout } from "../game/layout.ts";
@@ -6,11 +7,17 @@ import { isFull } from "./flow.ts";
 import { INPUT_LABELS } from "./Lobby.tsx";
 import { DIFFICULTY_LABELS, difficultyOf, MODE_LABELS } from "./program.ts";
 import { QrCode } from "./QrCode.tsx";
+import { RankingPeriodTabs } from "./RankingPeriodTabs.tsx";
 import { rankingRows, theoryTimeMs, type RankingRow } from "./resultRows.ts";
 import type { ScreenSession, ScreenView } from "./session.ts";
 import { ShareDialogButton } from "./ShareButton.tsx";
 
 const resultLayout = parseResultLayout(location.search);
+/**
+ * 自分の行が上位5件に入らないとき、前後2件と一緒に残す上位の件数。案 a は1位だけ、案 b は上位を出さない（`?board=b`）。
+ * 欄の高さに、AI の記録・上位・前後の5件が収まる数にする
+ */
+const aroundTop = new URLSearchParams(location.search).get("board") === "b" ? 0 : 1;
 
 /** 賞状の「賞状」の次の一言。もっとふにゃふにゃだけ、ロビーの札の「おじさん」の段の呼び名で「〜の部」と書く */
 function divisionOf(mode: Mode): string | undefined {
@@ -52,7 +59,7 @@ export function ResultScreen({
   const layout = resultLayout;
   const rank =
     result.outcome === "goal" && view.ranking.status === "ready"
-      ? view.ranking.entry?.rank
+      ? view.ranking.boards[view.rankingPeriod].entry?.rank
       : undefined;
   const seatOpen = !isFull(view.joints);
   const missing = JOINTS.length - view.joints.length;
@@ -67,6 +74,7 @@ export function ResultScreen({
           teamName={view.teamName}
           timeMs={result.timeMs}
           rank={rank}
+          period={view.rankingPeriod}
           division={divisionOf(view.mode)}
         />
       ) : (
@@ -77,7 +85,7 @@ export function ResultScreen({
         />
       )}
 
-      <Ranking view={view} />
+      <Ranking session={session} view={view} />
 
       {view.room.status === "ready" && <Swap roomCode={view.room.roomCode} seatOpen={seatOpen} />}
 
@@ -94,7 +102,13 @@ export function ResultScreen({
         </button>
         {result.outcome === "goal" && (
           <ShareDialogButton
-            input={{ place: "screen", mode: view.mode, timeMs: result.timeMs, rank }}
+            input={{
+              place: "screen",
+              mode: view.mode,
+              timeMs: result.timeMs,
+              rank,
+              period: view.rankingPeriod,
+            }}
           />
         )}
       </p>
@@ -117,19 +131,25 @@ export function Certificate({
   teamName,
   timeMs,
   rank,
+  period = "all",
   division,
 }: {
   layout: ResultLayout;
   teamName: string | undefined;
   timeMs: number;
   rank: number | undefined;
+  period?: RankingPeriod;
   division: string | undefined;
 }) {
   const [whole, fraction] = splitSeconds(timeMs);
+  const label = period === "all" ? undefined : RANKING_PERIOD_LABELS[period];
   const stamp = rank !== undefined && (
-    <span className="result-stamp" aria-label={`${rank}位`}>
-      {rank}
-      <small>位</small>
+    <span className="result-stamp" aria-label={`${label ? `${label} ` : ""}${rank}位`}>
+      {label && <span className="result-stamp-period">{label}</span>}
+      <span className={rank >= 100 ? "result-stamp-rank--long" : undefined}>
+        {rank}
+        <small>位</small>
+      </span>
     </span>
   );
   if (layout === "a") {
@@ -214,24 +234,26 @@ export function Record({
   );
 }
 
-function Ranking({ view }: { view: ScreenView }) {
-  const { ranking } = view;
+function Ranking({ session, view }: { session: ScreenSession; view: ScreenView }) {
+  const { ranking, rankingPeriod } = view;
+  const board = ranking.status === "ready" ? ranking.boards[rankingPeriod] : undefined;
   const rows =
-    ranking.status === "ready"
-      ? rankingRows({
-          rankings: ranking.rankings,
-          entry: ranking.entry,
-          aiTimeMs: theoryTimeMs(view.mode),
-        })
+    board && (board.rankings.length || board.entry)
+      ? rankingRows({ ...board, aiTimeMs: theoryTimeMs(view.mode), aroundTop })
       : [];
   return (
-    <section className="result-board" aria-labelledby="result-board-title">
+    <section
+      className={`result-board${rows.some((row) => row.kind === "gap") ? " result-board--around" : ""}`}
+      aria-labelledby="result-board-title"
+    >
       <h2 id="result-board-title" className="result-board-title">
         ランキング
         <small>
           {MODE_LABELS[view.mode]}・{INPUT_LABELS[view.input]}
         </small>
       </h2>
+      <RankingPeriodTabs session={session} period={rankingPeriod} showKeys />
+      {board && rows.length === 0 && <p className="result-board-note">まだ記録がありません</p>}
       {ranking.status === "loading" && <p className="result-board-note">記録を集計中…</p>}
       {ranking.status === "failed" && <p className="result-board-note">記録を読めませんでした</p>}
       {ranking.status === "ready" && rows.length > 0 && (

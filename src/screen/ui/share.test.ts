@@ -12,9 +12,17 @@ it("モード・タイム・順位と誘いを書く", () => {
   );
 });
 
+it.each([
+  ["day", "（今日のランキング3位）"],
+  ["week", "（今週のランキング3位）"],
+  ["all", "（ランキング3位）"],
+] as const)("%s の順位を投稿に入れる", (period, note) => {
+  expect(shareText({ ...base, period })).toContain(note);
+});
+
 it("全角を2字、URL を23字と数えても X の上限（280）に収まる", () => {
   for (const mode of ["normal", "hard", "obstacle", "station"] as const) {
-    const text = shareText({ ...base, mode, rank: 999 });
+    const text = shareText({ ...base, mode, rank: 1001, period: "week" });
     expect(text.length * 2 + 1 + 23).toBeLessThanOrEqual(280);
   }
 });

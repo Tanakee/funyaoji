@@ -1,3 +1,4 @@
+import { RANKING_PERIOD_LABELS, type RankingPeriod } from "../../shared/api.ts";
 import type { Mode } from "../../shared/messages.ts";
 import { formatTime } from "../game/format.ts";
 import { MODE_LABELS } from "./program.ts";
@@ -19,16 +20,18 @@ export interface ShareInput {
   timeMs: number;
   /** ランキングに載った順位。無いとき（ひとりで遊ぶページなど）は省く */
   rank?: number;
+  period?: RankingPeriod;
 }
 
 /**
  * 投稿の文。タイムと順位に、「あなたは何秒で走らせられる？」の誘いを添える。
  * URL は含めない（X の投稿の画面と端末の共有の画面が、URL を別に受け取って足す）
  */
-export function shareText({ place, mode, timeMs, rank }: ShareInput): string {
+export function shareText({ place, mode, timeMs, rank, period }: ShareInput): string {
   const label = `「${MODE_LABELS[mode]}」`;
   const time = `${formatTime(timeMs)}秒`;
-  const rankNote = rank === undefined ? "" : `（ランキング${rank}位）`;
+  const periodLabel = period && period !== "all" ? `${RANKING_PERIOD_LABELS[period]}の` : "";
+  const rankNote = rank === undefined ? "" : `（${periodLabel}ランキング${rank}位）`;
   const who = place === "screen" ? "4人でおじさんを操って" : "ひとりでおじさんを操って";
   return `${who}${label}を${time}で走りぬきました！${rankNote}\nあなたは何秒で走らせられる？ ${HASHTAG}`;
 }
