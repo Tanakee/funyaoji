@@ -1398,14 +1398,6 @@
   color: var(--color-surface);
 }
 
-.solo-lobby--b .solo-guide-body {
-  display: block;
-}
-
-.solo-lobby--b .solo-guide-body ul {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .solo-ranking {
   display: flex;
   flex-direction: column;
@@ -1452,43 +1444,6 @@
 
 .solo-ranking .board-row--ai .board-rank {
   font-size: 11px;
-}
-
-.solo-ranking-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 10px;
-  margin-top: 4px;
-  overflow-wrap: anywhere;
-}
-
-.solo-ranking-summary > button {
-  min-height: 28px;
-  margin-left: auto;
-}
-
-.solo-ranking-dialog {
-  width: min(370px, calc(100% - 24px));
-  max-height: calc(100% - 24px);
-  padding: 8px;
-  border: 3px solid var(--color-ink);
-  background: var(--color-bg);
-  color: var(--color-ink);
-  overflow: auto;
-}
-
-.solo-ranking-dialog::backdrop {
-  background: rgb(31 58 104 / 0.6);
-}
-
-.solo-ranking-dialog form {
-  margin-top: 8px;
-  text-align: right;
-}
-
-.solo-ranking-dialog .result-board-rows {
-  max-height: min(50dvh, 360px);
 }
 
 @media (orientation: landscape) {
@@ -1566,17 +1521,6 @@
     align-self: center;
   }
 
-  .solo-lobby--b .solo-guide > p {
-    border-top: 0;
-    margin-top: 0;
-    padding-top: 0;
-  }
-
-  .solo-lobby--b .solo-guide-pad small {
-    display: none;
-  }
-
-  .solo-lobby--b .solo-guide,
   .solo-lobby-side .solo-ranking {
     padding: 4px 8px;
   }

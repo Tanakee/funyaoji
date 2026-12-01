@@ -4,7 +4,7 @@ import { GateScreen } from "./GateScreen.tsx";
 import type { ScreenSession } from "./session.ts";
 import { SoloControls, SoloHud } from "./SoloControls.tsx";
 import { SoloLobby, SoloResult } from "./SoloPanels.tsx";
-import type { SoloDemoResult, SoloRankingLayout } from "./soloPad.ts";
+import type { SoloDemoResult } from "./soloPad.ts";
 import { SoundSettings } from "./SoundSettings.tsx";
 import "./screen.css";
 import "./solo.css";
@@ -12,11 +12,9 @@ import "./solo.css";
 export function SoloApp({
   session,
   demoResult,
-  rankingLayout,
 }: {
   session: ScreenSession;
   demoResult: SoloDemoResult;
-  rankingLayout: SoloRankingLayout;
 }) {
   const view = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const { flow } = view;
@@ -34,8 +32,7 @@ export function SoloApp({
       />
     );
   }
-  if (flow.kind === "lobby")
-    return <SoloLobby session={session} view={view} layout={rankingLayout} />;
+  if (flow.kind === "lobby") return <SoloLobby session={session} view={view} />;
   if (flow.kind === "result")
     return (
       <SoloResult session={session} view={view} result={flow.result} demoResult={demoResult} />

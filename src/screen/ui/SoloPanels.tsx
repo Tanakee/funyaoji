@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { fetchSoloRankings } from "../../net/api.ts";
 import { JOINT_DISPLAY, SEATS } from "../../shared/joints.ts";
 import { MODES, type Mode, type PlayResult } from "../../shared/messages.ts";
@@ -12,13 +12,7 @@ import { rankingRows, theoryTimeMs } from "./resultRows.ts";
 import type { ScreenSession, ScreenView } from "./session.ts";
 import { ShareLink } from "./ShareButton.tsx";
 import { readSoloBest, soloBestOf, type SoloBest } from "./soloBest.ts";
-import {
-  PHONE_LAYOUT_QUERY,
-  TOUCH_QUERY,
-  useMediaQuery,
-  type SoloDemoResult,
-  type SoloRankingLayout,
-} from "./soloPad.ts";
+import { PHONE_LAYOUT_QUERY, TOUCH_QUERY, useMediaQuery, type SoloDemoResult } from "./soloPad.ts";
 import { forgetSoloEntry, readSoloEntry } from "./soloRanking.ts";
 
 function formatBest(best: SoloBest | undefined): string {
@@ -35,7 +29,6 @@ function SoloScores({
   record,
   demo,
   nameField,
-  rankingSummary,
   children,
 }: {
   mode: Mode;
@@ -44,7 +37,6 @@ function SoloScores({
   record?: ScreenView["soloRecord"];
   demo?: ScreenView["soloDemo"];
   nameField?: ReactNode;
-  rankingSummary?: ReactNode;
   /** AI の記録の横に添えるもの（ロビーの「影と走る」の札） */
   children?: ReactNode;
 }) {
@@ -79,7 +71,6 @@ function SoloScores({
           </div>
         )}
       </dl>
-      {rankingSummary}
       {difference !== undefined && (
         <p>
           {difference < 0
@@ -224,39 +215,12 @@ function SoloRanking({
   );
 }
 
-function SoloRankingSummary({ mode, ranking }: { mode: Mode; ranking: ScreenView["ranking"] }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const leader = ranking.status === "ready" ? ranking.rankings[0] : undefined;
-  const entry = ranking.status === "ready" ? ranking.entry : undefined;
-  return (
-    <div className="solo-ranking-summary">
-      {leader && (
-        <p>
-          ランキング 1位 {leader.teamName} {formatTime(leader.timeMs)} 秒
-        </p>
-      )}
-      {entry && <p>あなた {entry.rank}位</p>}
-      <button type="button" className="solo-button" onClick={() => dialog.current?.showModal()}>
-        ランキングを見る
-      </button>
-      <dialog ref={dialog} className="solo-ranking-dialog" aria-label="ランキング">
-        <SoloRanking mode={mode} ranking={ranking} />
-        <form method="dialog">
-          <button type="submit" className="solo-button">
-            閉じる
-          </button>
-        </form>
-      </dialog>
-    </div>
-  );
-}
-
-function KeyboardGuide({ compact }: { compact: boolean }) {
+function KeyboardGuide() {
   return (
     <section className="solo-card solo-guide">
       <h2>あそびかた</h2>
       <div className="solo-guide-body">
-        {!compact && <UncleFigure pose="standing" />}
+        <UncleFigure pose="standing" />
         <ul>
           {SEATS.map((joint) => {
             const { name, color, textOnColor } = JOINT_DISPLAY[joint];
@@ -308,15 +272,7 @@ function useLobbyRanking(mode: Mode, entryId: number | undefined): ScreenView["r
   return loaded?.mode === mode && loaded.entryId === entryId ? loaded.ranking : RANKING_LOADING;
 }
 
-export function SoloLobby({
-  session,
-  view,
-  layout,
-}: {
-  session: ScreenSession;
-  view: ScreenView;
-  layout: SoloRankingLayout;
-}) {
+export function SoloLobby({ session, view }: { session: ScreenSession; view: ScreenView }) {
   const { mode } = view;
   const { best } = readSoloBest(() => localStorage, mode);
   const entryId = readSoloEntry(() => localStorage, mode)?.id;
@@ -328,7 +284,7 @@ export function SoloLobby({
   const phone = useMediaQuery(PHONE_LAYOUT_QUERY);
   const touch = useMediaQuery(TOUCH_QUERY);
   return (
-    <main className={`overlay solo-lobby solo-lobby--${layout}`}>
+    <main className="overlay solo-lobby">
       <header className="solo-heading">
         <h1>ふにゃおじ</h1>
         <p>ひとりで遊ぶ</p>
@@ -339,7 +295,6 @@ export function SoloLobby({
           mode={mode}
           best={best}
           nameField={<SoloNameField session={session} view={view} />}
-          rankingSummary={layout === "c" && <SoloRankingSummary mode={mode} ranking={ranking} />}
         >
           {session.hasGhost(mode) && (
             <GhostToggle on={view.soloGhost ?? false} onChange={(on) => session.setSoloGhost(on)} />
@@ -347,26 +302,21 @@ export function SoloLobby({
         </SoloScores>
       </div>
       <div className="solo-lobby-side">
-        {layout === "a" && (
-          <div className="solo-ranking-tabs" role="group" aria-label="ロビーの表示">
-            {(["guide", "ranking"] as const).map((item) => (
-              <button
-                key={item}
-                type="button"
-                aria-pressed={tab === item}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => setTab(item)}
-              >
-                {item === "guide" ? "あそびかた" : "ランキング"}
-              </button>
-            ))}
-          </div>
-        )}
-        {(layout !== "a" || tab === "guide") &&
-          (phone ? <PadGuide letters={!touch} /> : <KeyboardGuide compact={layout === "b"} />)}
-        {(layout === "b" || (layout === "a" && tab === "ranking")) && (
-          <SoloRanking mode={mode} ranking={ranking} />
-        )}
+        <div className="solo-ranking-tabs" role="group" aria-label="ロビーの表示">
+          {(["guide", "ranking"] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              aria-pressed={tab === item}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setTab(item)}
+            >
+              {item === "guide" ? "あそびかた" : "ランキング"}
+            </button>
+          ))}
+        </div>
+        {tab === "guide" && (phone ? <PadGuide letters={!touch} /> : <KeyboardGuide />)}
+        {tab === "ranking" && <SoloRanking mode={mode} ranking={ranking} />}
       </div>
       <div className="solo-actions">
         <button
