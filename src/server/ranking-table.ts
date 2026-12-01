@@ -28,8 +28,11 @@ export function setUpRankingTable(run: RunSql): void {
   // input が無かったころの表には列を足す。それまでの記録は、すべて傾きで遊んだもの
   const hasInput = run("PRAGMA table_info(rankings)").some((column) => column.name === "input");
   if (!hasInput) run("ALTER TABLE rankings ADD COLUMN input TEXT NOT NULL DEFAULT 'tilt'");
-  // モードが「10m」だけだったころの記録は、ノーマルモードの記録として扱う（docs/game.md の「ランキング」）
-  run("UPDATE rankings SET mode = 'normal' WHERE mode = '10m'");
+  // モードが「10m」だけだったころの記録は、ノーマルモードの記録として扱う（docs/game.md の「ランキング」）。
+  // 期間の列が無い表（期間を分ける前の表）だけで流す。mode だけでは期間ごとの部分索引を使えず、
+  // 起動のたびに流すと表を全件読むため。期間を分けたあとは「10m」の記録を保存しない
+  const hasBoards = run("PRAGMA table_info(rankings)").some((column) => column.name === "day_key");
+  if (!hasBoards) run("UPDATE rankings SET mode = 'normal' WHERE mode = '10m'");
   run("DROP INDEX IF EXISTS rankings_order");
   run("DROP INDEX IF EXISTS rankings_order_by_input");
   setUpBoards(run, "rankings", "mode, input");

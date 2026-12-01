@@ -57,8 +57,16 @@ describe("setUpRankingTable", () => {
 
   test("input のある表の「10m」の記録は、操作方法を変えずにノーマルモードにする", () => {
     const { db, run } = open();
-    setUpRankingTable(run);
+    // 期間を分ける前の表（input はあり、期間の列は無い）
     db.exec(`
+      CREATE TABLE rankings (
+        id INTEGER PRIMARY KEY,
+        mode TEXT NOT NULL,
+        input TEXT NOT NULL DEFAULT 'tilt',
+        team_name TEXT NOT NULL,
+        time_ms INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      );
       INSERT INTO rankings (mode, input, team_name, time_ms, created_at) VALUES ('10m', 'camera', 'c', 1, 1);
       INSERT INTO rankings (mode, input, team_name, time_ms, created_at) VALUES ('hard', 'tilt', 'h', 1, 2);
     `);
@@ -68,6 +76,17 @@ describe("setUpRankingTable", () => {
       { mode: "hard", input: "tilt", team_name: "h" },
     ]);
   });
+});
+
+test("期間の列がある表では、起動のたびに表を全件読む書き換えを流さない", () => {
+  const { run } = open();
+  setUpRankingTable(run);
+  const queries: string[] = [];
+  setUpRankingTable((query) => {
+    queries.push(query);
+    return run(query);
+  });
+  expect(queries.filter((query) => query.includes("'10m'"))).toEqual([]);
 });
 
 test("ひとり用の表と索引を用意する。2回目も記録と4人用の表が残る", () => {

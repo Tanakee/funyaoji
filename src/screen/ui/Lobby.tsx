@@ -60,7 +60,6 @@ export function Lobby({ session, view }: { session: ScreenSession; view: ScreenV
       )}
       {empty ? (
         <LobbyRanking
-          key={`${view.mode}:${view.input}:${view.rankingPeriod}`}
           mode={view.mode}
           input={view.input}
           period={view.rankingPeriod}
@@ -176,7 +175,10 @@ export function EventBoard({ session, view }: { session: ScreenSession; view: Sc
   );
 }
 
-/** 0人のときだけ、ランキングの上位3件を出す */
+/**
+ * 0人のときだけ、ランキングの上位3件を出す。読めなかったときも期間のボタンは残し、ほかの期間に切り替えられるようにする。
+ * 期間を変えても作り直さない（キーボードで押したボタンのフォーカスを外さない）
+ */
 function LobbyRanking({
   mode,
   input,
@@ -188,9 +190,11 @@ function LobbyRanking({
   period: RankingPeriod;
   session: ScreenSession;
 }) {
-  const [rankings, setRankings] = useState<RankingEntry[] | null>();
+  const [loaded, setLoaded] = useState<{ key: string; rankings: RankingEntry[] | null }>();
+  const key = `${mode}:${input}:${period}`;
   useEffect(() => {
     const controller = new AbortController();
+    const setRankings = (rankings: RankingEntry[] | null) => setLoaded({ key, rankings });
     void fetchRankings(mode, input, period, controller.signal).then(
       (entries) => {
         if (!controller.signal.aborted) setRankings(entries.slice(0, 3));
@@ -200,8 +204,9 @@ function LobbyRanking({
       },
     );
     return () => controller.abort();
-  }, [mode, input, period]);
-  if (rankings === null) return null;
+  }, [key, mode, input, period]);
+  // 前の期間の上位を、次の期間のものとして出さない
+  const rankings = loaded?.key === key ? loaded.rankings : undefined;
   return (
     <section className="lobby-ranking" aria-labelledby="lobby-ranking-title">
       <div className="lobby-ranking-heading">
@@ -211,6 +216,7 @@ function LobbyRanking({
         <RankingPeriodTabs session={session} period={period} showKeys />
       </div>
       {rankings?.length === 0 && <p className="result-board-note">まだ記録がありません</p>}
+      {rankings === null && <p className="result-board-note">記録を読めませんでした</p>}
       <ol>
         {rankings?.map((entry) => (
           <li key={`${entry.rank}-${entry.createdAt}`}>
