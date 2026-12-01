@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { containsBannedWord } from "./banned-words.ts";
 
 /** チーム名の文字数（書記素で数える。絵文字や濁点の付いた文字も1文字）の上限 */
 export const TEAM_NAME_MAX_LENGTH = 10;
@@ -15,7 +16,10 @@ const TEAM_NAME_PATTERN = /^(?:[^\p{Cc}\p{Zl}\p{Zp}\p{Cf}]|\u{200D})*$/u;
 /** 空白と見えない文字（ZWJ や異体字セレクタなど）だけでできている */
 const INVISIBLE_ONLY_PATTERN = /^[\s\p{Default_Ignorable_Code_Point}]*$/u;
 
-/** チーム名。NFKC で正規化して前後の空白を除き、1〜10文字にする */
+/** 使えない言葉に当たるときの理由。スクリーンとスマホの入力欄に、そのまま出す */
+export const BANNED_TEAM_NAME_MESSAGE = "その名前は使えません";
+
+/** チーム名。NFKC で正規化して前後の空白を除き、1〜10文字にし、使えない言葉（banned-words.ts）に当たるものを断る */
 export const TeamName = v.pipe(
   v.string(),
   v.maxLength(TEAM_NAME_RAW_MAX_LENGTH, `チーム名は${TEAM_NAME_MAX_LENGTH}文字までです`),
@@ -27,6 +31,7 @@ export const TeamName = v.pipe(
   v.check((name) => !INVISIBLE_ONLY_PATTERN.test(name), "チーム名を入れてください"),
   v.minGraphemes(1, "チーム名を入れてください"),
   v.maxGraphemes(TEAM_NAME_MAX_LENGTH, `チーム名は${TEAM_NAME_MAX_LENGTH}文字までです`),
+  v.check((name) => !containsBannedWord(name), BANNED_TEAM_NAME_MESSAGE),
   // 正規化で長くなる文字がある。中継先でもう一度検証しても通るように、整えたあとの長さも抑える
   v.maxLength(TEAM_NAME_RAW_MAX_LENGTH, `チーム名は${TEAM_NAME_MAX_LENGTH}文字までです`),
 );

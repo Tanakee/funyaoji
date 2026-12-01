@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { describe, expect, test } from "vite-plus/test";
+import { BANNED_SUBSTRINGS } from "./banned-words.ts";
 import {
   HEARTBEAT,
   JOINTS,
@@ -295,7 +296,9 @@ describe("メッセージのスキーマ", () => {
     expect(v.parse(PhoneToServerMessage, set)).toEqual({ ...set, name: "ABC" });
     expect(v.parse(ScreenToServerMessage, teamName)).toEqual({ ...teamName, name: "ABC" });
     expect(v.parse(ServerToPhoneMessage, teamName)).toEqual({ ...teamName, name: "ABC" });
-    for (const name of ["あ".repeat(11), "　", "名前\n改行"]) {
+    // 使えない言葉に当たる名前は、言葉をそのままの形で書かず、一覧の言葉の字の間に空白を挟んで作る
+    const banned = Array.from(BANNED_SUBSTRINGS[0]).join(" ");
+    for (const name of ["あ".repeat(11), "　", "名前\n改行", banned]) {
       expect(acceptedBy({ ...set, name, joint: "rightHip" })).toEqual([]);
       expect(acceptedBy({ ...teamName, name })).toEqual([]);
     }

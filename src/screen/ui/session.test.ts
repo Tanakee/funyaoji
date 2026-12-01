@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createRoom, fetchRankings } from "../../net/api.ts";
 import type { ConnectionState, Latency, ScreenReceived, ScreenSent } from "../../net/client.ts";
+import { BANNED_SUBSTRINGS } from "../../shared/banned-words.ts";
 import { GO_DISPLAY_MS } from "../../shared/countdown.ts";
 import { JOINTS, type Joint, type Mode } from "../../shared/messages.ts";
 import { GhostTrack } from "../game/ai/ghost.ts";
@@ -1094,7 +1095,9 @@ describe("ScreenSession", () => {
     const session = await open(undefined, "");
     room(["rightHip", "leftHip", "rightKnee", "leftKnee"]);
     expect(session.getSnapshot().teamNameError).toBeUndefined();
-    for (const name of ["\u200b", "あ".repeat(11), "名前\n改行"]) {
+    // 使えない言葉に当たる名前は、言葉をそのままの形で書かず、一覧の言葉の字の間に空白を挟んで作る
+    const banned = Array.from(BANNED_SUBSTRINGS[0]).join(" ");
+    for (const name of ["\u200b", "あ".repeat(11), "名前\n改行", banned]) {
       session.setTeamName(name);
       press("Space");
       press("Enter");
