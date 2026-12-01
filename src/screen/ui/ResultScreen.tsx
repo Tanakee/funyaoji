@@ -14,10 +14,10 @@ import { ShareDialogButton } from "./ShareButton.tsx";
 
 const resultLayout = parseResultLayout(location.search);
 /**
- * 自分の行が上位5件に入らないとき、前後2件と一緒に残す上位の件数。案 a は1位だけ、案 b は上位を出さない（`?board=b`）。
+ * 自分の行が上位5件に入らないとき、前後2件と一緒に残す上位の件数。1位だけを残し、目標が見えるようにする。
  * 欄の高さに、AI の記録・上位・前後の5件が収まる数にする
  */
-const aroundTop = new URLSearchParams(location.search).get("board") === "b" ? 0 : 1;
+const aroundTop = 1;
 
 /** 賞状の「賞状」の次の一言。もっとふにゃふにゃだけ、ロビーの札の「おじさん」の段の呼び名で「〜の部」と書く */
 function divisionOf(mode: Mode): string | undefined {
