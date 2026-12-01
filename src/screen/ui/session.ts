@@ -91,7 +91,7 @@ import {
   writeSoloGhost,
   type SoloRecord,
 } from "./soloBest.ts";
-import { readSoloName, writeSoloEntry, writeSoloName } from "./soloRanking.ts";
+import { readSoloName, soloNameMessage, writeSoloEntry, writeSoloName } from "./soloRanking.ts";
 import { RECONNECT_GRACE_MS } from "../../shared/room.ts";
 
 type DemoRecord = InputRecord & { timeMs: number };
@@ -1737,7 +1737,7 @@ export class ScreenSession {
     this.update({
       soloNameInput: input,
       soloName,
-      soloNameError: name?.issues?.[0].message,
+      soloNameError: name?.issues && soloNameMessage(name.issues[0].message),
     });
     if (!name || name.success) writeSoloName(() => globalThis.localStorage, soloName);
   }

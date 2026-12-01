@@ -11,6 +11,15 @@ const StoredEntry = v.object({
 });
 type StoredEntry = v.InferOutput<typeof StoredEntry>;
 
+/**
+ * 名前の欄に出すエラーの文。`TeamName` の文言の「チーム名」を「名前」に言い換える。
+ * ひとりで遊ぶページに「チーム」は出ないため。`TeamName` の側は変えない（スクリーンとスマホの文言と、
+ * 使えない言葉を足す変更とぶつけない）。「その名前は使えません」のように「チーム名」を含まない文はそのまま
+ */
+export function soloNameMessage(message: string): string {
+  return message.replaceAll("チーム名", "名前");
+}
+
 export function readSoloName(getStorage: () => Storage): string | undefined {
   try {
     const result = v.safeParse(TeamName, getStorage().getItem(NAME_KEY));

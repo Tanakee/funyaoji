@@ -2674,7 +2674,7 @@ describe("ひとりで遊ぶ", () => {
     });
     const session = await openSolo();
     session.setSoloName("あ".repeat(11));
-    expect(session.getSnapshot()).toMatchObject({ soloNameError: "チーム名は10文字までです" });
+    expect(session.getSnapshot()).toMatchObject({ soloNameError: "名前は10文字までです" });
     session.setSoloName("　走者Ａ");
     expect(records.get("funyaoji:solo-name")).toBe("走者A");
     session.start();
