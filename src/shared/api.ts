@@ -1,19 +1,19 @@
 import * as v from "valibot";
 import { InputMethod, Mode } from "./messages.ts";
+import { RankingEntry } from "./ranking.ts";
 import { TeamName } from "./team-name.ts";
 
+export { RankingEntry, RANKING_TOP_COUNT } from "./ranking.ts";
 export { TeamName, TEAM_NAME_MAX_LENGTH } from "./team-name.ts";
 
 /** POST /api/rooms のレスポンス */
 export const CreateRoomResponse = v.object({ roomCode: v.string() });
 export type CreateRoomResponse = v.InferOutput<typeof CreateRoomResponse>;
 
-// ランキング（POST /api/rankings・GET /api/rankings）。決めた値の理由は docs/design.md の「ランキング」
+// ランキング。決めた値の理由は docs/design.md の「ランキング」
 
 /** 受け付けるタイムの上限（ミリ秒）。制限時間は設けないので（Issue #81）、明らかにおかしな値を断るためだけの値 */
 export const RANKING_MAX_TIME_MS = 60 * 60_000;
-/** 上位として返す件数 */
-export const RANKING_TOP_COUNT = 10;
 
 /** タイム（ミリ秒）。整数に丸め、1ミリ秒から上限までを受け付ける */
 export const RankingTimeMs = v.pipe(
@@ -24,26 +24,14 @@ export const RankingTimeMs = v.pipe(
   v.maxValue(RANKING_MAX_TIME_MS),
 );
 
-/** POST /api/rankings のリクエスト。日時はサーバーが付ける */
+/** ルームがランキングの Durable Object に渡す形。日時は保存するときに付ける */
 export const SubmitRankingRequest = v.object({
   mode: Mode,
   input: InputMethod,
   teamName: TeamName,
   timeMs: RankingTimeMs,
 });
-/** 送る前の形（正規化と丸めの前） */
-export type SubmitRankingInput = v.InferInput<typeof SubmitRankingRequest>;
-/** 検査して整えたあとの形 */
 export type SubmitRankingRequest = v.InferOutput<typeof SubmitRankingRequest>;
-
-/** ランキングの1件。rank は1から始まる順位。createdAt は保存した時刻（ミリ秒） */
-export const RankingEntry = v.object({
-  rank: v.number(),
-  teamName: v.string(),
-  timeMs: v.number(),
-  createdAt: v.number(),
-});
-export type RankingEntry = v.InferOutput<typeof RankingEntry>;
 
 /** GET /api/rankings のレスポンス。速い順。ランキングはモードと操作方法の組ごとに分かれる */
 export const RankingsResponse = v.object({
@@ -53,7 +41,7 @@ export const RankingsResponse = v.object({
 });
 export type RankingsResponse = v.InferOutput<typeof RankingsResponse>;
 
-/** POST /api/rankings のレスポンス。保存した1件と、保存したあとの上位 */
+/** ランキングの Durable Object がルームに返す形。保存した1件と、保存したあとの上位 */
 export const SubmitRankingResponse = v.object({
   entry: RankingEntry,
   rankings: v.array(RankingEntry),
@@ -71,7 +59,7 @@ export type CreateRoomRejected = v.InferOutput<typeof CreateRoomRejected>;
 
 /**
  * IP ごとの回数を超えたときのレスポンス（429）。
- * POST /api/rankings・GET /api/rooms/<コード>・GET /api/rankings・WebSocket の接続で使う
+ * GET /api/rooms/<コード>・GET /api/rankings・WebSocket の接続で使う
  */
 export const TooManyRequests = v.object({ reason: v.literal("too-many-requests") });
 export type TooManyRequests = v.InferOutput<typeof TooManyRequests>;

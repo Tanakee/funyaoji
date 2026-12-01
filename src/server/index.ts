@@ -1,11 +1,9 @@
 import { Hono, type Context } from "hono";
 import * as v from "valibot";
 import {
-  SubmitRankingRequest,
   type CreateRoomRejected,
   type CreateRoomResponse,
   type RankingsResponse,
-  type SubmitRankingResponse,
   type TooManyRequests,
 } from "../shared/api.ts";
 import { audioKey } from "../shared/audio.ts";
@@ -18,6 +16,8 @@ import {
   ROOM_CODE_LENGTH,
 } from "../shared/room.ts";
 
+import { RANKING_OBJECT_NAME } from "./ranking.ts";
+
 export { Ranking } from "./ranking.ts";
 export { Room } from "./room.ts";
 export { RoomGate } from "./room-gate.ts";
@@ -25,19 +25,9 @@ export { RoomGate } from "./room-gate.ts";
 /** Rate Limiting の期間（秒）。cloudflare.config.ts の simple.period とそろえ、Retry-After に使う */
 const RATE_LIMIT_PERIODS = {
   ROOM_RATE_LIMIT: 60,
-  RANKING_RATE_LIMIT: 60,
   GET_RATE_LIMIT: 10,
   WS_RATE_LIMIT: 10,
 } as const;
-
-/**
- * ランキングのシーズン。値を変えると、新しい名前の Durable Object になり、ランキングが空から始まる。
- * 前の値のデータは消えずに残る。発表の前に、この値を変える PR をマージして空にする（手順書の「当日の朝」の「ランキングを空にする」）
- */
-const RANKING_SEASON = "2026-11-30";
-
-/** ランキングの Durable Object の名前。シーズンごとに全体で1つ */
-const RANKING_OBJECT_NAME = `rankings-${RANKING_SEASON}`;
 
 /** ルームコードが重なったときに作り直す回数 */
 const CREATE_ROOM_ATTEMPTS = 10;
@@ -120,29 +110,6 @@ app.get("/api/rankings", async (c) => {
     input.output,
   );
   return c.json<RankingsResponse>({ mode: mode.output, input: input.output, rankings });
-});
-
-// 値の検査と IP ごとの回数で断るものは、Durable Object を呼ばない（設計の「ランキング」）
-app.post("/api/rankings", async (c) => {
-  const body: unknown = await c.req.json().catch(() => undefined);
-  const parsed = v.safeParse(SubmitRankingRequest, body);
-  if (!parsed.success) {
-    return c.text(`ランキングに保存できない値です：${parsed.issues[0].message}`, 400);
-  }
-  const rejected = await rejectTooManyRequests(c, "RANKING_RATE_LIMIT");
-  if (rejected) return rejected;
-  const result = await c.executionCtx.exports.Ranking.getByName(RANKING_OBJECT_NAME).submit(
-    parsed.output,
-  );
-  // チーム名はログに書かない
-  console.log({
-    event: "ranking-saved",
-    mode: parsed.output.mode,
-    input: parsed.output.input,
-    timeMs: parsed.output.timeMs,
-    rank: result.entry.rank,
-  });
-  return c.json<SubmitRankingResponse>(result, 201);
 });
 
 /** ルームの Durable Object。場所の指定は、初めて作るときだけ効く */

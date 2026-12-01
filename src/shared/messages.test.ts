@@ -54,6 +54,21 @@ const accepted: { name: string; message: unknown; directions: Direction[] }[] = 
     directions: ["ServerToPhoneMessage", "ServerToScreenMessage"],
   },
   {
+    name: "ranking-saved",
+    message: {
+      type: "ranking-saved",
+      timeMs: 32500.4,
+      entry: { rank: 1, teamName: "チーム", timeMs: 32500, createdAt: 1795771597510 },
+      rankings: [{ rank: 1, teamName: "チーム", timeMs: 32500, createdAt: 1795771597510 }],
+    },
+    directions: ["ServerToScreenMessage"],
+  },
+  {
+    name: "ranking-rejected",
+    message: { type: "ranking-rejected", timeMs: 32500.4, reason: "time-mismatch" },
+    directions: ["ServerToScreenMessage"],
+  },
+  {
     name: "room",
     message: { type: "room", roomCode: "K7Q2", joints: ["rightHip", "leftHip"] },
     directions: ["ServerToPhoneMessage", "ServerToScreenMessage"],
@@ -223,6 +238,19 @@ const rejected: { name: string; message: unknown }[] = [
   { name: "未知の joint (ping)", message: { type: "ping", id: 7, joint: "head" } },
   { name: "未知の joint (status)", message: { type: "status", active: ["head"] } },
   { name: "未知の joint (howto)", message: { type: "howto", ready: ["rightHip", "head"] } },
+  {
+    name: "ranking-rejected の未知の reason",
+    message: { type: "ranking-rejected", timeMs: 1, reason: "no-room" },
+  },
+  {
+    name: "ranking-saved の上位の記録の形が違う",
+    message: {
+      type: "ranking-saved",
+      timeMs: 32500,
+      entry: { rank: 1, teamName: "チーム", timeMs: 32500, createdAt: 1795771597510 },
+      rankings: [{ rank: 1, timeMs: 32500 }],
+    },
+  },
   { name: "未知の reason", message: { type: "rejected", reason: "banned" } },
   {
     name: "rejected の full（参加列に並べるので断らない）",

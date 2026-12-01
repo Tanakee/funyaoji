@@ -2,6 +2,7 @@
 import * as v from "valibot";
 import { COUNTDOWN_KINDS } from "./countdown.ts";
 import { HECKLE_STAMPS } from "./heckle.ts";
+import { RankingEntry } from "./ranking.ts";
 import { TeamName } from "./team-name.ts";
 
 // 参加順に割り当てる順番
@@ -234,11 +235,45 @@ export const ServerToPhoneMessage = v.variant("type", [
 ]);
 export type ServerToPhoneMessage = v.InferOutput<typeof ServerToPhoneMessage>;
 
+/**
+ * ランキングに保存した記録と、保存したあとの上位。timeMs は、返事の元になった result の timeMs をそのまま返す。
+ * スクリーンは、いま出している結果への返事かを、これで見分ける
+ */
+export const RankingSavedMessage = v.object({
+  type: v.literal("ranking-saved"),
+  timeMs: FiniteNumber,
+  entry: RankingEntry,
+  rankings: v.array(RankingEntry),
+});
+export type RankingSavedMessage = v.InferOutput<typeof RankingSavedMessage>;
+
+export const RankingRejectReason = v.picklist([
+  "not-playing",
+  "duplicate",
+  "phones-missing",
+  "no-team-name",
+  "invalid-time",
+  "time-mismatch",
+  "too-many-requests",
+  "error",
+]);
+export type RankingRejectReason = v.InferOutput<typeof RankingRejectReason>;
+
+/** ランキングへの保存を断った理由。timeMs は ranking-saved と同じ */
+export const RankingRejectedMessage = v.object({
+  type: v.literal("ranking-rejected"),
+  timeMs: FiniteNumber,
+  reason: RankingRejectReason,
+});
+export type RankingRejectedMessage = v.InferOutput<typeof RankingRejectedMessage>;
+
 // スクリーンも、ルームが無いときは rejected（no-room）を受け取る。
 // 接続したときは、サーバーが保持している最後の phase を受け取る
 export const ServerToScreenMessage = v.variant("type", [
   RoomClosedMessage,
   RejectedMessage,
+  RankingSavedMessage,
+  RankingRejectedMessage,
   RoomMessage,
   PhaseMessage,
   RelayedTiltMessage,

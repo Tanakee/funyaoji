@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { createRoom, fetchRankings, submitRanking } from "../../net/api.ts";
+import { createRoom, fetchRankings } from "../../net/api.ts";
 import type { ConnectionState, Latency, ScreenReceived, ScreenSent } from "../../net/client.ts";
 import { GO_DISPLAY_MS } from "../../shared/countdown.ts";
 import { JOINTS, type Joint, type Mode } from "../../shared/messages.ts";
@@ -67,7 +67,6 @@ let frameTime = 0;
 vi.mock("../../net/api.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../net/api.ts")>()),
   createRoom: vi.fn(async () => "ABCD"),
-  submitRanking: vi.fn(),
   fetchRankings: vi.fn(),
 }));
 vi.mock("../../net/client.ts", () => ({
@@ -142,12 +141,6 @@ beforeEach(() => {
   connections.length = 0;
   vi.mocked(createRoom).mockReset().mockResolvedValue("ABCD");
   vi.mocked(fetchRankings).mockReset().mockResolvedValue([]);
-  vi.mocked(submitRanking)
-    .mockReset()
-    .mockResolvedValue({
-      entry: { rank: 1, teamName: "テスト", timeMs: 4000, createdAt: 1 },
-      rankings: [],
-    });
   calls.length = 0;
   resetModes.length = 0;
   reset.mockClear();
@@ -199,8 +192,14 @@ const frames = (n: number) => {
   }
 };
 const room = (joints: Joint[]) => handlers.onMessage({ type: "room", roomCode: "ABCD", joints });
+const resultSent = () => sent.filter((m) => m.type === "phase" && m.phase === "result");
 const inputs = (): JointInputs => game.inputs;
 const ready = (joint: Joint) => handlers.onMessage({ type: "ready", joint });
+
+async function goal(timeMs: number) {
+  game.onEnd({ outcome: "goal", timeMs, distanceM: 10 });
+  await vi.advanceTimersByTimeAsync(FINISH_MS);
+}
 
 async function open(audio?: ScreenAudio, teamName = "テスト", debugEnabled = true) {
   const session = new ScreenSession({} as HTMLElement, debugEnabled, audio);
@@ -418,7 +417,6 @@ describe("ScreenSession", () => {
     expect(stopOptions).toEqual([{ showResult: true }]);
     expect(createRoom).not.toHaveBeenCalled();
     expect(connections).toHaveLength(0);
-    expect(submitRanking).not.toHaveBeenCalled();
     expect(fetchRankings).not.toHaveBeenCalled();
     session.dispose();
   });
@@ -744,7 +742,11 @@ describe("ScreenSession", () => {
     await vi.advanceTimersByTimeAsync(3000);
     game.onEnd({ outcome: "goal", distanceM: 10, timeMs: 4000 });
     await vi.advanceTimersByTimeAsync(FINISH_MS);
-    expect(submitRanking).toHaveBeenCalledWith(expect.objectContaining({ input: "camera" }));
+    expect(resultSent()).toEqual([
+      { type: "phase", phase: "result", result: { outcome: "goal", distanceM: 10, timeMs: 4000 } },
+    ]);
+    expect(session.getSnapshot().ranking).toEqual({ status: "loading" });
+    expect(fetchRankings).not.toHaveBeenCalled();
     session.dispose();
   });
 
@@ -770,9 +772,11 @@ describe("ScreenSession", () => {
     await vi.advanceTimersByTimeAsync(3000);
     game.onEnd({ outcome: "goal", distanceM: 10, timeMs: 4000 });
     await vi.advanceTimersByTimeAsync(FINISH_MS);
-    expect(submitRanking).toHaveBeenCalledWith(
-      expect.objectContaining({ mode: "hard", input: "tilt" }),
-    );
+    expect(sent.filter((m) => m.type === "phase" && m.phase === "playing").at(-1)).toMatchObject({
+      mode: "hard",
+      input: "tilt",
+    });
+    expect(session.getSnapshot().ranking).toEqual({ status: "loading" });
     // 結果でも変えられない
     session.setMode("normal");
     expect(session.getSnapshot().mode).toBe("hard");
@@ -1182,7 +1186,9 @@ describe("ScreenSession", () => {
     await vi.advanceTimersByTimeAsync(3000);
     game.onEnd({ outcome: "goal", distanceM: 10, timeMs: 4000 });
     await vi.advanceTimersByTimeAsync(FINISH_MS);
-    expect(submitRanking).not.toHaveBeenCalled();
+    expect(fetchRankings).toHaveBeenCalledExactlyOnceWith("normal", "tilt");
+    handlers.onMessage({ type: "ranking-rejected", timeMs: 4000, reason: "phones-missing" });
+    expect(session.getSnapshot().ranking).toEqual({ status: "ready", rankings: [] });
     expect(storage.setItem).not.toHaveBeenCalledWith(
       "funyaoji:auto-team-number",
       expect.anything(),
@@ -1227,7 +1233,6 @@ describe("ScreenSession", () => {
     press("Enter");
     await vi.advanceTimersByTimeAsync(3000);
     const result = { outcome: "goal", distanceM: 10, timeMs: 4000 } as const;
-    const resultSent = () => sent.filter((m) => m.type === "phase" && m.phase === "result");
     game.onEnd(result);
     press("KeyR");
     press("Space");
@@ -1252,23 +1257,84 @@ describe("ScreenSession", () => {
     session.setTeamName("プレイ中の変更");
     game.onEnd({ outcome: "goal", distanceM: 10, timeMs: 4000 });
     await vi.advanceTimersByTimeAsync(FINISH_MS);
-    expect(submitRanking).toHaveBeenCalledExactlyOnceWith({
-      mode: "normal",
-      input: "tilt",
-      teamName: "ABC",
-      timeMs: 4000,
-    });
-    expect(session.getSnapshot().ranking).toEqual({
-      status: "ready",
-      entry: { rank: 1, teamName: "テスト", timeMs: 4000, createdAt: 1 },
-      rankings: [],
-    });
+    expect(sent).toContainEqual({ type: "team-name", name: "ABC" });
+    expect(resultSent()).toEqual([
+      { type: "phase", phase: "result", result: { outcome: "goal", distanceM: 10, timeMs: 4000 } },
+    ]);
+    expect(session.getSnapshot().ranking).toEqual({ status: "loading" });
+    expect(fetchRankings).not.toHaveBeenCalled();
+    const entry = { rank: 2, teamName: "ABC", timeMs: 4000, createdAt: 2 };
+    const rankings = [{ rank: 1, teamName: "先着", timeMs: 3500, createdAt: 1 }, entry];
+    handlers.onMessage({ type: "ranking-saved", timeMs: 4000, entry, rankings });
+    expect(session.getSnapshot().ranking).toEqual({ status: "ready", entry, rankings });
     session.setTeamName("結果での変更");
     expect(session.getSnapshot().teamName).toBe("ABC");
     press("KeyR");
     expect(session.getSnapshot().flow.kind).toBe("countdown");
     expect(session.getSnapshot().teamName).toBe("ABC");
     expect(session.getSnapshot().teamNameInput).toBe("  ＡＢＣ  ");
+    session.dispose();
+  });
+
+  it("ルームがランキングへの保存を断ると、ランキングの表示を失敗にする", async () => {
+    const session = await open(undefined, "テスト");
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    await goal(4000);
+    expect(session.getSnapshot().ranking).toEqual({ status: "loading" });
+    handlers.onMessage({ type: "ranking-rejected", timeMs: 4000, reason: "time-mismatch" });
+    expect(session.getSnapshot().ranking).toEqual({ status: "failed" });
+    expect(fetchRankings).not.toHaveBeenCalled();
+    session.dispose();
+  });
+
+  it("10秒でランキングの表示を失敗にし、同じ結果の画面なら遅れて届いた順位を使う", async () => {
+    const session = await open(undefined, "テスト");
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    await goal(4000);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(session.getSnapshot().ranking).toEqual({ status: "loading" });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(session.getSnapshot().ranking).toEqual({ status: "failed" });
+    const entry = { rank: 1, teamName: "テスト", timeMs: 4000, createdAt: 1 };
+    handlers.onMessage({ type: "ranking-saved", timeMs: 4000, entry, rankings: [entry] });
+    expect(session.getSnapshot().ranking).toEqual({ status: "ready", entry, rankings: [entry] });
+    session.dispose();
+  });
+
+  it("前のゴールへの返事が、もう一度のあとの結果に遅れて届いても使わない", async () => {
+    const session = await open(undefined, "テスト");
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    await goal(4000);
+    press("KeyR");
+    await vi.advanceTimersByTimeAsync(3000);
+    await goal(5000);
+    const old = { rank: 1, teamName: "テスト", timeMs: 4000, createdAt: 1 };
+    handlers.onMessage({ type: "ranking-saved", timeMs: 4000, entry: old, rankings: [old] });
+    expect(session.getSnapshot().ranking).toEqual({ status: "loading" });
+    const entry = { rank: 2, teamName: "テスト", timeMs: 5000, createdAt: 2 };
+    handlers.onMessage({ type: "ranking-saved", timeMs: 5000, entry, rankings: [old, entry] });
+    expect(session.getSnapshot().ranking).toEqual({
+      status: "ready",
+      entry,
+      rankings: [old, entry],
+    });
+    session.dispose();
+  });
+
+  it("結果の画面を離れてから届いたランキングの返事は捨てる", async () => {
+    const session = await open(undefined, "テスト");
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    await goal(4000);
+    press("KeyR");
+    expect(session.getSnapshot().flow.kind).toBe("countdown");
+    const ranking = session.getSnapshot().ranking;
+    handlers.onMessage({ type: "ranking-rejected", timeMs: 4000, reason: "error" });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(session.getSnapshot().ranking).toBe(ranking);
     session.dispose();
   });
 
@@ -1285,7 +1351,6 @@ describe("ScreenSession", () => {
     expect(session.getSnapshot().ranking).toEqual({ status: "loading" });
     await vi.advanceTimersByTimeAsync(0);
     expect(fetchRankings).toHaveBeenCalledExactlyOnceWith("hard", "camera");
-    expect(submitRanking).not.toHaveBeenCalled();
     expect(session.getSnapshot().ranking).toEqual({ status: "ready", rankings });
     press("KeyR");
     expect(session.getSnapshot().speech).toBeUndefined();
@@ -2483,11 +2548,6 @@ describe("ひとりで遊ぶ", () => {
     return session;
   }
 
-  async function goal(timeMs: number) {
-    game.onEnd({ outcome: "goal", timeMs, distanceM: 10 });
-    await vi.advanceTimersByTimeAsync(FINISH_MS);
-  }
-
   it("通信せず、練習・カウントダウン・プレイでキーを使い、プレイ中は画面のボタンも使える", async () => {
     const session = await openSolo();
     expect(session.getSnapshot()).toMatchObject({
@@ -2537,7 +2597,6 @@ describe("ひとりで遊ぶ", () => {
     expect(connections).toHaveLength(0);
     expect(createRoom).not.toHaveBeenCalled();
     expect(fetchRankings).not.toHaveBeenCalled();
-    expect(submitRanking).not.toHaveBeenCalled();
   });
 
   it("字の無いボタンにしたときは、上の手首の札にキーの字を出さず、部位の名前だけにする", async () => {

@@ -39,7 +39,7 @@ npm run dev
 | `POST /api/rooms` | ルームを作り、ルームコードを返す |
 | `GET /api/rooms/<ルームコード>` | ルームがあるかを確かめる |
 | `GET /api/rooms/<ルームコード>/ws?role=screen` または `role=phone` | WebSocket で接続する（[API](api.md)） |
-| `POST /api/rankings`・`GET /api/rankings` | ランキングに保存する・上位を取得する（[API](api.md)） |
+| `GET /api/rankings` | ランキングの上位を取得する。保存はルームがする（[API](api.md) の「ランキングへの保存」） |
 | `GET /audio/<キー>` | スクリーンの音のファイルを返す（[Cloudflare の注意点](cloudflare.md) の「音のファイル」） |
 
 ローカルの Durable Objects のデータは、Local Explorer（`http://localhost:5173/cdn-cgi/local/explorer`）で見られる。
