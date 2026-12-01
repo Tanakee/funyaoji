@@ -141,7 +141,39 @@ npx cf observability tail --worker funyaoji
 | スクリーンが切れた（「切れたので、つなぎ直しています」） | 回線の途切れ | 待つ。同じルームに自動でつなぎ直す。プレイ中だったときは、ロビーに戻る。ページを開き直すと新しいルームになり、全員が QR コードを読み直すことになるので、つなぎ直せないときだけ開き直す |
 | スクリーンが「切れた（close コード 4000）」 | 別の画面（別のタブ・別の PC）で同じルームのスクリーンを開いた | 使う画面を1つに決める。古い画面はつなぎ直さない |
 | 1日の上限に届いた | Durable Objects のリクエストが上限を超えた。ルームの作成・接続・メッセージの中継が、どれもルームの Durable Object を通るので、遊べなくなる | 日本時間の朝 9 時まで戻らない。TODO：対策の候補は [Cloudflare の注意点](cloudflare.md) の「足りないときの対策」にあり、どれを取るかは決まっていない（プレイ動画で代える、など） |
+| ランキングに不適切な名前が載った | 使えない言葉の一覧（[設計](design.md) の「ランキング」）をすり抜けた | 下の「ランキングの記録を1件消す」で、その記録だけを消す |
 | ログが出なくなった | ログ（Workers Logs）の1日の上限に届いた。ゲームは動く | ゲームは続ける。あとから調べられないので、気づいたことを手で控える |
+
+### ランキングの記録を1件消す
+
+不適切な名前が、使えない言葉の一覧（[設計](design.md) の「ランキング」）をすり抜けてランキングに載ったとき、その記録だけを消す。ランキングの Durable Object の SQLite を、ダッシュボードの [Data Studio](https://developers.cloudflare.com/durable-objects/observability/data-studio/) で直接書き換える。
+
+- Worker `funyaoji` に Editor 以上の権限を持つ人がする（Data Studio の権限）
+- 消した記録は戻せない。ランキングは、消した記録の下の順位が1つずつ上がる
+- Data Studio の問い合わせは、ふつうの使用量に数える（リクエスト・読み込み行・書き込み行）。消す前に確かめる `SELECT` と、消す `DELETE` で、数えるのは数回分
+
+1. ランキングの画面か `GET /api/rankings`（上の「ランキングを空にする」の `curl`）で、消す記録のモード・操作方法・チーム名・タイム（ミリ秒）を控える
+2. `src/server/index.ts` の `RANKING_SEASON` を見て、今の Durable Object の名前（`rankings-<シーズン>`）を確かめる。プレビューのランキングは、そのプレビューの Worker の Durable Object にある
+3. Cloudflare のダッシュボードで、Durable Objects のページを開き、`Ranking` クラスの namespace を選んで、Data Studio を開く
+4. Durable Object の識別子に、名前（unique name）として `rankings-<シーズン>` を指定して開く
+5. Query で、消す記録の行を `SELECT` する。`id` が1つに決まるまで絞る
+
+   ```sql
+   SELECT id, mode, input, team_name, time_ms, created_at FROM rankings
+   WHERE mode = 'normal' AND input = 'tilt' AND team_name = '<控えたチーム名>' AND time_ms = <控えたタイム>;
+   ```
+
+6. 行が1つで、控えた記録と同じことを確かめてから、その `id` だけを消す。`WHERE` を付けずに流さない
+
+   ```sql
+   DELETE FROM rankings WHERE id = <手順5の id>;
+   ```
+
+7. 手順5の `SELECT` をもう一度流して0行になったことと、`GET /api/rankings` からその記録が消えたことを確かめる
+
+- 表の列の定義は `src/server/ranking-table.ts`
+- 同じチーム名・同じタイムの行が複数あるときは、`created_at` で見分けて1件ずつ消す
+- TODO：手順3〜4の画面の操作は、公式のドキュメントに画面ごとの細かい手順が書かれていないので、書いたとおりに消せるかをプレビューで確かめる。確かめたら、この行を消す
 
 ### バージョンを戻す
 
