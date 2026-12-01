@@ -1,9 +1,10 @@
 // ゲームの組み立て。物理（Sim）を固定の刻みで進め、描画（View）に渡し、終わりを 1 回だけ知らせる
 import type { Joint, Mode } from "../../shared/messages.ts";
 import { STATION_SPEECH_LINES } from "../../shared/speech-lines.ts";
+import type { GhostTrack } from "./ai/ghost.ts";
 import { PlaybackClock } from "./ai/playback.ts";
 import type { Expression } from "./art.ts";
-import type { Pose } from "./body.ts";
+import { STEP_S, type PartName, type Pose } from "./body.ts";
 import type { Scene } from "./camera.ts";
 import { randomThrow } from "./ball.ts";
 import { courseFor, type HurdlePose } from "./course.ts";
@@ -63,9 +64,11 @@ export async function createGame({
   inputs,
   onEnd,
   onPlaybackExhausted,
+  onGhostGoal,
   onImpact,
   onHurdleDown,
   art,
+  ghostArt,
   bubbleStyle,
   stringStyle,
   slowmoStyle,
@@ -84,6 +87,7 @@ export async function createGame({
     sfxStyle,
     hideHud,
     framing,
+    ghostArt,
     onStep: step,
   });
   const picker = new SpeechPicker();
@@ -91,6 +95,12 @@ export async function createGame({
   let sim = new Sim();
   let clock: PlaybackClock | undefined;
   let reportedPlaybackExhaustion = false;
+  // AI の影。step は、自分の物理と同じ数だけ進めた刻み。自分の走りが終わったあとは、同じ速さの時間で進める
+  let ghost:
+    | { track: GhostTrack; step: number; pending: number; goalReported: boolean }
+    | undefined;
+  // 描画に渡す影の姿勢。毎フレーム書き直して使い回す
+  const ghostFrame = { poses: {} as Record<PartName, Pose>, distanceM: 0 };
   let practicing = false;
   // いまの走りか練習のモード。reset と practice で物理演算（Sim）に渡す
   let mode: Mode = "normal";
@@ -120,7 +130,7 @@ export async function createGame({
   let pendingSeats: Seats | undefined;
   // 倒れたと知らせたハードルの数。走りを立て直すたびに 0 に戻す
   let hurdlesDown = 0;
-  let hud = { distanceM: 0, elapsedMs: 0 };
+  let hud: ReturnType<Game["hud"]> = { distanceM: 0, elapsedMs: 0 };
 
   function setScene(next: Scene, nowMs = performance.now()): void {
     scene = next;
@@ -176,6 +186,8 @@ export async function createGame({
       advanceMs = performance.now() - advanceStartedAt;
     }
     const state = sim.state();
+    // 影は、自分の物理が進んだ刻みの数だけ進める（スローも、タブを戻したときの上限も、自分と同じにかかる）
+    if (ghost && !stopped) ghost.step += steps;
     if (clock?.exhausted && state.status === "running" && !stopped && !reportedPlaybackExhaustion) {
       reportedPlaybackExhaustion = true;
       onPlaybackExhausted?.();
@@ -214,10 +226,32 @@ export async function createGame({
       ending.spoken = true;
       if (ending.speech !== undefined) view.say(ending.speech, moment.nowMs);
     }
+    if (ghost && !stopped) {
+      if (steps === 0 && state.status === "ended" && !moment.hitstop) {
+        // 自分が終わったあと（FINISH・転倒の演出の間）も走らせる。転倒の止まる演出の間は、影も止める
+        ghost.pending += Math.min(dtSec, MAX_FRAME_S) * rate;
+        const more = Math.floor(ghost.pending / STEP_S);
+        ghost.step += more;
+        ghost.pending -= more * STEP_S;
+      }
+      const { goalStep, goalTimeMs } = ghost.track;
+      if (!ghost.goalReported && goalStep !== undefined && ghost.step >= goalStep) {
+        ghost.goalReported = true;
+        onGhostGoal?.(goalTimeMs!);
+      }
+    }
     if (!moment.hitstop) resumeSeats();
     if (!moment.hitstop || !wasHitstop) {
-      view.render(state, inputs, moment.hitstop ? 0 : dtSec, moment);
-      hud = { distanceM: state.distanceM, elapsedMs: state.elapsedMs };
+      if (ghost) {
+        ghost.track.poseAt(ghost.step, ghostFrame.poses);
+        ghostFrame.distanceM = ghost.track.distanceAt(ghost.step);
+      }
+      view.render(state, inputs, moment.hitstop ? 0 : dtSec, moment, ghost && ghostFrame);
+      hud = {
+        distanceM: state.distanceM,
+        elapsedMs: state.elapsedMs,
+        ghostDistanceM: ghost && ghostFrame.distanceM,
+      };
     }
     wasHitstop = moment.hitstop;
 
@@ -289,9 +323,14 @@ export async function createGame({
       if (wasHitstop) pendingSeats = seats;
       else view.setSeats(seats);
     },
-    reset(nextMode, playback) {
+    reset(nextMode, playback, ghostTrack) {
       mode = nextMode;
       clock = playback ? new PlaybackClock(playback) : undefined;
+      // 見本の間は影を出さない
+      ghost =
+        ghostTrack && !playback
+          ? { track: ghostTrack, step: 0, pending: 0, goalReported: false }
+          : undefined;
       reportedPlaybackExhaustion = false;
       sim.free();
       const course = courseFor(mode);
@@ -321,6 +360,7 @@ export async function createGame({
     practice(nextMode) {
       mode = nextMode;
       clock = undefined;
+      ghost = undefined;
       sim.free();
       // 練習は吊った脚を動かすだけなので、ハード以外は障害物の無いノーマルの物理で吊り、障害物を置かず、出さない
       sim = new Sim({ ...modeSimOptions(mode === "hard" ? "hard" : "normal"), practice: true });

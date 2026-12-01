@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { JOINT_DISPLAY, SEATS } from "../../shared/joints.ts";
 import type { Mode, PlayResult } from "../../shared/messages.ts";
 import { UncleFigure } from "../../shared/uncle-figure/UncleFigure.tsx";
@@ -24,12 +25,15 @@ function SoloScores({
   result,
   record,
   demo,
+  children,
 }: {
   mode: Mode;
   best: SoloBest | undefined;
   result?: PlayResult;
   record?: ScreenView["soloRecord"];
   demo?: ScreenView["soloDemo"];
+  /** AI の記録の横に添えるもの（ロビーの「影と走る」の札） */
+  children?: ReactNode;
 }) {
   const ai = demo ? undefined : theoryTimeMs(mode);
   const difference =
@@ -55,7 +59,9 @@ function SoloScores({
         {ai !== undefined && (
           <div>
             <dt>AI の記録（参考）</dt>
-            <dd>{formatTime(ai)} 秒</dd>
+            <dd>
+              {formatTime(ai)} 秒{children}
+            </dd>
           </div>
         )}
       </dl>
@@ -69,11 +75,32 @@ function SoloScores({
         </p>
       )}
       {demo && <p>見本の走りは記録しません</p>}
+      {record?.ghost && <p>AI の影と走った走りは記録しません</p>}
       {demo && (demo.exhausted || result?.outcome !== "goal" || result.timeMs !== demo.timeMs) && (
         <p>見本が記録どおりに走れませんでした（記録 {formatTime(demo.timeMs)} 秒）</p>
       )}
       {record?.storage === "unavailable" && <p>このブラウザでは記録を残せません</p>}
     </section>
+  );
+}
+
+/**
+ * ロビーの「AI の影と走る」の札。AI の記録の横に置き、入れると次の走りから自分のおじさんの奥を AI の影が走る。
+ * 押してもフォーカスを取らない（Space は「はじめる」に使う）
+ */
+function GhostToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      className="solo-ghost-toggle"
+      aria-checked={on}
+      aria-label="AI の影と走る"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => onChange(!on)}
+    >
+      影と走る
+    </button>
   );
 }
 
@@ -122,7 +149,11 @@ export function SoloLobby({ session, view }: { session: ScreenSession; view: Scr
       </header>
       <div className="solo-program">
         <EventBoard session={session} view={view} />
-        <SoloScores mode={view.mode} best={best} />
+        <SoloScores mode={view.mode} best={best}>
+          {session.hasGhost(view.mode) && (
+            <GhostToggle on={view.soloGhost ?? false} onChange={(on) => session.setSoloGhost(on)} />
+          )}
+        </SoloScores>
       </div>
       {phone ? (
         <PadGuide letters={!touch} />
@@ -168,6 +199,10 @@ export function SoloLobby({ session, view }: { session: ScreenSession; view: Scr
           <span className="solo-button solo-demo-slot" aria-hidden="true">
             見本を見る
           </span>
+        )}
+        {/* 縦向きの低い画面では、AI の記録の横に入らないので、ここに出す（solo.css） */}
+        {session.hasGhost(view.mode) && (
+          <GhostToggle on={view.soloGhost ?? false} onChange={(on) => session.setSoloGhost(on)} />
         )}
         <p className="solo-rotate-hint">スマホを横向きにすると、大きく遊べます</p>
         <a href="/screen">みんなで遊ぶ（スクリーンを開く）</a>

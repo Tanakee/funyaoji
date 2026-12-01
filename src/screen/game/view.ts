@@ -12,7 +12,7 @@ import {
 } from "pixi.js";
 import { canvasFonts, fontsReady } from "../../shared/fonts/fonts.ts";
 import { JOINT_DISPLAY, SEATS } from "../../shared/joints.ts";
-import { loadUncleArt, type LoadedImage } from "./art-load.ts";
+import { loadUncleArt, type LoadedArt, type LoadedImage } from "./art-load.ts";
 import {
   imagePointInPart,
   imageTransform,
@@ -29,6 +29,7 @@ import {
   STRING_ANCHORS,
   TORSO_SIZE,
   type PartName,
+  type Pose,
   type ShapeSpec,
 } from "./body.ts";
 import { formatDistance, formatTime } from "./format.ts";
@@ -71,6 +72,15 @@ const COLORS = {
   seatOutline: 0x1f3a68,
   seatPaper: 0xfbf8f0,
 };
+
+/** AI の影の印（画面の端の札と道のりの点）の色。影の絵の藍の一色刷りとそろえる */
+const GHOST_COLORS = { fill: 0xa9b6cf, outline: 0x4a5f86 };
+
+/** AI の影の、このフレームの姿勢（game.ts が記録の列から引く） */
+export interface GhostFrame {
+  poses: Record<PartName, Pose>;
+  distanceM: number;
+}
 
 // 左の脚を奥に、右の脚を手前に描く
 const DRAW_ORDER: PartName[] = ["leftThigh", "leftShin", "torso", "rightThigh", "rightShin"];
@@ -119,7 +129,7 @@ function hudFontName(state: FontState): string {
 
 // Canvas に本文フォントで描く字をすべて入れる。document.fonts.load は、渡した字を含む unicode-range のファイルしか読まない。
 // ここに無い字は、代替フォントで描かれることがある
-const BODY_CHARS = `0123456789 mQWOPスタートゴール左右ひざももあと秒OK!ハードル階段カラン！${SUPPORT.cut.text}`;
+const BODY_CHARS = `0123456789 mQWOPAIスタートゴール左右ひざももあと秒OK!ハードル階段カラン！${SUPPORT.cut.text}`;
 
 const STATION_BODY_CHARS = `段差${Object.values(STATION_NOTICE).join("")}`;
 
@@ -164,8 +174,14 @@ export interface View {
   /** コースの障害物（course.ts）を描き直す。障害物の無いモードは空を渡す */
   setCourse(course: readonly Block[]): void;
   setStage(stage: Stage): void;
-  /** moment は瞬間の演出の、このフレームの値（moments.ts） */
-  render(state: SimState, inputs: JointInputs, dtSec: number, moment: MomentFrame): void;
+  /** moment は瞬間の演出の、このフレームの値（moments.ts）。ghost は AI の影と走るときだけ渡す */
+  render(
+    state: SimState,
+    inputs: JointInputs,
+    dtSec: number,
+    moment: MomentFrame,
+    ghost?: GhostFrame,
+  ): void;
   destroy(): void;
 }
 
@@ -282,10 +298,14 @@ export async function createView(
     sfxStyle?: SfxStyle;
     hideHud?: () => boolean;
     framing?: () => Framing | undefined;
+    /** AI の影の部位の画像。渡したときだけ読み込み、影を描く */
+    ghostArt?: UncleArt;
     onStep?: () => void;
   } = {},
 ): Promise<View> {
   const { onStep, hideHud, framing } = options;
+  // 影の絵は待たずに始める（影を切っている人を、影の絵の読み込みで待たせない）。読めたら影を組み立てる
+  const ghostArtLoading = options.ghostArt && loadUncleArt(options.ghostArt);
   const loaded = await loadUncleArt(art);
   onStep?.();
   const app = new Application();
@@ -351,6 +371,32 @@ export async function createView(
   const course = createCourseView(label);
   const footShadows = createFootShadows(parseFootShadow(location.search));
   world.addChild(course.art, footShadows.graphics, course.hurdles);
+  // AI の影は、自分のおじさんの奥に描く。左右の脚の重なりは、自分のおじさんと同じ
+  const ghostLayer = new Container();
+  ghostLayer.visible = false;
+  const ghostParts = {} as Record<PartName, Container>;
+  let ghostReady = false;
+  function buildGhost(ghostLoaded: LoadedArt): void {
+    if (ghostLayer.destroyed) return;
+    for (const name of DRAW_ORDER) {
+      const node = new Container();
+      const body = createPartNode(ghostLoaded[PART_ART_SLOTS[name]], PART_ART_SLOTS[name]);
+      if (body instanceof Graphics) drawPart(body, name, GHOST_COLORS.fill);
+      node.addChild(body);
+      ghostParts[name] = node;
+      ghostLayer.addChild(node);
+    }
+    const ghostHead = createPartNode(ghostLoaded.head?.normal, "head");
+    if (ghostHead instanceof Graphics) {
+      drawHead(ghostHead);
+      ghostParts.torso.addChild(ghostHead);
+    } else ghostParts.torso.addChildAt(ghostHead, 0);
+    ghostReady = true;
+  }
+  if (ghostArtLoading) {
+    world.addChild(ghostLayer);
+    void ghostArtLoading.then(buildGhost);
+  }
   const parts = {} as Record<PartName, { node: Container; body: Graphics | Sprite }>;
   for (const name of DRAW_ORDER) {
     const node = new Container();
@@ -422,6 +468,25 @@ export async function createView(
     .fill(COLORS.head)
     .stroke({ width: 3, color: COLORS.outline });
   routeDot.y = routeY;
+  // 道のりの AI の印。自分の点の奥に、小さく出す
+  const routeGhost = new Container();
+  routeGhost.visible = false;
+  routeGhost.y = routeY;
+  const routeGhostLabel = new Container();
+  const addRouteGhostLabel = () => {
+    const t = label("AI", 16, GHOST_COLORS.outline, true);
+    t.anchor.set(0.5, 1);
+    t.y = -10;
+    routeGhostLabel.addChild(t);
+  };
+  addRouteGhostLabel();
+  routeGhost.addChild(
+    new Graphics()
+      .circle(0, 0, 8)
+      .fill(GHOST_COLORS.fill)
+      .stroke({ width: 2.5, color: GHOST_COLORS.outline }),
+    routeGhostLabel,
+  );
   const routeLabels = new Container();
   const addRouteLabels = () => {
     for (const [text, x] of [
@@ -435,7 +500,33 @@ export async function createView(
     }
   };
   addRouteLabels();
-  route.addChild(routeBase, routeProgress, routeLabels, routeDot);
+  route.addChild(routeBase, routeProgress, routeLabels, routeGhost, routeDot);
+
+  // 影が画面の外に出たときに、影のいる向きの端に出す札
+  const ghostMarker = new Container();
+  ghostMarker.visible = false;
+  const ghostMarkerTag = new Graphics();
+  const ghostMarkerArrow = new Graphics();
+  const ghostMarkerText = new Container();
+  const addGhostMarkerText = () => {
+    const t = label("AI", 22, COLORS.text, true);
+    t.anchor.set(0.5);
+    ghostMarkerText.addChild(t);
+    const w = t.width + 18;
+    const h = t.height + 6;
+    ghostMarkerTag
+      .clear()
+      .roundRect(-w / 2, -h / 2, w, h, 6)
+      .fill(GHOST_COLORS.fill)
+      .stroke({ width: 2.5, color: GHOST_COLORS.outline });
+    // 右向きの三角。左の端では左右を返す
+    ghostMarkerArrow
+      .clear()
+      .poly([w / 2 + 4, -9, w / 2 + 17, 0, w / 2 + 4, 9])
+      .fill(GHOST_COLORS.outline);
+  };
+  addGhostMarkerText();
+  ghostMarker.addChild(ghostMarkerTag, ghostMarkerText, ghostMarkerArrow);
 
   const seatLayer = new Container();
   const howtoLabels = createHowtoLabels(seatLayer, COLORS, (text, color) =>
@@ -488,6 +579,7 @@ export async function createView(
     seatLayer,
     moments.overlay,
     bubble.container,
+    ghostMarker,
     moments.confetti,
     backdrop.noticeLayer,
     hud,
@@ -523,6 +615,10 @@ export async function createView(
     timeText.style.fontFamily = loadedHudFont;
     for (const child of routeLabels.removeChildren()) child.destroy();
     addRouteLabels();
+    for (const child of routeGhostLabel.removeChildren()) child.destroy();
+    addRouteGhostLabel();
+    for (const child of ghostMarkerText.removeChildren()) child.destroy();
+    addGhostMarkerText();
     for (const label of rulerLabels.values()) label.destroy();
     rulerLabels.clear();
     puppeteer.rebuildTexts();
@@ -556,7 +652,13 @@ export async function createView(
   }
   setScene("lobby");
 
-  function render(state: SimState, inputs: JointInputs, dtSec: number, moment: MomentFrame): void {
+  function render(
+    state: SimState,
+    inputs: JointInputs,
+    dtSec: number,
+    moment: MomentFrame,
+    ghost?: GhostFrame,
+  ): void {
     const { width: w, height: h } = app.screen;
     const shot = framing?.();
     const {
@@ -615,6 +717,35 @@ export async function createView(
       const pose = state.poses[name];
       parts[name].node.position.set(pose.x, pose.y);
       parts[name].node.rotation = pose.rot;
+    }
+    // 結果の画面では、止まった自分のおじさんだけを見せる
+    const showGhost = ghost !== undefined && ghostReady && !resultScene;
+    ghostLayer.visible = showGhost;
+    routeGhost.visible = showGhost;
+    ghostMarker.visible = false;
+    if (showGhost) {
+      for (const name of PART_NAMES) {
+        const pose = ghost.poses[name];
+        ghostParts[name].position.set(pose.x, pose.y);
+        ghostParts[name].rotation = pose.rot;
+      }
+      const ghostTorso = ghost.poses.torso;
+      const ghostX = screenX(ghostTorso.x) + shake;
+      if (ghostX < 0 || ghostX > w) {
+        const markerUi = shot ? sceneryUi : ui;
+        const right = ghostX > w;
+        ghostMarker.visible = true;
+        ghostMarker.scale.set(markerUi);
+        ghostMarkerArrow.scale.x = right ? 1 : -1;
+        const halfWidth = (ghostMarkerTag.width / 2 + 20) * markerUi;
+        const margin = SCREEN_LAYOUT.safeX * ui * 0.5;
+        // 高さは影の胴の高さ。上から下りる手と、地面の目盛りの数字にかからない所に収める
+        const torsoY = groundY - ghostTorso.y * pxPerM;
+        ghostMarker.position.set(
+          right ? w - margin - halfWidth : margin + halfWidth,
+          Math.min(groundY - 40 * markerUi, Math.max(h * 0.4, torsoY)),
+        );
+      }
     }
     const headOffset = TORSO_SIZE.hh + TORSO_SIZE.headR;
     const cos = Math.cos(torso.rot);
@@ -779,6 +910,12 @@ export async function createView(
     // 後ろに下がっても、点は 0 より左に行かない
     const progress = Math.min(1, Math.max(0, state.distanceM / GOAL_M));
     routeDot.x = progress * routeLength;
+    if (ghost) {
+      const ghostProgress = Math.min(1, Math.max(0, ghost.distanceM / GOAL_M));
+      routeGhost.x = ghostProgress * routeLength;
+      // ゴールの旗に近づいたら、「AI」の字を点の左に寄せて、旗に重ねない
+      routeGhostLabel.x = (-Math.max(0, ghostProgress - 0.85) / 0.15) * 16;
+    }
     routeProgress.clear();
     if (progress > 0) {
       routeProgress

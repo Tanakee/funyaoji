@@ -33,8 +33,10 @@ import {
   PLACEHOLDER_ART,
   type KeyboardHandle,
 } from "../game/index.ts";
+import type { GhostTrack } from "../game/ai/ghost.ts";
 import { RecordPlayback } from "../game/ai/playback.ts";
 import type { InputRecord } from "../game/ai/record.ts";
+import type { UncleArt } from "../game/art.ts";
 import { SOLO_PORTRAIT_FRAMING } from "../game/camera.ts";
 import { PRESSED_INPUT, RELEASED_INPUT } from "../game/keyboard.ts";
 import { parseSfxStyle, parseSlowmoStyle } from "../game/moments.ts";
@@ -75,10 +77,28 @@ import {
   type Course,
   type Difficulty,
 } from "./program.ts";
-import { readSoloBest, recordSoloResult, type SoloRecord } from "./soloBest.ts";
+import {
+  readSoloBest,
+  readSoloGhost,
+  recordSoloResult,
+  writeSoloGhost,
+  type SoloRecord,
+} from "./soloBest.ts";
 import { RECONNECT_GRACE_MS } from "../../shared/room.ts";
 
 type DemoRecord = InputRecord & { timeMs: number };
+
+/** ひとりで遊ぶページの AI の影。track は走り始める前に1回だけ再生して作る（ai/ghost.ts の ghostTracks） */
+export interface SoloGhostOptions {
+  art: UncleArt;
+  track: (mode: Mode) => GhostTrack | undefined;
+  /** ロビーの間に、budgetMs だけ作り進める。できあがったら true */
+  prepare?: (mode: Mode, budgetMs: number) => boolean;
+}
+
+/** ロビーで影の走りを少しずつ作るときの、1回の時間と間隔（ms）。描画のフレームを落とさない長さにする */
+const GHOST_PREPARE_SLICE_MS = 6;
+const GHOST_PREPARE_INTERVAL_MS = 40;
 
 /**
  * ロビーの「本日の種目」の札を変えるキー（docs/game.md の「操作」）。↑ ↓ は種目、← → は「おじさん」の難しさ。
@@ -184,8 +204,12 @@ export interface ScreenView {
   solo: boolean;
   /** ひとりで遊ぶとき、上の手首の札にキーの字を出すか（無いときは出す）。指で触る端末で、字の無いボタンにしたときは出さない */
   soloKeyLabels?: boolean;
-  soloRecord?: SoloRecord & { demo: boolean };
+  soloRecord?: SoloRecord & { demo: boolean; ghost?: boolean };
   soloDemo?: { timeMs: number; exhausted: boolean };
+  /** ひとりで遊ぶとき、ロビーの「AI の影と走る」の札を入れているか */
+  soloGhost?: boolean;
+  /** いまの走りに AI の影がいるとき。goalTimeMs は、影がゴールしたらそのタイム */
+  soloGhostRun?: { goalTimeMs?: number };
   room: RoomState;
   flow: Flow;
   /** 遊び方の残り秒数（切り上げ）。遊び方を出している間だけ持つ */
@@ -447,6 +471,10 @@ export class ScreenSession {
   private readonly audio: ScreenAudio;
   private readonly mock: ResultMock | undefined;
   private readonly demoRecords?: (mode: Mode) => DemoRecord | undefined;
+  private readonly ghost?: SoloGhostOptions;
+  private ghostPrepareTimer: ReturnType<typeof setTimeout> | undefined;
+  /** ロビーで作り終えたモード */
+  private readonly ghostPrepared = new Set<Mode>();
 
   constructor(
     stage: HTMLElement,
@@ -457,18 +485,22 @@ export class ScreenSession {
       solo?: boolean;
       soloKeyLabels?: boolean;
       demoRecords?: (mode: Mode) => DemoRecord | undefined;
+      /** AI の影の絵と走り。渡すと、ロビーの「AI の影と走る」を使える */
+      ghost?: SoloGhostOptions;
     } = {},
   ) {
     this.stage = stage;
     this.mock = mock;
     const solo = options.solo ?? false;
     this.demoRecords = solo ? options.demoRecords : undefined;
+    this.ghost = solo ? options.ghost : undefined;
     this.audio = audio ?? new ScreenAudioPlayer((state) => this.update({ audio: state }));
     const query = new URLSearchParams(globalThis.location?.search);
     this.view = {
       ...this.view,
       solo,
       ...(options.soloKeyLabels === false ? { soloKeyLabels: false } : {}),
+      ...(this.ghost ? { soloGhost: readSoloGhost(() => globalThis.localStorage) } : {}),
       mode: query.get("stage") === "station" ? "station" : "normal",
       debug: { enabled: !solo && debugEnabled, autoplay: false },
     };
@@ -658,6 +690,7 @@ export class ScreenSession {
     clearTimeout(this.countdownTimer);
     clearTimeout(this.supportCutTimer);
     clearTimeout(this.departureBellTimer);
+    clearTimeout(this.ghostPrepareTimer);
     this.clearAbsent();
     this.clearHeckles();
     cancelAnimationFrame(this.frame);
@@ -693,6 +726,9 @@ export class ScreenSession {
         },
         // ハードルが倒れて地面に当たる音（合成音だけ）
         onHurdleDown: () => this.audio.play("hurdle"),
+        onGhostGoal: (goalTimeMs) => {
+          if (this.view.soloGhostRun) this.update({ soloGhostRun: { goalTimeMs } });
+        },
         onPlaybackExhausted: () => {
           const { soloDemo, mode } = this.view;
           if (!soloDemo) return;
@@ -705,6 +741,7 @@ export class ScreenSession {
           this.dispatch({ type: "ended", result });
         },
         ...(usePlaceholder ? { art: PLACEHOLDER_ART } : {}),
+        ...(this.ghost ? { ghostArt: this.ghost.art } : {}),
         ...(bubbleStyle === undefined ? {} : { bubbleStyle }),
         ...(stringStyle === undefined ? {} : { stringStyle }),
         ...(slowmoStyle === undefined ? {} : { slowmoStyle }),
@@ -1121,6 +1158,44 @@ export class ScreenSession {
     return this.demoRecords?.(mode) !== undefined;
   }
 
+  /** 「AI の影と走る」の札を出すか。記録の無い種目（障害物・駅）では出さない */
+  hasGhost(mode: Mode): boolean {
+    return this.ghost !== undefined && this.hasDemo(mode);
+  }
+
+  /** ロビーの「AI の影と走る」の札を入り切りし、ブラウザに覚えておく */
+  setSoloGhost(on: boolean): void {
+    if (!this.ghost || this.view.flow.kind !== "lobby") return;
+    writeSoloGhost(() => globalThis.localStorage, on);
+    this.update({ soloGhost: on });
+  }
+
+  /** 次の走りの影。見本の間と、札を切っているときは無い */
+  private ghostTrackFor(mode: Mode, demo: boolean): GhostTrack | undefined {
+    // 物理（Rapier）を読み込んだあと、ゲームができてから作る。ロビーで作り終えていなければ、ここで残りを作る
+    if (demo || !this.view.soloGhost || !this.game) return undefined;
+    return this.ghost?.track(mode);
+  }
+
+  /**
+   * ロビーで札を入れている間に、いまの種目の影の走りを少しずつ作る。
+   * カウントダウンに入るときにまとめて作ると、遅いスマホでは0.3秒ほど止まるため
+   */
+  private prepareGhost(): void {
+    const prepare = this.ghost?.prepare;
+    const { flow, soloGhost, mode } = this.view;
+    if (!prepare || this.ghostPrepareTimer !== undefined || this.disposed) return;
+    if (!soloGhost || flow.kind !== "lobby" || !this.game || this.ghostPrepared.has(mode)) return;
+    this.ghostPrepareTimer = setTimeout(() => {
+      this.ghostPrepareTimer = undefined;
+      const current = this.view.mode;
+      if (this.view.flow.kind === "lobby" && prepare(current, GHOST_PREPARE_SLICE_MS)) {
+        this.ghostPrepared.add(current);
+      }
+      this.prepareGhost();
+    }, GHOST_PREPARE_INTERVAL_MS);
+  }
+
   watchDemo(): void {
     const record = this.demoRecords?.(this.view.mode);
     if (!record) return;
@@ -1515,7 +1590,12 @@ export class ScreenSession {
             this.keyboard?.releaseButtons();
             this.update({ soloDemo: record && { timeMs: record.timeMs, exhausted: false } });
           }
+          const ghostTrack = this.view.solo
+            ? this.ghostTrackFor(this.view.mode, record !== undefined)
+            : undefined;
+          if (this.view.solo) this.update({ soloGhostRun: ghostTrack && {} });
           if (record) this.game?.reset(this.view.mode, new RecordPlayback(record));
+          else if (ghostTrack) this.game?.reset(this.view.mode, undefined, ghostTrack);
           else this.game?.reset(this.view.mode);
           const kind = next.countdownKind;
           const { durationMs } = COUNTDOWNS[kind];
@@ -1582,7 +1662,7 @@ export class ScreenSession {
         this.keyboard?.reset();
         this.game?.practice(this.view.mode);
         if (this.view.solo) {
-          this.update({ soloDemo: undefined });
+          this.update({ soloDemo: undefined, soloGhostRun: undefined });
         } else {
           this.inputUnsent = !this.sendLobby();
         }
@@ -1604,6 +1684,10 @@ export class ScreenSession {
         });
       }
       return { ...readSoloBest(storage, this.view.mode), isNew: false, demo: true };
+    }
+    // 影と走った走りは、自己ベストに残さない
+    if (this.view.soloGhostRun) {
+      return { ...readSoloBest(storage, this.view.mode), isNew: false, demo: false, ghost: true };
     }
     return { ...recordSoloResult(storage, this.view.mode, result), demo: false };
   }
@@ -1678,6 +1762,7 @@ export class ScreenSession {
     if (patch.joints && patch.joints.length !== this.view.joints.length)
       this.usage.setPhones(patch.joints.length, Date.now());
     this.view = { ...this.view, ...patch };
+    if (this.ghost) this.prepareGhost();
     const { teamName } = this.view;
     if (
       this.connection !== undefined &&

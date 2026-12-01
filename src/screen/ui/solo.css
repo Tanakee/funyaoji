@@ -255,6 +255,77 @@
   font-size: 0.875em;
 }
 
+/* AI の影の色。影の絵の藍の一色刷りと、Canvas の印（view.ts の GHOST_COLORS）とそろえる */
+:root {
+  --color-ghost: #a9b6cf;
+  --color-ghost-ink: #4a5f86;
+}
+
+/* ロビーの「AI の影と走る」の札。AI の記録の横に、四角の印を付けた小さな札で置く。入れると印を藍で塗り、✓ を白で抜く */
+.solo-ghost-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  margin-inline-start: 0.6em;
+  padding: 0 0.5em 0 0.35em;
+  border: 2px solid var(--color-ink);
+  border-radius: 5px;
+  background: var(--color-surface);
+  box-shadow: 2px 2px 0 rgb(31 58 104 / 0.25);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 0.875em;
+  line-height: 1.3;
+  /* 行の高さを変えない（縦向きで「あそびかた」の札を下へ押し出さない） */
+  margin-block: -4px;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+/* 「見本を見る」の横の札は、縦向きの低い画面だけで出す */
+.solo-actions .solo-ghost-toggle {
+  display: none;
+}
+
+.solo-ghost-toggle::before {
+  display: inline-grid;
+  place-items: center;
+  width: 1em;
+  height: 1em;
+  border: 2px solid var(--color-ink);
+  border-radius: 2px;
+  box-sizing: border-box;
+  color: var(--color-surface);
+  font-size: 0.9em;
+  line-height: 1;
+  content: "";
+}
+
+.solo-ghost-toggle[aria-checked="true"] {
+  background: var(--color-accent-soft);
+}
+
+.solo-ghost-toggle[aria-checked="true"]::before {
+  background: var(--color-ink);
+  content: "✓";
+}
+
+/* AI がゴールしたことは、短く出して消す */
+.solo-ghost-goal {
+  animation: solo-ghost-goal 2.4s forwards;
+}
+
+@keyframes solo-ghost-goal {
+  0%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+
 .solo-new-record {
   display: inline-block;
   margin-inline-start: 6px;
@@ -535,6 +606,29 @@
     border-radius: 3px;
     background: linear-gradient(var(--color-ink), var(--color-ink)) 0 0 /
       calc(var(--progress, 0) * 100%) 100% no-repeat rgb(31 58 104 / 0.25);
+  }
+  /* 道のりの AI の印。自分の丸印の奥に、小さく出す */
+  .solo-hud-route b {
+    position: absolute;
+    bottom: 50%;
+    left: calc(var(--ai-progress, 0) * 100%);
+    padding-bottom: 7px;
+    color: var(--color-ghost-ink);
+    font-size: 10px;
+    transform: translateX(-50%);
+  }
+  .solo-hud-route b::after {
+    position: absolute;
+    bottom: -5px;
+    left: 50%;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--color-ghost-ink);
+    border-radius: 50%;
+    background: var(--color-ghost);
+    content: "";
+    transform: translateX(-50%);
+    box-sizing: border-box;
   }
   .solo-hud-route i::after {
     position: absolute;
@@ -1175,6 +1269,17 @@
   }
   .solo-lobby .solo-scores dl div + div {
     border: 0;
+  }
+  /* 「AI の影と走る」の札は、1行に入らないので「見本を見る」の横に移し、そこに入らない「みんなで遊ぶ」を省く */
+  .solo-lobby .solo-scores .solo-ghost-toggle,
+  .solo-lobby .solo-actions:has(.solo-ghost-toggle) a {
+    display: none;
+  }
+  .solo-lobby .solo-actions .solo-ghost-toggle {
+    display: inline-flex;
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.6;
   }
   :is(.solo-lobby, .solo-result) .solo-actions {
     gap: 2px 14px;
