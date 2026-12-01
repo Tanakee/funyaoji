@@ -1302,12 +1302,16 @@ function queueReason(phase: PhaseMessage | undefined): QueuedMessage["reason"] {
 /** ログに書く、接続の役割と関節 */
 function socketFields(ws: WebSocket): {
   role?: Attachment["role"];
+  pending?: true;
   joint?: Joint;
   kind?: PhoneKind;
 } {
   const attachment = ws.deserializeAttachment() as Attachment | null;
   if (attachment === null) return {};
-  if (attachment.role === "screen") return { role: "screen" };
+  // 照合待ちの接続を、本物のスクリーンの切断と読み違えないように
+  if (attachment.role === "screen") {
+    return attachment.pending ? { role: "screen", pending: true } : { role: "screen" };
+  }
   return attachment.joint !== undefined
     ? { role: "phone", joint: attachment.joint }
     : { role: "phone", kind: attachment.queuedAt !== undefined ? "queued" : "spectator" };
