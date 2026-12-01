@@ -39,6 +39,7 @@ export class Client {
     clientId?: string,
     spectator = false,
     ip: string = crypto.randomUUID(),
+    screenToken?: string,
   ) {
     const url = new URL(`/api/rooms/${roomCode}/ws`, serverUrl);
     if (role !== undefined) url.searchParams.set("role", role);
@@ -61,10 +62,19 @@ export class Client {
     });
     // 開発サーバーでつながらなかったときは、error だけが届き、close は届かない
     this.opened = new Promise((resolve) => {
-      this.ws.addEventListener("open", () => resolve(true));
+      this.ws.addEventListener("open", () => {
+        if (screenToken !== undefined) {
+          this.ws.send(JSON.stringify({ type: "auth", token: screenToken }));
+        }
+        resolve(true);
+      });
       this.ws.addEventListener("error", () => resolve(false));
       this.ws.addEventListener("close", () => resolve(false));
     });
+  }
+
+  static screen(roomCode: string, screenToken: string): Client {
+    return new Client(roomCode, "screen", undefined, false, undefined, screenToken);
   }
 
   /** 次のメッセージ。届いていなければ待つ */
@@ -114,10 +124,11 @@ export class Client {
  */
 export async function fillRoom(
   roomCode: string,
+  screenToken: string,
   clientIds: (string | undefined)[] = [],
   phoneCount = 4,
 ): Promise<{ screen: Client; phones: Client[] }> {
-  const screen = new Client(roomCode, "screen");
+  const screen = Client.screen(roomCode, screenToken);
   await screen.next();
   const phones: Client[] = [];
   for (let i = 0; i < phoneCount; i++) {

@@ -22,8 +22,8 @@ async function createRoom(clientIds: string[] = [], phoneCount = 4) {
     headers: { "cf-connecting-ip": crypto.randomUUID() },
   });
   expect(response.status).toBe(200);
-  const { roomCode } = (await response.json()) as CreateRoomResponse;
-  return { roomCode, ...(await fillRoom(roomCode, clientIds, phoneCount)) };
+  const room = (await response.json()) as CreateRoomResponse;
+  return { ...room, ...(await fillRoom(room.roomCode, room.screenToken, clientIds, phoneCount)) };
 }
 
 function send(screen: Client, message: ScreenToServerMessage): Promise<void> {
@@ -226,13 +226,13 @@ describe("ルーム経由のランキング保存と GET /api/rankings", () => {
   });
 
   test("返事を受け取る前にスクリーンがつなぎ直しても、結果のあいだは返事を送り直す", async () => {
-    const { roomCode, screen, phones } = await createRoom();
+    const { roomCode, screenToken, screen, phones } = await createRoom();
     const teamName = crypto.randomUUID().slice(0, 8);
     await send(screen, { type: "team-name", name: teamName });
     await startAndWait(screen, phones[0]!);
     await goal(screen, 1);
     expect(await screen.next()).toMatchObject({ type: "ranking-saved", timeMs: 1 });
-    const reconnected = new Client(roomCode, "screen");
+    const reconnected = Client.screen(roomCode, screenToken);
     expect(await reconnected.next()).toMatchObject({ type: "room", joints: JOINTS });
     expect(await reconnected.next()).toMatchObject({ type: "phase", phase: "result" });
     expect(await reconnected.next()).toMatchObject({

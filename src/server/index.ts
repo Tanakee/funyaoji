@@ -71,8 +71,9 @@ app.post("/api/rooms", async (c) => {
   if (rejected) return rejected;
   for (let i = 0; i < CREATE_ROOM_ATTEMPTS; i++) {
     const roomCode = generateRoomCode();
-    if (await getRoom(c, roomCode).create(roomCode)) {
-      return c.json<CreateRoomResponse>({ roomCode });
+    const screenToken = await getRoom(c, roomCode).create(roomCode);
+    if (screenToken !== undefined) {
+      return c.json<CreateRoomResponse>({ roomCode, screenToken });
     }
   }
   return c.text("ルームを作れませんでした", 503);

@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import {
+  AuthMessage,
   HEARTBEAT,
   ROOM_CLOSED_CODE,
   LEFT_CODE,
@@ -43,7 +44,7 @@ import { RECONNECT_GRACE_MS } from "../shared/room.ts";
  * departed は、切断を処理した、抜けるを受け付けた、または置き換えた接続のとき true
  */
 type Attachment = { connectedAt: number; departed?: true } & (
-  | { role: "screen"; ip?: string }
+  | { role: "screen"; ip?: string; pending?: true }
   | ({ role: "phone"; clientId?: string } & (
       | { joint: Joint; queuedAt?: undefined; spectator?: undefined }
       | { joint?: undefined; queuedAt: number; spectator?: undefined }
@@ -97,6 +98,8 @@ const CLIENT_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 
 /** ストレージのキー。休止から戻っても残るように、メモリではなくストレージに置く */
 const ROOM_CODE_KEY = "roomCode";
+/** スクリーンのトークンの SHA-256。無いのは、トークンを入れる前に作ったルーム */
+const SCREEN_TOKEN_HASH_KEY = "screenTokenHash";
 /** 閉じたコードは再利用しない。休止から戻っても新しい参加を断る。 */
 const CLOSED_KEY = "closed";
 /** スクリーンから最後に受信した phase */
@@ -121,6 +124,11 @@ const RESERVATIONS_KEY = "reservations";
 /** 参加列の位置の予約（QueueReservation[]）。期限を過ぎたものは、読むときに消す */
 const QUEUE_RESERVATIONS_KEY = "queueReservations";
 
+// ブラウザと Worker で型検査を共有しているため、Workers 固有のメソッドの型を補う
+const workerSubtleCrypto = crypto.subtle as SubtleCrypto & {
+  timingSafeEqual(a: ArrayBuffer, b: ArrayBuffer): boolean;
+};
+
 /** ルームごとに1つ。WebSocket の接続を持ち、スマホとスクリーンの間でメッセージを中継する */
 export class Room extends DurableObject<Env> {
   /**
@@ -139,14 +147,23 @@ export class Room extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT, HEARTBEAT));
   }
 
-  /** ルームを作る。同じコードのルームがすでにあれば false */
-  async create(roomCode: string): Promise<boolean> {
-    if ((await this.ctx.storage.get<string>(ROOM_CODE_KEY)) !== undefined) return false;
-    await this.ctx.storage.put(ROOM_CODE_KEY, roomCode);
+  /** ルームを作り、スクリーンのトークンを返す。同じコードのルームがすでにあれば undefined */
+  async create(roomCode: string): Promise<string | undefined> {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    const screenToken = btoa(String.fromCharCode(...bytes))
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replace(/=+$/, "");
+    const screenTokenHash = await hashScreenToken(screenToken);
+    if ((await this.ctx.storage.get<string>(ROOM_CODE_KEY)) !== undefined) return undefined;
+    await this.ctx.storage.put({
+      [ROOM_CODE_KEY]: roomCode,
+      [SCREEN_TOKEN_HASH_KEY]: screenTokenHash,
+    });
     this.log({ event: "created" });
     // 誰も接続しないまま放っておかれたルームも消す
     await this.scheduleDeletion(Date.now());
-    return true;
+    return screenToken;
   }
 
   /** 参加枠を取らず、終了していないルームかを調べる */
@@ -165,28 +182,30 @@ export class Room extends DurableObject<Env> {
     }
     const { 0: client, 1: server } = new WebSocketPair();
     const roomCode = await this.ctx.storage.get<string>(ROOM_CODE_KEY);
-    const [storedPhase, countdownEndsAt, howto, teamName, rankingReply] = await Promise.all([
-      this.ctx.storage.get<StoredPhase>(PHASE_KEY),
-      role === "phone" ? this.ctx.storage.get<number>(COUNTDOWN_ENDS_AT_KEY) : undefined,
-      role === "phone" ? this.ctx.storage.get<HowtoMessage>(HOWTO_KEY) : undefined,
-      role === "phone" ? this.ctx.storage.get<TeamNameMessage>(TEAM_NAME_KEY) : undefined,
-      role === "screen" ? this.ctx.storage.get<RankingReply>(RANKING_REPLY_KEY) : undefined,
-    ]);
-    const phase = upgradeStoredPhase(storedPhase);
-
-    // 断るのは no-room だけ。戻ってきたスマホには関節を返し、ほかのスマホは参加列に並べてから、来た順に席を渡す
     if (roomCode === undefined || (await this.ctx.storage.get<boolean>(CLOSED_KEY))) {
+      server.accept();
       this.reject(server, "no-room");
     } else if (role === "screen") {
-      this.acceptScreen(
-        server,
-        roomCode,
-        phase,
-        request.headers.get("cf-connecting-ip") ?? "unknown",
-        rankingReply,
-      );
+      const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
+      const hash = await this.ctx.storage.get<ArrayBuffer>(SCREEN_TOKEN_HASH_KEY);
+      this.ctx.acceptWebSocket(server, ["screen"]);
+      server.serializeAttachment({
+        role: "screen",
+        pending: true,
+        connectedAt: Date.now(),
+        ip,
+      } satisfies ScreenAttachment);
+      // 変更前のルームでは、古い画面もつなぎ直せるようにする
+      if (hash === undefined) await this.activateScreen(server, roomCode, ip);
       await this.cancelDeletion();
     } else {
+      const [storedPhase, countdownEndsAt, howto, teamName] = await Promise.all([
+        this.ctx.storage.get<StoredPhase>(PHASE_KEY),
+        this.ctx.storage.get<number>(COUNTDOWN_ENDS_AT_KEY),
+        this.ctx.storage.get<HowtoMessage>(HOWTO_KEY),
+        this.ctx.storage.get<TeamNameMessage>(TEAM_NAME_KEY),
+      ]);
+      const phase = upgradeStoredPhase(storedPhase);
       const clientId = parseClientId(params.get("client"));
       const now = Date.now();
       const reservations = await this.liveReservations(now);
@@ -509,7 +528,6 @@ export class Room extends DurableObject<Env> {
     // 形の違うメッセージでも、届いたなら接続は生きている
     this.lastMessageAt.set(ws, Date.now());
     if (isDeparted(ws)) return;
-    // 送信元が送れないメッセージ・形の違うメッセージは、何も返さずに捨てる
     const attachment = ws.deserializeAttachment() as Attachment | null;
     // 閉じかけの接続から届いたものは捨てる。置き換えた古いスクリーンが新しいスクリーンの状態を上書きしたり、
     // タイムアウトで関節を空けたスマホの入力が、その関節に入った別のスマホの入力と重なったりしないように。
@@ -530,8 +548,37 @@ export class Room extends DurableObject<Env> {
     } else if (attachment?.role === "phone") {
       await this.receiveFromSpectator(ws, message);
     } else if (attachment?.role === "screen") {
-      await this.receiveFromScreen(attachment, message);
+      if (attachment.pending) await this.authenticateScreen(ws, attachment, message);
+      else await this.receiveFromScreen(attachment, message);
     }
+  }
+
+  private authenticateScreen(
+    ws: WebSocket,
+    attachment: ScreenAttachment,
+    message: string | ArrayBuffer,
+  ): Promise<void> {
+    // ハッシュの計算中に、同じ接続の次のメッセージが処理されないようにする
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const auth = parseMessage(AuthMessage, message);
+      if (auth !== undefined) {
+        const [hash, roomCode, providedHash] = await Promise.all([
+          this.ctx.storage.get<ArrayBuffer>(SCREEN_TOKEN_HASH_KEY),
+          this.ctx.storage.get<string>(ROOM_CODE_KEY),
+          hashScreenToken(auth.token),
+        ]);
+        if (
+          roomCode !== undefined &&
+          hash !== undefined &&
+          workerSubtleCrypto.timingSafeEqual(hash, providedHash)
+        ) {
+          await this.activateScreen(ws, roomCode, attachment.ip);
+          return;
+        }
+      }
+      this.reject(ws, "not-owner");
+      await this.handleClose(ws);
+    });
   }
 
   private async receiveFromPhone(
@@ -714,6 +761,7 @@ export class Room extends DurableObject<Env> {
         if (target !== undefined) send(target, received);
         break;
       }
+      case "auth":
       case "heartbeat":
         break;
     }
@@ -848,8 +896,9 @@ export class Room extends DurableObject<Env> {
       ]);
       await this.ctx.storage.deleteAlarm();
       for (const ws of this.ctx.getWebSockets()) {
+        const attachment = ws.deserializeAttachment() as Attachment | null;
         markDeparted(ws);
-        send(ws, { type: "room-closed" });
+        if (attachment?.role !== "screen" || !attachment.pending) send(ws, { type: "room-closed" });
         try {
           ws.close(ROOM_CLOSED_CODE, "room-closed");
         } catch {
@@ -922,6 +971,7 @@ export class Room extends DurableObject<Env> {
 
   /**
    * ハートビートもメッセージも HEARTBEAT_TIMEOUT_MS のあいだ届いていない接続を閉じ、切断として扱う。
+   * 照合待ちのスクリーンは、ハートビートで照合の猶予が延びないよう、接続した時刻から数える。
    *
    * 最後に届いた時刻は、次の3つのうち最も新しいもの。
    * - ハートビート：ランタイムが接続ごとに覚えている。休止から戻っても残る
@@ -939,11 +989,15 @@ export class Room extends DurableObject<Env> {
     let nextCheckAt: number | undefined;
     for (const ws of this.openSockets()) {
       const attachment = ws.deserializeAttachment() as Attachment | null;
-      const lastSeenAt = Math.max(
-        this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0,
-        this.lastMessageAt.get(ws) ?? 0,
-        attachment?.connectedAt ?? 0,
-      );
+      const connectedAt = attachment?.connectedAt ?? 0;
+      const lastSeenAt =
+        attachment?.role === "screen" && attachment.pending
+          ? connectedAt
+          : Math.max(
+              this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0,
+              this.lastMessageAt.get(ws) ?? 0,
+              connectedAt,
+            );
       const expiresAt = lastSeenAt + HEARTBEAT_TIMEOUT_MS;
       if (now < expiresAt) {
         nextCheckAt = Math.min(nextCheckAt ?? expiresAt, expiresAt);
@@ -1012,25 +1066,29 @@ export class Room extends DurableObject<Env> {
     if (alarm === null || alarm > next) await this.ctx.storage.setAlarm(next);
   }
 
-  /** phase は保持している最後の phase。あれば room のあとに送り、開き直したスクリーンがルームの状態を知れるようにする */
-  private acceptScreen(
+  private async activateScreen(
     ws: WebSocket,
     roomCode: string,
-    phase: PhaseMessage | undefined,
-    ip: string,
-    rankingReply: RankingReply | undefined,
-  ): void {
-    // スクリーンは1つだけ。ページを開き直したときのために、古い接続を閉じて置き換える
+    ip: string | undefined,
+  ): Promise<void> {
+    const [storedPhase, rankingReply] = await Promise.all([
+      this.ctx.storage.get<StoredPhase>(PHASE_KEY),
+      this.ctx.storage.get<RankingReply>(RANKING_REPLY_KEY),
+    ]);
+    const phase = upgradeStoredPhase(storedPhase);
+    if (ws.readyState !== WebSocket.OPEN || isDeparted(ws)) return;
+    // 回線が切れた直後につなぎ直せるように、確かめ済みの古い接続を置き換える
     for (const old of this.ctx.getWebSockets("screen")) {
+      if (!isScreen(old)) continue;
       // 閉じかけの接続も返るので、開いているものを置き換えたときだけ書く
       if (old.readyState === WebSocket.OPEN) this.log({ event: "replaced", role: "screen" });
+      markDeparted(old);
       try {
         old.close(CLOSE_REPLACED, "replaced");
       } catch {
         // すでに閉じかけの接続は閉じられない。そのまま置き換える
       }
     }
-    this.ctx.acceptWebSocket(ws, ["screen"]);
     ws.serializeAttachment({ role: "screen", connectedAt: Date.now(), ip } satisfies Attachment);
     this.log({ event: "connected", role: "screen" });
     send(ws, this.roomMessage(roomCode));
@@ -1087,12 +1145,15 @@ export class Room extends DurableObject<Env> {
     this.broadcastRoom(roomCode);
   }
 
-  /** 受け付けずに、理由を送って閉じる */
+  /** 受け付けた接続に理由を送って閉じる */
   private reject(ws: WebSocket, reason: RejectedMessage["reason"]): void {
     this.log({ event: "rejected", reason });
-    ws.accept();
     send(ws, { type: "rejected", reason } satisfies RejectedMessage);
-    ws.close(CLOSE_REJECTED, reason);
+    try {
+      ws.close(CLOSE_REJECTED, reason);
+    } catch {
+      // トークンの照合を待つあいだに閉じた接続には送れない
+    }
   }
 
   /** 参加者が変わったことを、スクリーンと、関節を持つすべてのスマホに知らせる。列と野次専門のスマホには送らない */
@@ -1152,7 +1213,9 @@ export class Room extends DurableObject<Env> {
   }
 
   private sendToScreens(message: ServerToScreenMessage): void {
-    for (const ws of this.ctx.getWebSockets("screen")) send(ws, message);
+    for (const ws of this.ctx.getWebSockets("screen")) {
+      if (isScreen(ws)) send(ws, message);
+    }
   }
 
   private sendToPhones(message: ServerToPhoneMessage): void {
@@ -1196,7 +1259,12 @@ function phoneKind(ws: WebSocket): PhoneKind {
 }
 
 function isScreen(ws: WebSocket): boolean {
-  return (ws.deserializeAttachment() as Attachment | null)?.role === "screen";
+  const attachment = ws.deserializeAttachment() as Attachment | null;
+  return attachment?.role === "screen" && !attachment.pending && !attachment.departed;
+}
+
+function hashScreenToken(token: string): Promise<ArrayBuffer> {
+  return crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
 }
 
 /** 参加列に並んでいるスマホの接続か */

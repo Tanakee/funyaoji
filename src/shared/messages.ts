@@ -19,12 +19,20 @@ export const JoinedMessage = v.object({
 });
 export type JoinedMessage = v.InferOutput<typeof JoinedMessage>;
 
-/** 断られた。断るのはルームが無いときだけ。満員とプレイ中は、断らずに参加列に並べる（queued） */
+/** 断られた。no-room はルームが無い。not-owner はスクリーンのトークンが合わない（スマホには送らない） */
 export const RejectedMessage = v.object({
   type: v.literal("rejected"),
-  reason: v.picklist(["no-room"]),
+  reason: v.picklist(["no-room", "not-owner"]),
 });
 export type RejectedMessage = v.InferOutput<typeof RejectedMessage>;
+const PhoneRejectedMessage = v.object({ ...RejectedMessage.entries, reason: v.literal("no-room") });
+
+/** スクリーンが接続するたびに最初に送る、ルームを作ったときのトークン（docs/api.md の auth） */
+export const AuthMessage = v.object({
+  type: v.literal("auth"),
+  token: v.pipe(v.string(), v.minLength(1), v.maxLength(128)),
+});
+export type AuthMessage = v.InferOutput<typeof AuthMessage>;
 
 /**
  * 参加列に並べた。満員（full）かプレイ中（playing）で、席に入れなかったスマホに送る。接続はつないだまま。
@@ -221,7 +229,7 @@ export type LeftMessage = v.InferOutput<typeof LeftMessage>;
 export const ServerToPhoneMessage = v.variant("type", [
   JoinedMessage,
   RoomClosedMessage,
-  RejectedMessage,
+  PhoneRejectedMessage,
   QueuedMessage,
   SpectatingMessage,
   RoomMessage,
@@ -306,6 +314,7 @@ export const PhoneToServerMessage = v.variant("type", [
 export type PhoneToServerMessage = v.InferOutput<typeof PhoneToServerMessage>;
 
 export const ScreenToServerMessage = v.variant("type", [
+  AuthMessage,
   CloseRoomMessage,
   PhaseMessage,
   HowtoMessage,
