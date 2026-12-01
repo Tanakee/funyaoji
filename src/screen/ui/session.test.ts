@@ -3090,7 +3090,7 @@ describe("ひとりで遊ぶ", () => {
   });
 });
 
-describe("ひとりで遊ぶ：AI の影と走る", () => {
+describe("ひとりで遊ぶ：AI と走る", () => {
   const bestKey = "funyaoji:solo-best:normal";
   async function goal(timeMs: number) {
     game.onEnd({ outcome: "goal", timeMs, distanceM: 10 });
@@ -3172,7 +3172,7 @@ describe("ひとりで遊ぶ：AI の影と走る", () => {
     session.dispose();
   });
 
-  it("入れると影と走り、その走りは自己ベストに残さない。AI のゴールを知らせる", async () => {
+  it("入れると AI と走り、その走りは自己ベストに残さない。AI のゴールを知らせる", async () => {
     const records = new Map<string, string>();
     const session = await openGhost(records);
     session.setSoloGhost(true);

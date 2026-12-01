@@ -74,7 +74,7 @@ export function recordSoloResult(
 
 const GHOST_KEY = "funyaoji:solo-ghost";
 
-/** ロビーの「AI の影と走る」の札。覚えていないとき・読めないブラウザでは切った状態にする */
+/** ロビーの「AI と走る」の札。覚えていないとき・読めないブラウザでは切った状態にする */
 export function readSoloGhost(getStorage: () => Storage): boolean {
   try {
     return getStorage().getItem(GHOST_KEY) === "on";

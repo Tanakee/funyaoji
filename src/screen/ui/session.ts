@@ -234,7 +234,7 @@ export interface ScreenView {
   soloKeyLabels?: boolean;
   soloRecord?: SoloRecord & { demo: boolean; ghost?: boolean };
   soloDemo?: { timeMs: number; exhausted: boolean };
-  /** ひとりで遊ぶとき、ロビーの「AI の影と走る」の札を入れているか */
+  /** ひとりで遊ぶとき、ロビーの「AI と走る」の札を入れているか */
   soloGhost?: boolean;
   /** いまの走りに AI の影がいるとき。goalTimeMs は、影がゴールしたらそのタイム */
   soloGhostRun?: { goalTimeMs?: number };
@@ -524,7 +524,7 @@ export class ScreenSession {
       solo?: boolean;
       soloKeyLabels?: boolean;
       demoRecords?: (mode: Mode) => DemoRecord | undefined;
-      /** AI の影の絵と走り。渡すと、ロビーの「AI の影と走る」を使える */
+      /** AI の影の絵と走り。渡すと、ロビーの「AI と走る」を使える */
       ghost?: SoloGhostOptions;
     } = {},
   ) {
@@ -1236,12 +1236,12 @@ export class ScreenSession {
     return this.demoRecords?.(mode) !== undefined;
   }
 
-  /** 「AI の影と走る」の札を出すか。記録の無い種目（障害物・駅）では出さない */
+  /** 「AI と走る」の札を出すか。記録の無い種目（障害物・駅）では出さない */
   hasGhost(mode: Mode): boolean {
     return this.ghost !== undefined && this.hasDemo(mode);
   }
 
-  /** ロビーの「AI の影と走る」の札を入り切りし、ブラウザに覚えておく */
+  /** ロビーの「AI と走る」の札を入り切りし、ブラウザに覚えておく */
   setSoloGhost(on: boolean): void {
     if (!this.ghost || this.view.flow.kind !== "lobby") return;
     writeSoloGhost(() => globalThis.localStorage, on);
@@ -1852,7 +1852,7 @@ export class ScreenSession {
       }
       return { ...readSoloBest(storage, this.view.mode), isNew: false, demo: true };
     }
-    // 影と走った走りは、自己ベストに残さない
+    // AI と走った走りは、自己ベストに残さない
     if (this.view.soloGhostRun) {
       return { ...readSoloBest(storage, this.view.mode), isNew: false, demo: false, ghost: true };
     }
