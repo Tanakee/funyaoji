@@ -8,6 +8,7 @@ import { DIFFICULTY_LABELS, difficultyOf, MODE_LABELS } from "./program.ts";
 import { QrCode } from "./QrCode.tsx";
 import { rankingRows, theoryTimeMs, type RankingRow } from "./resultRows.ts";
 import type { ScreenSession, ScreenView } from "./session.ts";
+import { ShareDialogButton } from "./ShareButton.tsx";
 
 const resultLayout = parseResultLayout(location.search);
 
@@ -91,6 +92,11 @@ export function ResultScreen({
         <button type="button" className="result-hint-lobby" onClick={() => session.backToLobby()}>
           <kbd>↑↓←→</kbd>種目を変える
         </button>
+        {result.outcome === "goal" && (
+          <ShareDialogButton
+            input={{ place: "screen", mode: view.mode, timeMs: result.timeMs, rank }}
+          />
+        )}
       </p>
       {view.debug.enabled && (
         <button

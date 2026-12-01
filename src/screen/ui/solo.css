@@ -185,6 +185,17 @@
   cursor: pointer;
 }
 
+/* X に投稿（リンク）。ほかのボタンと同じ見た目にする */
+.solo-actions .solo-share {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  background: var(--color-surface);
+  font-size: inherit;
+  text-decoration: none;
+}
+
 .solo-button[aria-pressed="true"] {
   background: var(--color-ink);
   color: var(--color-surface);
@@ -829,8 +840,18 @@
     min-height: 56px;
     font-size: 26px;
   }
+  /* 「もう一度」の下に、「種目を変える」と「X に投稿」を横に並べる */
+  .solo-result .solo-actions {
+    flex-flow: row wrap;
+    /* 3つの幅を、「もう一度」（320px まで）にそろえる */
+    padding-inline: max(16px, calc(50vw - 160px));
+  }
+  .solo-result .solo-actions .solo-primary {
+    flex-basis: 100%;
+  }
   .solo-result .solo-actions .solo-button {
-    width: min(100%, 320px);
+    flex: 1 1 0;
+    width: auto;
   }
   .solo-lobby .solo-actions {
     flex-flow: row wrap;
@@ -1163,22 +1184,26 @@
     min-height: 48px;
     font-size: 24px;
   }
-  /* 結果は、記録の見出しを省き、「もう一度」と「種目を変える」を横に並べる */
+  /* 結果は、記録の見出しを省き、「もう一度」の下に「種目を変える」と「X に投稿」を横に並べる */
   .solo-result .solo-scores h2 {
     display: none;
   }
   .solo-result .solo-actions {
-    flex-direction: row;
+    flex-flow: row wrap;
     align-items: stretch;
-    gap: 8px;
+    gap: 6px 8px;
+    padding-inline: 16px;
   }
   .solo-result .solo-actions .solo-primary {
-    flex: 1.4;
+    flex: 1 1 100%;
     width: auto;
+    max-width: none;
+    min-height: 44px;
   }
   .solo-result .solo-actions .solo-button {
-    flex: 1;
+    flex: 1 1 0;
     width: auto;
+    min-height: 36px;
     padding-inline: 4px;
   }
   .solo-result :is(.certificate, .result-record) {
