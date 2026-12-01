@@ -128,6 +128,26 @@ npx cf observability tail --worker funyaoji
 - 表の列の定義は `src/server/ranking-table.ts`
 - 同じチーム名・同じタイムの行が複数あるときは、`created_at` で見分けて1件ずつ消す
 
+ひとりで遊ぶページの記録は、同じ Durable Object の別の表（`solo_rankings`）にある。入力の記録（`solo_inputs`）も一緒に消す。
+
+1. ひとりで遊ぶページのランキングか `GET /api/solo/rankings?mode=<モード>` で、消す記録のモード・名前・タイム（ミリ秒）を控える
+2. 上の手順2〜4と同じく、Data Studio で `rankings-<シーズン>` を開く
+3. Query で、消す記録の行を `SELECT` する。`id` が1つに決まるまで絞る
+
+   ```sql
+   SELECT id, mode, name, time_ms, created_at FROM solo_rankings
+   WHERE mode = 'normal' AND name = '<控えた名前>' AND time_ms = <控えたタイム>;
+   ```
+
+4. 行が1つで、控えた記録と同じことを確かめてから、その `id` の入力の記録と記録を消す。`WHERE` を付けずに流さない
+
+   ```sql
+   DELETE FROM solo_inputs WHERE ranking_id = <手順3の id>;
+   DELETE FROM solo_rankings WHERE id = <手順3の id>;
+   ```
+
+5. 手順3の `SELECT` をもう一度流して0行になったことと、`GET /api/solo/rankings` からその記録が消えたことを確かめる
+
 ### バージョンを戻す
 
 戻せるのは、Super Administrator か Workers Platform Admin のロールを持つ人だけ。手順の詳しいところは [Rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) にある。
