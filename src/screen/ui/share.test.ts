@@ -1,24 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import {
-  canShareNatively,
-  parseShareVariant,
-  shareText,
-  shareUrl,
-  xIntentUrl,
-  type ShareInput,
-  type ShareVariant,
-} from "./share.ts";
+import { canShareNatively, shareText, shareUrl, xIntentUrl, type ShareInput } from "./share.ts";
 
-const base: ShareInput = { variant: "a", place: "screen", mode: "normal", timeMs: 11_550, rank: 3 };
+const base: ShareInput = { place: "screen", mode: "normal", timeMs: 11_550, rank: 3 };
 
-it("?share= で案を選び、無効な値は a にする", () => {
-  expect(parseShareVariant("")).toBe("a");
-  expect(parseShareVariant("?share=b")).toBe("b");
-  expect(parseShareVariant("?share=c")).toBe("c");
-  expect(parseShareVariant("?share=z")).toBe("a");
-});
-
-it("案 a は、モード・タイム・順位と誘いを書く", () => {
+it("モード・タイム・順位と誘いを書く", () => {
   expect(shareText(base)).toBe(
     "4人でおじさんを操って「10m走・ノーマル」を11.55秒で走りぬきました！（ランキング3位）\nあなたは何秒で走らせられる？ #ふにゃおじ",
   );
@@ -27,27 +12,10 @@ it("案 a は、モード・タイム・順位と誘いを書く", () => {
   );
 });
 
-it("案 b は、AI の記録と比べる。AI の記録が無い種目は案 a と同じ", () => {
-  expect(shareText({ ...base, variant: "b" })).toContain("AI まであと4.75秒。");
-  expect(shareText({ ...base, variant: "b", timeMs: 6000 })).toContain("AI に勝ちました！");
-  expect(shareText({ ...base, variant: "b", mode: "obstacle" })).toBe(
-    shareText({ ...base, mode: "obstacle" }),
-  );
-});
-
-it("案 c は、糸を引いたのが誰かを書く", () => {
-  expect(shareText({ ...base, variant: "c" })).toContain("糸を引いたのは4人のスマホ。");
-  expect(shareText({ ...base, variant: "c", place: "solo" })).toContain(
-    "糸を引いたのはひとりの指。",
-  );
-});
-
-it("どの案も、全角を2字、URL を23字と数えても X の上限（280）に収まる", () => {
-  for (const variant of ["a", "b", "c"] as ShareVariant[]) {
-    for (const mode of ["normal", "hard", "obstacle", "station"] as const) {
-      const text = shareText({ ...base, variant, mode, rank: 999 });
-      expect(text.length * 2 + 1 + 23).toBeLessThanOrEqual(280);
-    }
+it("全角を2字、URL を23字と数えても X の上限（280）に収まる", () => {
+  for (const mode of ["normal", "hard", "obstacle", "station"] as const) {
+    const text = shareText({ ...base, mode, rank: 999 });
+    expect(text.length * 2 + 1 + 23).toBeLessThanOrEqual(280);
   }
 });
 

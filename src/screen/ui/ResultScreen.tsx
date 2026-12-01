@@ -8,7 +8,7 @@ import { DIFFICULTY_LABELS, difficultyOf, MODE_LABELS } from "./program.ts";
 import { QrCode } from "./QrCode.tsx";
 import { rankingRows, theoryTimeMs, type RankingRow } from "./resultRows.ts";
 import type { ScreenSession, ScreenView } from "./session.ts";
-import { ShareDialogButton, shareInput } from "./ShareButton.tsx";
+import { ShareDialogButton } from "./ShareButton.tsx";
 
 const resultLayout = parseResultLayout(location.search);
 
@@ -94,7 +94,7 @@ export function ResultScreen({
         </button>
         {result.outcome === "goal" && (
           <ShareDialogButton
-            input={shareInput({ place: "screen", mode: view.mode, timeMs: result.timeMs, rank })}
+            input={{ place: "screen", mode: view.mode, timeMs: result.timeMs, rank }}
           />
         )}
       </p>

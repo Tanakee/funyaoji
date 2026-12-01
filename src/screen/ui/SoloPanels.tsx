@@ -7,7 +7,7 @@ import { EventBoard } from "./Lobby.tsx";
 import { Certificate, Record } from "./ResultScreen.tsx";
 import { theoryTimeMs } from "./resultRows.ts";
 import type { ScreenSession, ScreenView } from "./session.ts";
-import { ShareLink, shareInput } from "./ShareButton.tsx";
+import { ShareLink } from "./ShareButton.tsx";
 import { readSoloBest, soloBestOf, type SoloBest } from "./soloBest.ts";
 import { PHONE_LAYOUT_QUERY, TOUCH_QUERY, useMediaQuery, type SoloDemoResult } from "./soloPad.ts";
 
@@ -249,7 +249,7 @@ export function SoloResult({
         {result.outcome === "goal" && !soloDemo && (
           <ShareLink
             className="solo-button solo-share"
-            input={shareInput({ place: "solo", mode: view.mode, timeMs: result.timeMs, rank })}
+            input={{ place: "solo", mode: view.mode, timeMs: result.timeMs, rank }}
           />
         )}
       </div>

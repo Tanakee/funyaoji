@@ -1,22 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { QrCode } from "./QrCode.tsx";
-import {
-  canShareNatively,
-  parseShareVariant,
-  shareText,
-  shareUrl,
-  xIntentUrl,
-  type ShareInput,
-} from "./share.ts";
+import { canShareNatively, shareText, shareUrl, xIntentUrl, type ShareInput } from "./share.ts";
 import { TOUCH_QUERY, useMediaQuery } from "./soloPad.ts";
-
-const shareVariant = parseShareVariant(location.search);
-
-/** 結果の画面から投稿するときの入力。投稿の文の案は URL の `?share=` で決まる */
-export function shareInput(input: Omit<ShareInput, "variant">): ShareInput {
-  return { ...input, variant: shareVariant };
-}
 
 /**
  * X に投稿するリンク。指で触る端末では端末の共有の画面（Web Share API）を開き、使えないときと PC では、
