@@ -1,16 +1,19 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { fetchSoloRankings } from "../../net/api.ts";
 import { JOINT_DISPLAY, SEATS } from "../../shared/joints.ts";
-import type { Mode, PlayResult } from "../../shared/messages.ts";
+import { MODES, type Mode, type PlayResult } from "../../shared/messages.ts";
 import { UncleFigure } from "../../shared/uncle-figure/UncleFigure.tsx";
 import { formatTime } from "../game/format.ts";
 import { KEYBOARD_KEYS } from "../game/keyboard.ts";
 import { EventBoard } from "./Lobby.tsx";
-import { Certificate, Record } from "./ResultScreen.tsx";
-import { theoryTimeMs } from "./resultRows.ts";
+import { Certificate, RankingLine, Record } from "./ResultScreen.tsx";
+import { MODE_LABELS } from "./program.ts";
+import { rankingRows, theoryTimeMs } from "./resultRows.ts";
 import type { ScreenSession, ScreenView } from "./session.ts";
 import { ShareLink } from "./ShareButton.tsx";
 import { readSoloBest, soloBestOf, type SoloBest } from "./soloBest.ts";
 import { PHONE_LAYOUT_QUERY, TOUCH_QUERY, useMediaQuery, type SoloDemoResult } from "./soloPad.ts";
+import { forgetSoloEntry, readSoloEntry } from "./soloRanking.ts";
 
 function formatBest(best: SoloBest | undefined): string {
   if (!best) return "まだありません";
@@ -25,6 +28,7 @@ function SoloScores({
   result,
   record,
   demo,
+  nameField,
   children,
 }: {
   mode: Mode;
@@ -32,6 +36,7 @@ function SoloScores({
   result?: PlayResult;
   record?: ScreenView["soloRecord"];
   demo?: ScreenView["soloDemo"];
+  nameField?: ReactNode;
   /** AI の記録の横に添えるもの（ロビーの「影と走る」の札） */
   children?: ReactNode;
 }) {
@@ -42,6 +47,7 @@ function SoloScores({
   return (
     <section className="solo-card solo-scores">
       {result && <h2>記録</h2>}
+      {nameField}
       <dl>
         {result && (
           <div>
@@ -137,8 +143,144 @@ function PadGuide({ letters }: { letters: boolean }) {
   );
 }
 
+function SoloNameField({ session, view }: { session: ScreenSession; view: ScreenView }) {
+  return (
+    <div className="solo-name">
+      <label>
+        名前
+        <input
+          type="text"
+          value={view.soloNameInput}
+          placeholder="入れるとランキングに載る"
+          aria-invalid={Boolean(view.soloNameError)}
+          aria-describedby={view.soloNameError ? "solo-name-error" : undefined}
+          onChange={(event) => session.setSoloName(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (
+              event.key === "Enter" &&
+              !event.nativeEvent.isComposing &&
+              event.nativeEvent.keyCode !== 229
+            ) {
+              event.preventDefault();
+              event.currentTarget.blur();
+            }
+          }}
+        />
+      </label>
+      {view.soloNameError && <p id="solo-name-error">{view.soloNameError}</p>}
+    </div>
+  );
+}
+
+function SoloRanking({
+  mode,
+  ranking,
+  note,
+}: {
+  mode: Mode;
+  ranking: ScreenView["ranking"];
+  note?: string;
+}) {
+  const rows =
+    ranking.status === "ready"
+      ? rankingRows({ ...ranking, aiTimeMs: theoryTimeMs(mode), limit: 10 })
+      : [];
+  return (
+    <section className="solo-card solo-ranking" aria-label="ランキング">
+      <h2 className="result-board-title">
+        ランキング <small>{MODE_LABELS[mode]}</small>
+      </h2>
+      {note && <p className="result-board-note">{note}</p>}
+      {ranking.status === "loading" && <p className="result-board-note">記録を集計中…</p>}
+      {ranking.status === "failed" && <p className="result-board-note">記録を読めませんでした</p>}
+      {ranking.status === "ready" && ranking.rankings.length === 0 && (
+        <p className="result-board-note">まだ記録がありません</p>
+      )}
+      {rows.length > 0 && (
+        <ol
+          className="result-board-rows"
+          tabIndex={0}
+          aria-label="順位"
+          onKeyDown={(event) => {
+            // フォーカス中も上下キーで順位をスクロールできるようにする
+            if (event.key === "ArrowUp" || event.key === "ArrowDown") event.stopPropagation();
+          }}
+        >
+          {rows.map((row, index) => (
+            <RankingLine key={index} row={row} />
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function KeyboardGuide() {
+  return (
+    <section className="solo-card solo-guide">
+      <h2>あそびかた</h2>
+      <div className="solo-guide-body">
+        <UncleFigure pose="standing" />
+        <ul>
+          {SEATS.map((joint) => {
+            const { name, color, textOnColor } = JOINT_DISPLAY[joint];
+            return (
+              <li key={joint}>
+                <kbd style={{ backgroundColor: color, color: textOnColor }}>
+                  {KEYBOARD_KEYS[joint].label}
+                </kbd>
+                <span>
+                  {name}
+                  <small>{joint.endsWith("Hip") ? "押すと前に振る" : "押すと曲げる"}</small>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <p>スマホやタブレットは、画面の下の左右の角のボタンを親指で押す</p>
+    </section>
+  );
+}
+
+const RANKING_LOADING = { status: "loading" } as const;
+
+function useLobbyRanking(mode: Mode, entryId: number | undefined): ScreenView["ranking"] {
+  const [loaded, setLoaded] = useState<{
+    mode: Mode;
+    entryId: number | undefined;
+    ranking: ScreenView["ranking"];
+  }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const update = (ranking: ScreenView["ranking"]) => {
+      if (!signal.aborted) setLoaded({ mode, entryId, ranking });
+    };
+    void fetchSoloRankings(mode, entryId, signal).then(
+      ({ rankings, entry }) => {
+        // 覚えていた記録が、件数の上限で消えたかシーズンが変わって無くなっていたら忘れる。次に保存した記録を覚え直す
+        if (entryId !== undefined && entry === undefined && !signal.aborted) {
+          forgetSoloEntry(() => localStorage, mode, entryId);
+        }
+        update({ status: "ready", rankings, entry });
+      },
+      () => update({ status: "failed" }),
+    );
+    return () => controller.abort();
+  }, [mode, entryId]);
+  return loaded?.mode === mode && loaded.entryId === entryId ? loaded.ranking : RANKING_LOADING;
+}
+
 export function SoloLobby({ session, view }: { session: ScreenSession; view: ScreenView }) {
-  const { best } = readSoloBest(() => localStorage, view.mode);
+  const { mode } = view;
+  const { best } = readSoloBest(() => localStorage, mode);
+  const entryId = readSoloEntry(() => localStorage, mode)?.id;
+  const [tab, setTab] = useState<"guide" | "ranking">(() => {
+    const hasEntry = MODES.some((mode) => readSoloEntry(() => localStorage, mode) !== undefined);
+    return view.soloName || hasEntry ? "ranking" : "guide";
+  });
+  const ranking = useLobbyRanking(mode, entryId);
   const phone = useMediaQuery(PHONE_LAYOUT_QUERY);
   const touch = useMediaQuery(TOUCH_QUERY);
   return (
@@ -149,39 +291,33 @@ export function SoloLobby({ session, view }: { session: ScreenSession; view: Scr
       </header>
       <div className="solo-program">
         <EventBoard session={session} view={view} />
-        <SoloScores mode={view.mode} best={best}>
-          {session.hasGhost(view.mode) && (
+        <SoloScores
+          mode={mode}
+          best={best}
+          nameField={<SoloNameField session={session} view={view} />}
+        >
+          {session.hasGhost(mode) && (
             <GhostToggle on={view.soloGhost ?? false} onChange={(on) => session.setSoloGhost(on)} />
           )}
         </SoloScores>
       </div>
-      {phone ? (
-        <PadGuide letters={!touch} />
-      ) : (
-        <section className="solo-card solo-guide">
-          <h2>あそびかた</h2>
-          <div className="solo-guide-body">
-            <UncleFigure pose="standing" />
-            <ul>
-              {SEATS.map((joint) => {
-                const { name, color, textOnColor } = JOINT_DISPLAY[joint];
-                return (
-                  <li key={joint}>
-                    <kbd style={{ backgroundColor: color, color: textOnColor }}>
-                      {KEYBOARD_KEYS[joint].label}
-                    </kbd>
-                    <span>
-                      {name}
-                      <small>{joint.endsWith("Hip") ? "押すと前に振る" : "押すと曲げる"}</small>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-          <p>スマホやタブレットは、画面の下の左右の角のボタンを親指で押す</p>
-        </section>
-      )}
+      <div className="solo-lobby-side">
+        <div className="solo-ranking-tabs" role="group" aria-label="ロビーの表示">
+          {(["guide", "ranking"] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              aria-pressed={tab === item}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setTab(item)}
+            >
+              {item === "guide" ? "あそびかた" : "ランキング"}
+            </button>
+          ))}
+        </div>
+        {tab === "guide" && (phone ? <PadGuide letters={!touch} /> : <KeyboardGuide />)}
+        {tab === "ranking" && <SoloRanking mode={mode} ranking={ranking} />}
+      </div>
       <div className="solo-actions">
         <button
           type="button"
@@ -258,13 +394,28 @@ export function SoloResult({
           distanceM={result.distanceM}
         />
       )}
-      <SoloScores
-        mode={view.mode}
-        best={view.soloRecord?.best}
-        result={result}
-        record={view.soloRecord}
-        demo={soloDemo}
-      />
+      <div className="solo-result-side">
+        <SoloScores
+          mode={view.mode}
+          best={view.soloRecord?.best}
+          result={result}
+          record={view.soloRecord}
+          demo={soloDemo}
+        />
+        {result.outcome === "goal" && !soloDemo && (
+          <SoloRanking
+            mode={view.mode}
+            ranking={view.ranking}
+            note={
+              view.soloRankingRejected
+                ? "この走りは、ランキングに載せられませんでした"
+                : !view.soloName && !view.soloGhostRun
+                  ? "名前を入れると、ランキングに載ります"
+                  : undefined
+            }
+          />
+        )}
+      </div>
       <div className="solo-actions">
         <button
           type="button"

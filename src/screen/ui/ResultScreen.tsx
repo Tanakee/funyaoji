@@ -245,7 +245,7 @@ function Ranking({ view }: { view: ScreenView }) {
   );
 }
 
-function RankingLine({ row }: { row: RankingRow }) {
+export function RankingLine({ row }: { row: RankingRow }) {
   if (row.kind === "gap") {
     return (
       <li className="board-row board-row--gap" aria-hidden="true">

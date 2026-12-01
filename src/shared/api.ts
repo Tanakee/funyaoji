@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { InputMethod, Mode } from "./messages.ts";
+import { InputMethod, JOINTS, Mode } from "./messages.ts";
 import { RankingEntry } from "./ranking.ts";
 import { TeamName } from "./team-name.ts";
 
@@ -63,3 +63,73 @@ export type CreateRoomRejected = v.InferOutput<typeof CreateRoomRejected>;
  */
 export const TooManyRequests = v.object({ reason: v.literal("too-many-requests") });
 export type TooManyRequests = v.InferOutput<typeof TooManyRequests>;
+
+export const SOLO_INPUT_HZ = 240;
+/**
+ * 入力の記録の件数の上限。Workers の無料プランの CPU（1回10ms）で、本文を読んで検査し終えるため。
+ * 手元の Node で、6,000件の検査は約4ms。ふつうの走りは1秒に20件前後（11秒の走りで185件）
+ */
+export const SOLO_INPUT_MAX_STEPS = 6_000;
+/** ゴールの本文の上限（バイト）。1件は値によって約90バイトになる */
+export const SOLO_FINISH_MAX_BYTES = 600_000;
+const SoloInputValue = v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(1));
+const SoloEntryId = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
+
+export const SoloInputLog = v.object({
+  hz: v.literal(SOLO_INPUT_HZ),
+  joints: v.strictTuple([
+    v.literal(JOINTS[0]),
+    v.literal(JOINTS[1]),
+    v.literal(JOINTS[2]),
+    v.literal(JOINTS[3]),
+  ]),
+  steps: v.pipe(
+    v.array(
+      v.strictTuple([
+        v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+        SoloInputValue,
+        SoloInputValue,
+        SoloInputValue,
+        SoloInputValue,
+      ]),
+    ),
+    v.minLength(1),
+    v.maxLength(SOLO_INPUT_MAX_STEPS),
+  ),
+});
+export type SoloInputLog = v.InferOutput<typeof SoloInputLog>;
+
+export const FinishSoloPlayRequest = v.object({
+  name: TeamName,
+  timeMs: RankingTimeMs,
+  inputs: SoloInputLog,
+});
+export type FinishSoloPlayRequest = v.InferOutput<typeof FinishSoloPlayRequest>;
+
+export const SoloRankingEntry = v.object({ ...RankingEntry.entries, id: SoloEntryId });
+export type SoloRankingEntry = v.InferOutput<typeof SoloRankingEntry>;
+
+export const StartSoloPlayRequest = v.object({ mode: Mode });
+export type StartSoloPlayRequest = v.InferOutput<typeof StartSoloPlayRequest>;
+
+/** プレイの ID。中身はサーバーが確かめる（src/server/solo-ranking.ts の signSoloPlay） */
+export const StartSoloPlayResponse = v.object({ playId: v.pipe(v.string(), v.maxLength(200)) });
+export type StartSoloPlayResponse = v.InferOutput<typeof StartSoloPlayResponse>;
+
+export const SoloSavedResponse = v.object({
+  entry: SoloRankingEntry,
+  rankings: v.array(RankingEntry),
+});
+export type SoloSavedResponse = v.InferOutput<typeof SoloSavedResponse>;
+
+export const SoloRejectedResponse = v.object({
+  reason: v.picklist(["unknown-play", "too-fast", "time-mismatch", "invalid-inputs"]),
+});
+export type SoloRejectedResponse = v.InferOutput<typeof SoloRejectedResponse>;
+
+export const SoloRankingsResponse = v.object({
+  mode: Mode,
+  rankings: v.array(RankingEntry),
+  entry: v.optional(SoloRankingEntry),
+});
+export type SoloRankingsResponse = v.InferOutput<typeof SoloRankingsResponse>;

@@ -3,6 +3,11 @@ import {
   CreateRoomRejected,
   CreateRoomResponse,
   RankingsResponse,
+  SoloRankingsResponse,
+  SoloRejectedResponse,
+  SoloSavedResponse,
+  StartSoloPlayResponse,
+  type FinishSoloPlayRequest,
   type RankingEntry,
 } from "../shared/api.ts";
 import type { InputMethod, Mode } from "../shared/messages.ts";
@@ -51,4 +56,62 @@ export async function fetchRankings(mode: Mode, input: InputMethod): Promise<Ran
     throw new Error("/api/rankings のレスポンスの形が違います");
   }
   return result.output.rankings;
+}
+
+export async function startSoloPlay(mode: Mode, signal: AbortSignal): Promise<string | undefined> {
+  try {
+    const response = await fetch("/api/solo/plays", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode }),
+      signal,
+    });
+    if (!response.ok) return undefined;
+    const result = v.safeParse(StartSoloPlayResponse, await response.json());
+    return result.success ? result.output.playId : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+type FinishSoloPlayResult =
+  | ({ status: "saved" } & SoloSavedResponse)
+  | ({ status: "rejected" } & SoloRejectedResponse)
+  | { status: "error" };
+
+export async function finishSoloPlay(
+  playId: string,
+  body: FinishSoloPlayRequest,
+  signal?: AbortSignal,
+): Promise<FinishSoloPlayResult> {
+  try {
+    const response = await fetch(`/api/solo/plays/${encodeURIComponent(playId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    });
+    if (response.ok) {
+      const saved = v.safeParse(SoloSavedResponse, await response.json());
+      if (saved.success) return { status: "saved", ...saved.output };
+    } else if (response.status === 409) {
+      const rejected = v.safeParse(SoloRejectedResponse, await response.json());
+      if (rejected.success) return { status: "rejected", ...rejected.output };
+    }
+  } catch {
+    return { status: "error" };
+  }
+  return { status: "error" };
+}
+
+export async function fetchSoloRankings(
+  mode: Mode,
+  entryId?: number,
+  signal?: AbortSignal,
+): Promise<SoloRankingsResponse> {
+  const query = new URLSearchParams({ mode });
+  if (entryId !== undefined) query.set("entry", String(entryId));
+  const response = await fetch(`/api/solo/rankings?${query}`, { signal });
+  if (!response.ok) throw new Error(`/api/solo/rankings が ${response.status} を返しました`);
+  return v.parse(SoloRankingsResponse, await response.json());
 }

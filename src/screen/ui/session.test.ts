@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { createRoom, fetchRankings } from "../../net/api.ts";
+import {
+  createRoom,
+  fetchRankings,
+  fetchSoloRankings,
+  finishSoloPlay,
+  startSoloPlay,
+} from "../../net/api.ts";
+import type { SoloInputLog } from "../../shared/api.ts";
 import type { ConnectionState, Latency, ScreenReceived, ScreenSent } from "../../net/client.ts";
 import { BANNED_SUBSTRINGS } from "../../shared/banned-words.ts";
 import { GO_DISPLAY_MS } from "../../shared/countdown.ts";
@@ -26,6 +33,8 @@ import {
 import { SOLO_PORTRAIT_FRAMING } from "../game/camera.ts";
 
 const sent: ScreenSent[] = [];
+const soloInputs: SoloInputLog = { hz: 240, joints: [...JOINTS], steps: [[0, 0, 0, 0, 0]] };
+const soloEntry = { id: 1, rank: 1, teamName: "走者A", timeMs: 8_000, createdAt: 1 };
 /** session.ts の FINISH_MS */
 const FINISH_MS = 2_000;
 const FOUR: Joint[] = ["rightHip", "leftHip", "rightKnee", "leftKnee"];
@@ -69,6 +78,9 @@ vi.mock("../../net/api.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../net/api.ts")>()),
   createRoom: vi.fn(async () => "ABCD"),
   fetchRankings: vi.fn(),
+  fetchSoloRankings: vi.fn(),
+  finishSoloPlay: vi.fn(),
+  startSoloPlay: vi.fn(),
 }));
 vi.mock("../../net/client.ts", () => ({
   connectScreen: (roomCode: string, h: typeof handlers) => {
@@ -107,6 +119,7 @@ vi.mock("../game/index.ts", async () => {
     createGame: async (options: GameOptions) => {
       game = options;
       return {
+        inputLog: () => soloInputs,
         setSeats,
         reset,
         start() {},
@@ -142,6 +155,17 @@ beforeEach(() => {
   connections.length = 0;
   vi.mocked(createRoom).mockReset().mockResolvedValue("ABCD");
   vi.mocked(fetchRankings).mockReset().mockResolvedValue([]);
+  vi.mocked(fetchSoloRankings)
+    .mockReset()
+    .mockImplementation(async (mode) => ({ mode, rankings: [] }));
+  vi.mocked(startSoloPlay).mockReset().mockResolvedValue("play-id");
+  vi.mocked(finishSoloPlay)
+    .mockReset()
+    .mockResolvedValue({
+      status: "saved",
+      entry: soloEntry,
+      rankings: [soloEntry],
+    });
   calls.length = 0;
   resetModes.length = 0;
   reset.mockClear();
@@ -274,6 +298,7 @@ it("運営の表示を閉じたままでも定期的に保存し、ページを�
 describe("seatsOf", () => {
   const lobby: ScreenView = {
     solo: false,
+    soloNameInput: "",
     room: { status: "creating" },
     flow: { kind: "lobby" },
     howtoRemainingSec: undefined,
@@ -2638,6 +2663,90 @@ describe("ひとりで遊ぶ", () => {
           : { kind, players: [] };
       expect(JOINTS.some((joint) => keyboardDrives({ ...view, flow }, joint))).toBe(false);
     }
+    session.dispose();
+  });
+
+  it("名前を整えて保存し、GO! で取得した ID と入力をゴールの瞬間に送る", async () => {
+    const records = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => records.get(key) ?? null,
+      setItem: (key: string, value: string) => records.set(key, value),
+    });
+    const session = await openSolo();
+    session.setSoloName("あ".repeat(11));
+    expect(session.getSnapshot()).toMatchObject({ soloNameError: "名前は10文字までです" });
+    session.setSoloName("　走者Ａ");
+    expect(records.get("funyaoji:solo-name")).toBe("走者A");
+    session.start();
+    expect(startSoloPlay).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(startSoloPlay).toHaveBeenCalledWith("normal", expect.any(AbortSignal));
+    game.onEnd({ outcome: "goal", timeMs: 8_000, distanceM: 10 });
+    expect(session.getSnapshot()).toMatchObject({
+      flow: { kind: "finish" },
+      ranking: { status: "loading" },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(finishSoloPlay).toHaveBeenCalledWith("play-id", {
+      name: "走者A",
+      timeMs: 8_000,
+      inputs: soloInputs,
+    });
+    expect(JSON.parse(records.get("funyaoji:solo-entry:normal")!)).toEqual({
+      id: 1,
+      timeMs: 8_000,
+    });
+    await vi.advanceTimersByTimeAsync(FINISH_MS);
+    expect(session.getSnapshot().ranking).toMatchObject({ status: "ready", entry: soloEntry });
+    session.dispose();
+  });
+
+  it("保存の返事を待つあいだにやり直しても、保存は取り消さず自分の記録を覚え、前の順位は出さない", async () => {
+    const records = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => records.get(key) ?? null,
+      setItem: (key: string, value: string) => records.set(key, value),
+      removeItem: (key: string) => records.delete(key),
+    });
+    let reply!: (result: Awaited<ReturnType<typeof finishSoloPlay>>) => void;
+    vi.mocked(finishSoloPlay).mockReturnValueOnce(
+      new Promise((resolve) => {
+        reply = resolve;
+      }),
+    );
+    const session = await openSolo();
+    session.setSoloName("走者A");
+    session.start();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(8_000);
+    expect(finishSoloPlay).toHaveBeenCalledTimes(1);
+    session.restart();
+    reply({ status: "saved", entry: soloEntry, rankings: [soloEntry] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.getSnapshot().ranking).toEqual({ status: "idle" });
+    expect(JSON.parse(records.get("funyaoji:solo-entry:normal")!)).toEqual({
+      id: 1,
+      timeMs: 8_000,
+    });
+    session.dispose();
+  });
+
+  it("断られたゴールは、載らなかったことと上位を出す", async () => {
+    vi.mocked(finishSoloPlay).mockResolvedValueOnce({
+      status: "rejected",
+      reason: "time-mismatch",
+    });
+    vi.mocked(fetchSoloRankings).mockResolvedValueOnce({ mode: "normal", rankings: [soloEntry] });
+    const session = await openSolo();
+    session.setSoloName("走者A");
+    session.start();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(8_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.getSnapshot()).toMatchObject({
+      ranking: { status: "ready", rankings: [soloEntry] },
+      soloRankingRejected: true,
+    });
     session.dispose();
   });
 

@@ -1,4 +1,5 @@
 // スクリーンのゲーム（物理演算と描画）と、その外（React の UI・通信）のあいだの形（docs/design.md の「ディレクトリ構成」）
+import type { SoloInputLog } from "../../shared/api.ts";
 import type { Joint, Mode, PlayResult } from "../../shared/messages.ts";
 import type { GhostTrack } from "./ai/ghost.ts";
 import type { RecordPlayback } from "./ai/playback.ts";
@@ -85,6 +86,7 @@ export interface GamePerf {
 }
 
 export interface Game {
+  inputLog(): SoloInputLog | undefined;
   /** 直近1秒の描画と物理演算の計測 */
   perf(): GamePerf;
   /** 席の状態を、手・糸・部位の色に出す */

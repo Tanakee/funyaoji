@@ -4,7 +4,7 @@
 
 ## シーケンス
 
-1回のプレイのメッセージの流れ。
+4人で遊ぶときの、1回のプレイのメッセージの流れ。
 
 ```mermaid
 sequenceDiagram
@@ -56,7 +56,27 @@ sequenceDiagram
   end
 ```
 
-サーバーはルームごとに1つの Durable Object。物理演算は行わず、メッセージを中継する。ランキングは、全体で1つの別の Durable Object に保存する。保存するのはルームだけ（「ランキングへの保存」）。
+サーバーはルームごとに1つの Durable Object。物理演算は行わず、メッセージを中継する。ランキングは、全体で1つの別の Durable Object に保存する。4人で遊んだ記録は、ルームが保存する（「ランキングへの保存」）。
+
+ひとりで名前を入れて走ったときの流れ。ID の応答を待つ間も走れる。
+
+```mermaid
+sequenceDiagram
+  participant C as ひとりで遊ぶページ
+  participant W as Worker
+  participant R as ランキングの Durable Object
+  Note over C: GO!
+  C->>W: POST /api/solo/plays（mode）
+  Note over W: モード・時刻・乱数に署名する
+  W-->>C: playId
+  Note over C: ゴール
+  C->>W: POST /api/solo/plays/:playId（name・timeMs・inputs）
+  Note over W: 署名を確かめる
+  W->>R: finishSoloPlay
+  Note over R: ID を使い切り、時間と入力を確かめる
+  R-->>W: 順位と上位、または断った理由
+  W-->>C: 200 または 409
+```
 
 ## エンドポイント
 
@@ -70,6 +90,9 @@ sequenceDiagram
 | `GET /api/rooms/<ルームコード>` | スマホ | 参加前にルームの存在を確認する |
 | `GET /api/rooms/<ルームコード>/ws` | スクリーン、スマホ | WebSocket で接続する |
 | `GET /api/rankings?mode=<モード>&input=<操作方法>` | スクリーン | ランキングの上位を取得する |
+| `POST /api/solo/plays` | ひとりで遊ぶページ | プレイの ID を受け取る |
+| `POST /api/solo/plays/:playId` | ひとりで遊ぶページ | ゴールのタイムと入力を保存する |
+| `GET /api/solo/rankings?mode=<モード>&entry=<id>` | ひとりで遊ぶページ | 上位と自分の順位を取得する |
 | `GET /audio/<キー>` | スクリーン | 音のファイルを返す（[Cloudflare の注意点](cloudflare.md) の「音のファイル」） |
 
 ### GET /api/rooms/<ルームコード>
@@ -197,6 +220,45 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 - 自動ではリセットしない。発表の直前に、シーズン（Durable Object の名前）を変えて空にする（[設計](design.md) の「ランキング」）
 - 操作方法を分ける前に保存した記録は、傾き（`tilt`）の記録として扱う
 - 同じ IP から、10秒に20回を超えて呼ぶと、429 と `{ "reason": "too-many-requests" }` を返す。`Retry-After` は 10。400 で断ったものは回数に入れない。`GET /api/rooms/<ルームコード>` と WebSocket の接続とは別に数える（理由は[設計](design.md)の「読み込みと接続の回数」）
+
+### POST /api/solo/plays
+
+本文は `{ "mode": "normal" }`（`StartSoloPlayRequest`）。`mode` は `normal`・`hard`・`obstacle`・`station` のいずれか。200 で `{ "playId": "<ID>" }`（`StartSoloPlayResponse`）を返す。ID は `<モード>.<時刻（ms）>.<乱数（16進32桁）>.<署名（16進64桁）>` の形で、署名は前の3つを HMAC-SHA256 で署名したもの。鍵は、ランキングの Durable Object が初めて呼ばれたときに作って持ち、Worker は isolate ごとに1回だけ RPC（`soloPlayKey`）で読んでメモリに置く。開始では Durable Object を呼ばない。本文の形が合わなければ、400 と理由の文字列を返す。同じ IP から1分に30回までで、超えたら 429。`Retry-After` は 60。
+
+### POST /api/solo/plays/:playId
+
+本文は `FinishSoloPlayRequest`。
+
+| フィールド | 内容 |
+|---|---|
+| `name` | `TeamName` で検証する。正規化と文字数、使えない文字の決まりはチーム名と同じ |
+| `timeMs` | 物理演算で測ったタイム。整数のミリ秒に丸め、1ミリ秒〜1時間 |
+| `inputs` | `SoloInputLog`。下の例の形で、`hz` は240、`joints` は `JOINTS` の順 |
+
+```json
+{
+  "hz": 240,
+  "joints": ["rightHip", "leftHip", "rightKnee", "leftKnee"],
+  "steps": [[0, 0, 0, 0, 0], [4, 0.123456789, 0, 0.5, 0]]
+}
+```
+
+`steps` は1〜6,000件。各行は `[刻み, 右もも, 左もも, 右ひざ, 左ひざ]`。入力は0〜1の有限数で、丸めずに保存する。刻みは0から始め、前の行より大きい整数にする。その刻みから次の行の直前まで、同じ入力を物理演算に渡したことを表す。最後の刻みは `Math.ceil(timeMs / 1000 / (1 / 240))` 以下。
+
+| 状態コード | 応答 |
+|---|---|
+| 200 | `SoloSavedResponse { entry, rankings }`。保存した1件と、そのモードの上位10件。`entry` は `RankingEntry` に `id` を足したもの。`teamName` には整えた名前が入る |
+| 400 | 本文の形が合わない。理由を文字列で返す。名前の場合は `TeamName` のメッセージ |
+| 404 | `playId` の形か署名が合わない |
+| 409 | `SoloRejectedResponse { reason }`。`unknown-play`（使い切った ID か、期限を過ぎた ID）、`too-fast`（そのモードの AI の記録の半分より速い）、`time-mismatch`（時間が合わない）、`invalid-inputs`（刻みが合わない）のいずれか |
+| 413 | 本文が 600,000 バイトを超えた。`Content-Length` があれば先に、無ければ読みながら断る |
+| 429 | 同じ IP から1分に5回を超えた。4人用の保存とは別に数える。`Retry-After` は 60 |
+
+### GET /api/solo/rankings?mode=&lt;モード&gt;&entry=&lt;id&gt;
+
+200 で `SoloRankingsResponse { mode, rankings, entry? }` を返す。`rankings` は速い順の上位10件。`entry` は、ID の行が同じモードに残っているときだけ、現在の順位を付けて返す。`entry` を省いたときと、正の整数でないときは上位だけを返す。`mode` が指定の4つのいずれでもなければ 400。同じ IP から10秒に20回までで、超えたら 429。`Retry-After` は 10。
+
+3つの API は上限を超えると `TooManyRequests { reason: "too-many-requests" }` を返し、Durable Object を呼ばない。Cloudflare のロケーションごとに数える。
 
 ## メッセージ
 
@@ -638,7 +700,7 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 
 ## ランキングへの保存
 
-ランキングに保存するのはルームだけ。スクリーンが送ったゴールの `phase`（`result`）を、ルームが自分の見たプレイと突き合わせ、合えばランキングの Durable Object に保存する（[設計](design.md)の「ランキング」）。ゲームを通さずに送った記録は載らない。
+4人で遊んだ記録をランキングに保存するのはルーム。スクリーンが送ったゴールの `phase`（`result`）を、ルームが自分の見たプレイと突き合わせ、合えばランキングの Durable Object に保存する（[設計](design.md)の「ランキング」）。ゲームを通さずに送った記録は載らない。
 
 - ルームは、スクリーンからカウントダウン付きの `phase`（`playing`）を受け取ると、プレイを1つ記録する。GO! の時刻（カウントダウンの終了時刻。「phase」を参照）、モード、操作方法、関節の4つにスマホがそろっていたかを持つ。やり直しと、もう一度も、新しいプレイになる。`lobby` と、カウントダウンの無い `playing` を受け取ったら、プレイの記録を消す
 - 関節がそろっているかは、カウントダウンを受け取ったときに、関節を持つ開いた接続のスマホで数える。予約（「スマホの ID と関節の予約」）だけの関節と、参加列と野次専門のスマホは数えない。予約だけの関節は、`?debug` のキーボードで動かせるため。スクリーンも、4台がつながっているときだけ始める。プレイの途中で切れて、予約のあいだにつなぎ直したスマホは、そろっていたものとして扱う（ゴールのときには数え直さない）。カメラで遊ぶときも、スマホはつながっているので同じ
@@ -655,6 +717,15 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 - タイムが AI の記録（理論値。[ゲームの進行](game.md)の「ひとりで遊ぶ」）より速くても、載せる。そのときは、ログに出来事（`ranking-faster-than-ai`）を書く。あとで入力の記録から確かめるため
 - 断った理由と、保存した記録（モード・操作方法・タイム・順位・たった時間）は、ログに書く。チーム名は書かない
 - スクリーンとスマホ4台の通信をまねるスクリプトは止められない。ルームはタイムを測らないので、タイムを、その時間だけ待ってから送れば載る。速すぎるタイム（AI の記録よりずっと速いものも）を断る下限は置かない
+
+### ひとりで遊んだ記録
+
+- 名前を入れて自分で走るとき、GO! でプレイの ID を取りに行く。名前の無い走り、見本、AI の影と走るときは ID を取らない
+- ゴールで同じ ID と名前・タイム・入力を送る。Worker が署名を確かめ、Durable Object が、その ID を1回だけ受け付ける。受け付けた ID の乱数を、ID を出した時刻と一緒に残す。時間や刻みの検査で断ったときも ID を使い切る。タイムの上限に1分を足した時間を過ぎた ID は断り、残した乱数もゴールを受けるときに消す
+- タイムが、そのモードの AI の記録（理論値）の半分より速ければ `too-fast`。ノーマルは 3,402ms、ハードは 3,723ms 未満。AI の記録が無い障害物競走と駆け込み乗車は、ノーマルの AI の記録を使う（同じ体・物理・10m で、障害物は遅くするだけなので）。ちょうど半分は載せる。時間の辻褄より先に調べる
+- ID を発行してからゴールを受け取るまでの時間と、物理演算で測ったタイムを比べる。タイムが経過時間より2秒を超えて長いか、経過時間がタイムより5秒を超えて長ければ `time-mismatch`
+- 同じタイムは先に保存したものを上にする。モードごとに1,000件を残し、超えた記録は遅い順に入力と一緒に消す。保存時の順位が1,001位以下なら、その後の取得では自分の行を返さない
+- AI の記録より速くても、半分以上なら保存し、`solo-ranking-faster-than-ai` をログに書く
 
 ## 設計方針
 

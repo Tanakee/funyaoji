@@ -1,7 +1,7 @@
 // 表の作り直しを、Node.js の SQLite で確かめる。Durable Object の中の SQLite には、前の形の表を置けないため
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, test } from "vite-plus/test";
-import { setUpRankingTable, type RunSql } from "./ranking-table.ts";
+import { setUpRankingTable, setUpSoloTables, type RunSql } from "./ranking-table.ts";
 
 function open(): { db: DatabaseSync; run: RunSql } {
   const db = new DatabaseSync(":memory:");
@@ -62,4 +62,35 @@ describe("setUpRankingTable", () => {
       { mode: "hard", input: "tilt", team_name: "h" },
     ]);
   });
+});
+
+test("ひとり用の表と索引を用意する。2回目も記録と4人用の表が残る", () => {
+  const { db, run } = open();
+  setUpRankingTable(run);
+  setUpSoloTables(run);
+  db.exec(`
+    INSERT INTO solo_used_plays VALUES ('a', 1);
+    INSERT INTO solo_rankings VALUES (1, 'normal', '一人', 200, 2);
+    INSERT INTO solo_inputs VALUES (1, '{"steps":[]}');
+    INSERT INTO rankings (mode, team_name, time_ms, created_at) VALUES ('normal', '四人', 100, 2);
+  `);
+  setUpSoloTables(run);
+  expect(db.prepare("SELECT started_at FROM solo_used_plays WHERE nonce = 'a'").get()).toEqual({
+    started_at: 1,
+  });
+  expect(
+    db.prepare("SELECT name, inputs FROM solo_rankings JOIN solo_inputs ON id = ranking_id").get(),
+  ).toEqual({
+    name: "一人",
+    inputs: '{"steps":[]}',
+  });
+  expect(db.prepare("SELECT team_name FROM rankings").get()).toEqual({ team_name: "四人" });
+  expect(
+    db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name LIKE 'solo_%' ORDER BY name",
+      )
+      .all(),
+  ).toEqual([{ name: "solo_rankings_order" }]);
+  db.close();
 });

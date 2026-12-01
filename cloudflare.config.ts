@@ -29,6 +29,10 @@ export default defineConfig({
       GET_RATE_LIMIT: bindings.rateLimit({ namespace: "1003", simple: { limit: 20, period: 10 } }),
       // WebSocket の接続を IP ごとに10秒に60回まで。会場で野次専門のスマホがまとめてつなぎ直しても、参加中のスマホが入れるように多くする
       WS_RATE_LIMIT: bindings.rateLimit({ namespace: "1004", simple: { limit: 60, period: 10 } }),
+      SOLO_PLAY_RATE_LIMIT: bindings.rateLimit({
+        namespace: "1005",
+        simple: { limit: 30, period: 60 },
+      }),
     },
     // 呼び出しのログは切り、サーバーが console.log で書いた出来事と例外だけを残す。
     // 例外と 5xx は Workers の Issues でまとめ、Discord に知らせる（設計の「ログ」）

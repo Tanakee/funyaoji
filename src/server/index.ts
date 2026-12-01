@@ -1,6 +1,14 @@
 import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import * as v from "valibot";
 import {
+  FinishSoloPlayRequest,
+  SOLO_FINISH_MAX_BYTES,
+  StartSoloPlayRequest,
+  type SoloRankingsResponse,
+  type SoloRejectedResponse,
+  type SoloSavedResponse,
+  type StartSoloPlayResponse,
   type CreateRoomRejected,
   type CreateRoomResponse,
   type RankingsResponse,
@@ -17,6 +25,7 @@ import {
 } from "../shared/room.ts";
 
 import { RANKING_OBJECT_NAME } from "./ranking.ts";
+import { importSoloPlayKey, signSoloPlay, verifySoloPlay } from "./solo-ranking.ts";
 
 export { Ranking } from "./ranking.ts";
 export { Room } from "./room.ts";
@@ -25,6 +34,8 @@ export { RoomGate } from "./room-gate.ts";
 /** Rate Limiting の期間（秒）。cloudflare.config.ts の simple.period とそろえ、Retry-After に使う */
 const RATE_LIMIT_PERIODS = {
   ROOM_RATE_LIMIT: 60,
+  RANKING_RATE_LIMIT: 60,
+  SOLO_PLAY_RATE_LIMIT: 60,
   GET_RATE_LIMIT: 10,
   WS_RATE_LIMIT: 10,
 } as const;
@@ -111,6 +122,67 @@ app.get("/api/rankings", async (c) => {
   );
   return c.json<RankingsResponse>({ mode: mode.output, input: input.output, rankings });
 });
+
+app.post("/api/solo/plays", async (c) => {
+  const rejected = await rejectTooManyRequests(c, "SOLO_PLAY_RATE_LIMIT");
+  if (rejected) return rejected;
+  const request = v.safeParse(StartSoloPlayRequest, await c.req.json().catch(() => null));
+  if (!request.success) return c.text(request.issues[0].message, 400);
+  const playId = await signSoloPlay(await soloPlayKey(c), request.output.mode, Date.now());
+  return c.json<StartSoloPlayResponse>({ playId });
+});
+
+app.post("/api/solo/plays/:playId", bodyLimit({ maxSize: SOLO_FINISH_MAX_BYTES }), async (c) => {
+  const play = await verifySoloPlay(await soloPlayKey(c), c.req.param("playId"));
+  if (play === undefined) return c.body(null, 404);
+  const request = v.safeParse(FinishSoloPlayRequest, await c.req.json().catch(() => null), {
+    abortEarly: true,
+  });
+  if (!request.success) return c.text(request.issues[0].message, 400);
+  // 形の検査で断ったものは回数に入れない（4人で遊ぶときの保存と同じ）
+  const rejected = await rejectTooManyRequests(c, "RANKING_RATE_LIMIT", "solo");
+  if (rejected) return rejected;
+  const result = await c.executionCtx.exports.Ranking.getByName(RANKING_OBJECT_NAME).finishSoloPlay(
+    { ...request.output, play },
+  );
+  if (!result.ok) return c.json<SoloRejectedResponse>({ reason: result.reason }, 409);
+  return c.json<SoloSavedResponse>({ entry: result.entry, rankings: result.rankings });
+});
+
+app.get("/api/solo/rankings", async (c) => {
+  const mode = v.safeParse(Mode, c.req.query("mode"));
+  if (!mode.success) return c.text(`mode には ${MODES.join("・")} のどれかを指定してください`, 400);
+  const rejected = await rejectTooManyRequests(c, "GET_RATE_LIMIT", "solo-rankings");
+  if (rejected) return rejected;
+  const entry = c.req.query("entry") ?? "";
+  const id = /^\d+$/.test(entry) ? Number(entry) : 0;
+  const result = await c.executionCtx.exports.Ranking.getByName(RANKING_OBJECT_NAME).getSoloTop(
+    mode.output,
+    Number.isSafeInteger(id) && id > 0 ? id : undefined,
+  );
+  c.header("Cache-Control", "no-store");
+  return c.json<SoloRankingsResponse>({ mode: mode.output, ...result });
+});
+
+/**
+ * プレイの ID に署名する鍵。ランキングの Durable Object から isolate ごとに1回だけ読み、メモリに置く。
+ * シーズン（Durable Object の名前）が変わったら読み直す
+ */
+let soloPlayKeyCache: { name: string; key: Promise<CryptoKey> } | undefined;
+
+function soloPlayKey(c: Context<{ Bindings: Env }>): Promise<CryptoKey> {
+  if (soloPlayKeyCache?.name !== RANKING_OBJECT_NAME) {
+    const key = c.executionCtx.exports.Ranking.getByName(RANKING_OBJECT_NAME)
+      .soloPlayKey()
+      .then(importSoloPlayKey);
+    soloPlayKeyCache = { name: RANKING_OBJECT_NAME, key };
+    // 読めなかったら、次の呼び出しで読み直す
+    key.catch(() => {
+      if (soloPlayKeyCache?.key === key) soloPlayKeyCache = undefined;
+    });
+  }
+  return soloPlayKeyCache.key;
+}
 
 /** ルームの Durable Object。場所の指定は、初めて作るときだけ効く */
 function getRoom(c: Context<{ Bindings: Env }>, roomCode: string) {
