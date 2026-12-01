@@ -261,7 +261,7 @@
   --color-ghost-ink: #4a5f86;
 }
 
-/* ロビーの「AI の影と走る」の札。AI の記録の横に、四角の印を付けた小さな札で置く。入れると印を藍で塗り、✓ を白で抜く */
+/* ロビーの「AI と走る」の札。AI の記録の横に、四角の印を付けた小さな札で置く。入れると印を藍で塗り、✓ を白で抜く */
 .solo-ghost-toggle {
   display: inline-flex;
   align-items: center;
@@ -1270,7 +1270,7 @@
   .solo-lobby .solo-scores dl div + div {
     border: 0;
   }
-  /* 「AI の影と走る」の札は、1行に入らないので「見本を見る」の横に移し、そこに入らない「みんなで遊ぶ」を省く */
+  /* 「AI と走る」の札は、1行に入らないので「見本を見る」の横に移し、そこに入らない「みんなで遊ぶ」を省く */
   .solo-lobby .solo-scores .solo-ghost-toggle,
   .solo-lobby .solo-actions:has(.solo-ghost-toggle) a {
     display: none;

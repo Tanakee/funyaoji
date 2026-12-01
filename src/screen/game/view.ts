@@ -174,7 +174,7 @@ export interface View {
   /** コースの障害物（course.ts）を描き直す。障害物の無いモードは空を渡す */
   setCourse(course: readonly Block[]): void;
   setStage(stage: Stage): void;
-  /** moment は瞬間の演出の、このフレームの値（moments.ts）。ghost は AI の影と走るときだけ渡す */
+  /** moment は瞬間の演出の、このフレームの値（moments.ts）。ghost は AI と走るときだけ渡す */
   render(
     state: SimState,
     inputs: JointInputs,

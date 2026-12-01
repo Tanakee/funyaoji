@@ -113,7 +113,7 @@ export function SoloHud({ session }: { session: ScreenSession }) {
         const progress = Math.min(1, Math.max(0, hud.distanceM / GOAL_M));
         route.current.style.setProperty("--progress", String(progress));
       }
-      // AI の影と走っているときだけ、道のりに AI の印を出す
+      // AI と走っているときだけ、道のりに AI の印を出す
       if (hud && ai.current) {
         ai.current.hidden = hud.ghostDistanceM === undefined;
         const aiProgress = Math.min(1, Math.max(0, (hud.ghostDistanceM ?? 0) / GOAL_M));
