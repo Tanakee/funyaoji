@@ -1,4 +1,4 @@
-import { RANKING_TOP_COUNT, type RankingEntry } from "../../shared/api.ts";
+import { RANKING_TOP_COUNT, type RankingBoard, type RankingBoards } from "../../shared/api.ts";
 import * as v from "valibot";
 import { JOINTS, Mode, type Joint, type PlayResult } from "../../shared/messages.ts";
 import { SPEECH } from "../game/speech.ts";
@@ -9,7 +9,7 @@ export interface ResultMock {
   mode: Mode;
   teamName: string;
   joints: readonly Joint[];
-  ranking: { rankings: RankingEntry[]; entry?: RankingEntry };
+  boards: RankingBoards;
 }
 
 const GOAL_TIME_MS = 14_260;
@@ -25,6 +25,29 @@ const board = [
   { teamName: "四人五脚", timeMs: 21360 },
   { teamName: "のんびり隊", timeMs: 24010 },
 ];
+
+function mockBoard(teamName: string, rank: number, topCount: number): RankingBoard {
+  const entry = { rank, teamName, timeMs: GOAL_TIME_MS, createdAt: 0 };
+  // 順位が大きくても、上位と前後のタイムが昇順になるようにする
+  const step = Math.min(420, Math.floor((GOAL_TIME_MS - 9000) / rank));
+  const row = (position: number) =>
+    position === rank
+      ? entry
+      : {
+          rank: position,
+          teamName: board[position - 1]?.teamName ?? `チーム${position}`,
+          timeMs: GOAL_TIME_MS + (position - rank) * step,
+          createdAt: position,
+        };
+  const firstNeighbor = Math.max(1, rank - 2);
+  return {
+    rankings: Array.from({ length: topCount }, (_, index) => row(index + 1)),
+    entry,
+    around: Array.from({ length: rank + 3 - firstNeighbor }, (_, index) =>
+      row(firstNeighbor + index),
+    ),
+  };
+}
 
 export function parseResultMock(search: string): ResultMock | undefined {
   const query = new URLSearchParams(search);
@@ -42,30 +65,16 @@ export function parseResultMock(search: string): ResultMock | undefined {
     const requestedRank = Number(rankParam);
     const rank =
       /^\d+$/.test(rankParam) && requestedRank >= 1 && requestedRank <= 999 ? requestedRank : 2;
-    const entry = { rank, teamName, timeMs: GOAL_TIME_MS, createdAt: board.length + 1 };
-    // 今回のタイムが、その順位に収まるように、ほかのチームのタイムを前後に並べ直す
-    const others = board.map(({ teamName: name }, index) => {
-      const timeMs =
-        rank > RANKING_TOP_COUNT
-          ? 9840 + index * 440
-          : index < rank - 1
-            ? GOAL_TIME_MS - (rank - 1 - index) * 420
-            : GOAL_TIME_MS + (index - rank + 2) * 610;
-      return { teamName: name, timeMs, createdAt: index + 1 };
-    });
-    const ranked = rank <= RANKING_TOP_COUNT ? [...others] : others;
-    if (rank <= RANKING_TOP_COUNT) ranked.splice(rank - 1, 0, entry);
     return {
       result: { outcome, distanceM: 10, timeMs: GOAL_TIME_MS },
       speech: undefined,
       mode,
       teamName,
       joints: JOINTS,
-      ranking: {
-        rankings: ranked
-          .slice(0, RANKING_TOP_COUNT)
-          .map((row, index) => ({ ...row, rank: index + 1 })),
-        entry,
+      boards: {
+        day: mockBoard(teamName, 1, 4),
+        week: mockBoard(teamName, Math.min(rank, 6), RANKING_TOP_COUNT),
+        all: mockBoard(teamName, rank, RANKING_TOP_COUNT),
       },
     };
   }
@@ -80,6 +89,6 @@ export function parseResultMock(search: string): ResultMock | undefined {
     mode,
     teamName,
     joints: outcome === "disconnected" ? JOINTS.filter((joint) => joint !== "rightKnee") : JOINTS,
-    ranking: { rankings },
+    boards: { day: { rankings: rankings.slice(0, 4) }, week: { rankings }, all: { rankings } },
   };
 }

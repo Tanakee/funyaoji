@@ -36,6 +36,7 @@ const view = (patch: Partial<ScreenView>): ScreenView => ({
   recreation: { status: "idle" },
   speech: undefined,
   ranking: { status: "idle" },
+  rankingPeriod: "day",
   teamNameInput: "",
   teamNameError: undefined,
   teamName: undefined,

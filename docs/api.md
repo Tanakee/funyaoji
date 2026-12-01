@@ -54,7 +54,7 @@ sequenceDiagram
   S-->>P: phase（result）
   opt ゴールしたとき
     Note over S: 見たプレイと突き合わせて、ランキングに保存する
-    S-->>C: ranking-saved（順位と上位）か ranking-rejected
+    S-->>C: ranking-saved（今日・今週・全部の順位と上位）か ranking-rejected
   end
 ```
 
@@ -76,7 +76,7 @@ sequenceDiagram
   Note over W: 署名を確かめる
   W->>R: finishSoloPlay
   Note over R: ID を使い切り、時間と入力を確かめる
-  R-->>W: 順位と上位、または断った理由
+  R-->>W: 今日・今週・全部の順位と上位、または断った理由
   W-->>C: 200 または 409
 ```
 
@@ -91,10 +91,10 @@ sequenceDiagram
 | `POST /api/rooms` | スクリーン | ルームを作成する |
 | `GET /api/rooms/<ルームコード>` | スマホ | 参加前にルームの存在を確認する |
 | `GET /api/rooms/<ルームコード>/ws` | スクリーン、スマホ | WebSocket で接続する |
-| `GET /api/rankings?mode=<モード>&input=<操作方法>` | スクリーン | ランキングの上位を取得する |
+| `GET /api/rankings?mode=<モード>&input=<操作方法>&period=<期間>` | スクリーン | ランキングの上位を取得する |
 | `POST /api/solo/plays` | ひとりで遊ぶページ | プレイの ID を受け取る |
 | `POST /api/solo/plays/:playId` | ひとりで遊ぶページ | ゴールのタイムと入力を保存する |
-| `GET /api/solo/rankings?mode=<モード>&entry=<id>` | ひとりで遊ぶページ | 上位と自分の順位を取得する |
+| `GET /api/solo/rankings?mode=<モード>&period=<期間>&entry=<id>` | ひとりで遊ぶページ | 上位と自分の順位を取得する |
 | `GET /audio/<キー>` | スクリーン | 音のファイルを返す（[Cloudflare の注意点](cloudflare.md) の「音のファイル」） |
 
 ### GET /api/rooms/<ルームコード>
@@ -201,30 +201,39 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 - スマホは、つなぎ直すたびに、そのときの役で URL を作る。「参加列を抜ける」のあとは `spectator=1` を付け、「参加列に入る」のあとは付けない。切れているあいだに押しても、つなぎ直したときにその役になる
 - 1台のスマホは1つの役だけ。同じ ID で野次専門としてつなぐと、その ID のほかの接続（席・参加列・野次専門）を `4000` で置き換える。席を持つ接続を置き換えたら、その席は予約せずに空け、参加列の前から渡す。その ID の関節の予約と列の位置の予約も消す。逆に、同じ ID で野次専門でなくつなぐと、その ID の野次専門の接続を置き換える
 
-### GET /api/rankings?mode=&lt;モード&gt;&input=&lt;操作方法&gt;
+### GET /api/rankings?mode=&lt;モード&gt;&input=&lt;操作方法&gt;&period=&lt;期間&gt;
 
-ランキングの上位10件を、速い順に返す。型定義は `src/shared/api.ts` の `RankingsResponse`。`mode` が無いか `normal`・`hard`・`obstacle`・`station` でないとき、`input` が無いか `tilt`・`camera` でないときは、400 を返す。
+ランキングの上位10件を、速い順に返す。型定義は `src/shared/api.ts` の `RankingsResponse`。`mode` が無いか `normal`・`hard`・`obstacle`・`station` でないとき、`input` が無いか `tilt`・`camera` でないとき、`period` が `day`・`week`・`all` でないときは、400 を返す。`period` を省いたときは `all`。
 
 ```json
-{ "mode": "normal", "input": "tilt", "rankings": [{ "rank": 1, "teamName": "FUNYA", "timeMs": 28000, "createdAt": 1795771597510 }] }
+{ "mode": "normal", "input": "tilt", "period": "day", "rankings": [{ "rank": 1, "teamName": "FUNYA", "timeMs": 28000, "createdAt": 1795771597510 }] }
 ```
 
 | フィールド | 型 | 説明 |
 |---|---|---|
-| `rank` | `number` | 順位（1から） |
+| `rank` | `number` | その期間の順位（1から） |
 | `teamName` | `string` | 整えたあとのチーム名 |
 | `timeMs` | `number` | タイム（ミリ秒、整数） |
 | `createdAt` | `number` | 保存した時刻（Unix 時間のミリ秒） |
 
+- `period` は、`day`（今日）・`week`（今週）・`all`（全部）。日と週は日本時間で区切る。今日は 0 時から、今週は月曜の 0 時から
 - 同じタイムは、先に保存したものを上にする。順位は並べた順の番号で、同じタイムでも同じ順位にはしない
-- モードと操作方法の組ごとに1,000件まで残す。超えたら、いちばん遅いもの（同じタイムなら後に保存したもの）から消す
-- 1,000位より下は残らない。`ranking-saved` の `entry.rank` が 1001 以上の記録は、保存した直後に消えている
-- 「10m モード」のときの記録（`mode` が `10m`）は、ノーマルモード（`normal`）の記録として扱う。ランキングの Durable Object が起動したときに、保存してある `10m` を `normal` に書き換える
+- 今日・今週・全部のそれぞれで、モードと操作方法の組ごとに1,000件まで残す（下の「残す記録」）
+- 「10m モード」のときの記録（`mode` が `10m`）は、ノーマルモード（`normal`）の記録として扱う。期間の列が無い表（期間を分ける前の表）を移すときに1回だけ、保存してある `10m` を `normal` に書き換える。起動のたびには書き換えない（表を全件読むため）
 - データはプレビューと本番で分かれる（[設計](design.md) の「ランキング」）
 - 同じチーム名でも、別の記録として保存する（チームごとにまとめない）。残す件数の上限は同じく効く
 - 自動ではリセットしない。発表の直前に、シーズン（Durable Object の名前）を変えて空にする（[設計](design.md) の「ランキング」）
 - 操作方法を分ける前に保存した記録は、傾き（`tilt`）の記録として扱う
 - 同じ IP から、10秒に20回を超えて呼ぶと、429 と `{ "reason": "too-many-requests" }` を返す。`Retry-After` は 10。400 で断ったものは回数に入れない。`GET /api/rooms/<ルームコード>` と WebSocket の接続とは別に数える（理由は[設計](design.md)の「読み込みと接続の回数」）
+
+#### 残す記録
+
+4人用とひとり用で同じ決まり。理由は[設計](design.md)の「ランキング」。
+
+- 記録は、保存した日の「今日」、その週の「今週」、「全部」の3つのランキングに入る
+- それぞれのランキングは、モードと操作方法の組（ひとり用はモード）ごとに1,000件まで。超えたら、そのランキングからいちばん遅いもの（同じタイムなら後に保存したもの）を外す。ほかの2つのランキングには残る。古くて速い記録で「全部」が埋まっていても、今日の記録は「今日」と「今週」に残る
+- 3つのどれにも残っていない記録は消す。日や週が変わって、前の日・前の週のランキングにしか入っていない記録は、日が変わってから最初の保存のときにまとめて消す
+- 1,001位より下になった記録は、そのランキングに残らない。保存したときの順位は返すが、すぐに外すので、その後の取得には出ない。1,001位より下の順位は、外した記録を数えないので、実際より小さく出る
 
 ### POST /api/solo/plays
 
@@ -252,16 +261,16 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 
 | 状態コード | 応答 |
 |---|---|
-| 200 | `SoloSavedResponse { entry, rankings }`。保存した1件と、そのモードの上位10件。`entry` は `RankingEntry` に `id` を足したもの。`teamName` には整えた名前が入る |
+| 200 | `SoloSavedResponse { entry, boards }`。`entry` は保存した1件と「全部」での順位で、`RankingEntry` に `id` を足したもの。`teamName` には整えた名前が入る。`boards` は今日・今週・全部のランキング（`ranking-saved` の `boards` と同じ形） |
 | 400 | 本文の形が合わない。理由を文字列で返す。名前の場合は `TeamName` のメッセージ |
 | 404 | `playId` の形か署名が合わない |
 | 409 | `SoloRejectedResponse { reason }`。`unknown-play`（使い切った ID か、期限を過ぎた ID）、`too-fast`（そのモードの AI の記録の半分より速い）、`time-mismatch`（時間が合わない）、`invalid-inputs`（刻みが合わない）のいずれか |
 | 413 | 本文が 600,000 バイトを超えた。`Content-Length` があれば先に、無ければ読みながら断る |
 | 429 | 同じ IP から1分に5回を超えた。4人用の保存とは別に数える。`Retry-After` は 60 |
 
-### GET /api/solo/rankings?mode=&lt;モード&gt;&entry=&lt;id&gt;
+### GET /api/solo/rankings?mode=&lt;モード&gt;&period=&lt;期間&gt;&entry=&lt;id&gt;
 
-200 で `SoloRankingsResponse { mode, rankings, entry? }` を返す。`rankings` は速い順の上位10件。`entry` は、ID の行が同じモードに残っているときだけ、現在の順位を付けて返す。`entry` を省いたときと、正の整数でないときは上位だけを返す。`mode` が指定の4つのいずれでもなければ 400。同じ IP から10秒に20回までで、超えたら 429。`Retry-After` は 10。
+200 で `SoloRankingsResponse { mode, period, rankings, entry?, around? }` を返す。`rankings` は、その期間の速い順の上位10件。`entry` は、ID の行が同じモードのその期間のランキングに残っているときだけ、その期間の順位を付けて返す。`around` は、そのときだけ返す、自分の前後2件と自分（`ranking-saved` の `around` と同じ）。`entry` を省いたときと、正の整数でないときは上位だけを返す。`mode` が指定の4つのいずれでもないか、`period` が `day`・`week`・`all` でなければ 400。`period` を省いたときは `all`。期間と残す記録の決まりは `GET /api/rankings` と同じ。同じ IP から10秒に20回までで、超えたら 429。`Retry-After` は 10。
 
 3つの API は上限を超えると `TooManyRequests { reason: "too-many-requests" }` を返し、Durable Object を呼ばない。Cloudflare のロケーションごとに数える。
 
@@ -636,14 +645,28 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 | フィールド | 型 | 説明 |
 |---|---|---|
 | `timeMs` | `number` | 返事の元になった `result.timeMs`（丸める前） |
-| `entry` | `RankingEntry` | `ranking-saved` のとき。保存した1件と順位（`GET /api/rankings` の1件と同じ形） |
-| `rankings` | `RankingEntry[]` | `ranking-saved` のとき。保存したあとの上位（`GET /api/rankings` と同じ形） |
+| `boards` | `RankingBoards` | `ranking-saved` のとき。今日（`day`）・今週（`week`）・全部（`all`）のランキング（下の表）。スクリーンは、期間を切り替えても取り直さない |
 | `reason` | `string` | `ranking-rejected` のとき。保存しなかった理由（下の表） |
+
+`boards` の期間ごとの中身（`RankingBoard`）。
+
+| フィールド | 型 | 説明 |
+|---|---|---|
+| `rankings` | `RankingEntry[]` | 保存したあとの上位10件（`GET /api/rankings` と同じ形） |
+| `entry` | `RankingEntry` | 保存した1件と、その期間の順位 |
+| `around` | `RankingEntry[]` | 自分の前の2件、自分、後の2件を速い順に。前後が無いところは省く。10位より下でも、自分の近くを出すため |
 
 ```json
 { "type": "ranking-saved", "timeMs": 32500,
-  "entry": { "rank": 3, "teamName": "ふにゃーず", "timeMs": 32500, "createdAt": 1795771597498 },
-  "rankings": [{ "rank": 1, "teamName": "FUNYA", "timeMs": 28000, "createdAt": 1795771597510 }] }
+  "boards": {
+    "day": { "rankings": [...], "entry": { "rank": 1, ... }, "around": [...] },
+    "week": { "rankings": [...], "entry": { "rank": 3, ... }, "around": [...] },
+    "all": {
+      "rankings": [{ "rank": 1, "teamName": "FUNYA", "timeMs": 28000, "createdAt": 1795771597510 }],
+      "entry": { "rank": 57, "teamName": "ふにゃーず", "timeMs": 32500, "createdAt": 1795771597498 },
+      "around": [{ "rank": 55, ... }, { "rank": 56, ... }, { "rank": 57, ... }, { "rank": 58, ... }, { "rank": 59, ... }]
+    }
+  } }
 { "type": "ranking-rejected", "timeMs": 32500, "reason": "phones-missing" }
 ```
 
@@ -659,7 +682,7 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 | `error` | ランキングの Durable Object の呼び出しに失敗した |
 
 - ルームは、返事をいまのスクリーンに送る。`result` を送ってきた接続が、返事の前に切れていても届くように。返事はとっておき、結果のあいだにつなぎ直したスクリーンには、`phase`（`result`）のあとに送り直す。カウントダウン付きの `playing` と `lobby` を受け取ったら消す
-- スクリーンは、ゴールしてチーム名があるときだけ待つ。`timeMs` が送った `result.timeMs` と違う返事は、前のゴールへの返事なので使わない（もう一度のあとに、前の返事が遅れて届いたとき）。`ranking-saved` が届いたら順位と上位を出し、`ranking-rejected` が届いたときと、10秒たっても届かないときは「記録を読めませんでした」を出す。10秒を過ぎてから届いた返事も、同じ結果の画面のままなら使う（切れていて送れなかった `result` を、つなぎ直してから送り直したときに届く）
+- スクリーンは、ゴールしてチーム名があるときだけ待つ。`timeMs` が送った `result.timeMs` と違う返事は、前のゴールへの返事なので使わない（もう一度のあとに、前の返事が遅れて届いたとき）。`ranking-saved` が届いたら順位と上位を出し（期間の切り替えは届いた3つから選ぶ）、`ranking-rejected` が届いたときと、10秒たっても届かないときは「記録を読めませんでした」を出す。10秒を過ぎてから届いた返事も、同じ結果の画面のままなら使う（切れていて送れなかった `result` を、つなぎ直してから送り直したときに届く）
 - 待っていないときに届いたものは捨てる
 
 ## つなぎ直し
@@ -732,7 +755,7 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
   - タイムに FINISH の2秒を足した時間が、たった時間より1秒を超えて長い。スクリーンはゴールのあと FINISH を2秒出してから `result` を送るので、正しく遊べば、GO! からタイムと2秒より前には届かない。スクリーンの GO! は、サーバーの GO! より、カウントダウンの `phase` がスクリーンからサーバーに届くまでの遅延のぶん早いので、その分を1秒まで許す
   - たった時間が、タイムより7秒を超えて長い。スクリーンはゴールのあと FINISH を2秒出してから `result` を送るので、その2秒と、ゴールの直前のスロー（実時間で最長0.8秒）と、`result` が届くまでの遅延を許す。ただし、プレイの途中でスクリーンがつなぎ直していれば（いまのスクリーンの接続が GO! よりあとにつないだもの）、こちらは調べない。切れていて送れなかった `result` を、つなぎ直してから送り直すため
 - 同じ IP のスクリーンからの保存は、1分に5回まで。IP は、スクリーンが接続したときのもの。ほかを調べて断ったものは、回数に入れない。Cloudflare のロケーションごとに数えるので、厳密ではない
-- 保存したら、ランキングの Durable Object が返した1件と上位を `ranking-saved` で送る
+- 保存したら、ランキングの Durable Object が返した今日・今週・全部の順位と上位を `ranking-saved` で送る
 - タイムが AI の記録（理論値。[ゲームの進行](game.md)の「ひとりで遊ぶ」）より速くても、載せる。そのときは、ログに出来事（`ranking-faster-than-ai`）を書く。あとで入力の記録から確かめるため
 - 断った理由と、保存した記録（モード・操作方法・タイム・順位・たった時間）は、ログに書く。チーム名は書かない
 - スクリーンとスマホ4台の通信をまねるスクリプトは止められない。ルームはタイムを測らないので、タイムを、その時間だけ待ってから送れば載る。速すぎるタイム（AI の記録よりずっと速いものも）を断る下限は置かない
@@ -743,7 +766,7 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 - ゴールで同じ ID と名前・タイム・入力を送る。Worker が署名を確かめ、Durable Object が、その ID を1回だけ受け付ける。受け付けた ID の乱数を、ID を出した時刻と一緒に残す。時間や刻みの検査で断ったときも ID を使い切る。タイムの上限に1分を足した時間を過ぎた ID は断り、残した乱数もゴールを受けるときに消す
 - タイムが、そのモードの AI の記録（理論値）の半分より速ければ `too-fast`。ノーマルは 3,402ms、ハードは 3,723ms 未満。AI の記録が無い障害物競走と駆け込み乗車は、ノーマルの AI の記録を使う（同じ体・物理・10m で、障害物は遅くするだけなので）。ちょうど半分は載せる。時間の辻褄より先に調べる
 - ID を発行してからゴールを受け取るまでの時間と、物理演算で測ったタイムを比べる。タイムが経過時間より2秒を超えて長いか、経過時間がタイムより5秒を超えて長ければ `time-mismatch`
-- 同じタイムは先に保存したものを上にする。モードごとに1,000件を残し、超えた記録は遅い順に入力と一緒に消す。保存時の順位が1,001位以下なら、その後の取得では自分の行を返さない
+- 同じタイムは先に保存したものを上にする。今日・今週・全部のそれぞれで、モードごとに1,000件を残す（「GET /api/rankings」の「残す記録」）。3つのどれにも残らない記録は、入力と一緒に消す。その期間で1,001位より下になった記録は、その期間の取得では自分の行を返さない
 - AI の記録より速くても、半分以上なら保存し、`solo-ranking-faster-than-ai` をログに書く
 
 ## 設計方針
@@ -774,4 +797,4 @@ wss://<ホスト名>/api/rooms/K7Q2/ws?role=phone&client=3f2b9c1e-8a4d-4e6f-9b0a
 | 受信したメッセージは検証してから使う | TypeScript の型は実行時には検査されない |
 | ランキングへの保存は、ルームがゴールの `phase`（`result`）を受け取ったときにする。スクリーンからは保存を頼まない | 保存の HTTP のエンドポイントがあると、誰でも呼べるので、ゲームを通さずに記録を載せられる。ルームは、プレイの始まり（カウントダウン）・関節のスマホ・チーム名を自分で見ているので、ゴールの知らせと突き合わせられる。スクリーンは今までどおり `phase` を送るだけでよい |
 | スマホから付けたチーム名は、スクリーンが受け取って決め、決まった名前を `team-name` で全員に送る | スクリーンでもスマホでも名前を付けられるので、どちらで付けても同じ名前になるよう、決めるのは1か所にする。自動の名前（「町内会チーム N号」）を付けるのもスクリーン |
-| `ranking-saved` は、保存したあとの上位も返す | 結果の画面が、順位と上位を1回で出せる。上位を `GET /api/rankings` で取り直すと、Durable Objects のリクエストが1回増える |
+| `ranking-saved` は、保存したあとの上位も、今日・今週・全部の3つとも返す | 結果の画面が、順位と上位を1回で出せ、期間を切り替えても取り直さない。上位を `GET /api/rankings` で取り直すと、Durable Objects のリクエストが1回増える |

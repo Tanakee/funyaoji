@@ -10,6 +10,9 @@ import {
   ServerToScreenMessage,
 } from "./messages.ts";
 
+const rankingEntry = { rank: 1, teamName: "チーム", timeMs: 32500, createdAt: 1795771597510 };
+const rankingBoard = { rankings: [rankingEntry] };
+
 const directions = {
   ServerToPhoneMessage,
   ServerToScreenMessage,
@@ -59,8 +62,7 @@ const accepted: { name: string; message: unknown; directions: Direction[] }[] = 
     message: {
       type: "ranking-saved",
       timeMs: 32500.4,
-      entry: { rank: 1, teamName: "チーム", timeMs: 32500, createdAt: 1795771597510 },
-      rankings: [{ rank: 1, teamName: "チーム", timeMs: 32500, createdAt: 1795771597510 }],
+      boards: { day: rankingBoard, week: rankingBoard, all: rankingBoard },
     },
     directions: ["ServerToScreenMessage"],
   },
@@ -248,8 +250,11 @@ const rejected: { name: string; message: unknown }[] = [
     message: {
       type: "ranking-saved",
       timeMs: 32500,
-      entry: { rank: 1, teamName: "チーム", timeMs: 32500, createdAt: 1795771597510 },
-      rankings: [{ rank: 1, timeMs: 32500 }],
+      boards: {
+        day: rankingBoard,
+        week: rankingBoard,
+        all: { rankings: [{ rank: 1, timeMs: 32500 }] },
+      },
     },
   },
   { name: "未知の reason", message: { type: "rejected", reason: "banned" } },
@@ -348,6 +353,19 @@ describe("メッセージのスキーマ", () => {
     { ...countdown, delayMs: { rightHip: Infinity } },
   ])("形の違う countdown はどの方向でも拒否する (%j)", (value) => {
     expect(acceptedBy({ ...playing, countdown: value })).toEqual([]);
+  });
+
+  test("ranking-saved は期間ごとの今回の記録と前後の記録を受け取れる", () => {
+    const message = {
+      type: "ranking-saved",
+      timeMs: 32500,
+      boards: {
+        day: { ...rankingBoard, entry: rankingEntry, around: [rankingEntry] },
+        week: rankingBoard,
+        all: rankingBoard,
+      },
+    };
+    expect(v.parse(ServerToScreenMessage, message)).toEqual(message);
   });
 
   test("関節の順番は参加順の割り当て", () => {

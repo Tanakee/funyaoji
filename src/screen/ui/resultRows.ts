@@ -18,29 +18,40 @@ export type RankingRow =
 export function rankingRows({
   rankings,
   entry,
+  around,
   aiTimeMs,
   limit = 5,
+  aroundTop = limit,
 }: {
   rankings: readonly RankingEntry[];
   entry?: RankingEntry;
+  around?: readonly RankingEntry[];
   aiTimeMs?: number;
   limit?: number;
+  aroundTop?: number;
 }): RankingRow[] {
-  const top = rankings.slice(0, limit).map(({ rank, teamName, timeMs, createdAt }) => ({
+  const teamRow = ({ rank, teamName, timeMs, createdAt }: RankingEntry) => ({
     kind: "team" as const,
     rank,
     teamName,
     timeMs,
     current: entry?.createdAt === createdAt && entry.rank === rank,
-  }));
+  });
+  const top = rankings.slice(0, limit).map(teamRow);
   const rows: RankingRow[] = [...top];
-  if (aiTimeMs !== undefined) {
-    const index = top.findIndex((row) => row.timeMs > aiTimeMs);
-    rows.splice(index === -1 ? top.length : index, 0, { kind: "ai", timeMs: aiTimeMs });
-  }
   if (entry && !top.some((row) => row.current)) {
-    const { rank, teamName, timeMs } = entry;
-    rows.push({ kind: "gap" }, { kind: "team", rank, teamName, timeMs, current: true });
+    if (around?.length) {
+      rows.splice(aroundTop);
+      const lastRank = top.slice(0, aroundTop).at(-1)?.rank ?? 0;
+      if (around[0].rank > lastRank + 1) rows.push({ kind: "gap" });
+      rows.push(...around.filter((row) => row.rank > lastRank).map(teamRow));
+    } else {
+      rows.push({ kind: "gap" }, teamRow(entry));
+    }
+  }
+  if (aiTimeMs !== undefined) {
+    const index = rows.findIndex((row) => row.kind === "team" && row.timeMs > aiTimeMs);
+    rows.splice(index === -1 ? rows.length : index, 0, { kind: "ai", timeMs: aiTimeMs });
   }
   return rows;
 }

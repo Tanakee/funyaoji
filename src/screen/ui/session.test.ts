@@ -6,7 +6,7 @@ import {
   finishSoloPlay,
   startSoloPlay,
 } from "../../net/api.ts";
-import type { SoloInputLog } from "../../shared/api.ts";
+import { RANKING_PERIODS, type RankingBoard, type SoloInputLog } from "../../shared/api.ts";
 import type { ConnectionState, Latency, ScreenReceived, ScreenSent } from "../../net/client.ts";
 import { BANNED_SUBSTRINGS } from "../../shared/banned-words.ts";
 import { GO_DISPLAY_MS } from "../../shared/countdown.ts";
@@ -148,6 +148,10 @@ vi.mock("../game/index.ts", async () => {
   };
 });
 
+function boardsFor(board: RankingBoard) {
+  return { day: board, week: board, all: board };
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   sent.length = 0;
@@ -159,14 +163,14 @@ beforeEach(() => {
   vi.mocked(fetchRankings).mockReset().mockResolvedValue([]);
   vi.mocked(fetchSoloRankings)
     .mockReset()
-    .mockImplementation(async (mode) => ({ mode, rankings: [] }));
+    .mockImplementation(async (mode, period) => ({ mode, period, rankings: [] }));
   vi.mocked(startSoloPlay).mockReset().mockResolvedValue("play-id");
   vi.mocked(finishSoloPlay)
     .mockReset()
     .mockResolvedValue({
       status: "saved",
       entry: soloEntry,
-      rankings: [soloEntry],
+      boards: boardsFor({ rankings: [soloEntry], entry: soloEntry }),
     });
   calls.length = 0;
   resetModes.length = 0;
@@ -319,6 +323,7 @@ describe("seatsOf", () => {
     recreation: { status: "idle" },
     speech: undefined,
     ranking: { status: "idle" },
+    rankingPeriod: "day",
     teamNameInput: "",
     teamNameError: undefined,
     teamName: undefined,
@@ -420,6 +425,39 @@ describe("seatsOf", () => {
 });
 
 describe("ScreenSession", () => {
+  it("URL の期間を使い、はじめる画面では期間キーを使わない", async () => {
+    vi.stubGlobal("location", {
+      href: "http://localhost/screen?period=all",
+      search: "?period=all",
+    });
+    const session = new ScreenSession({} as HTMLElement, true);
+    session.open();
+    press("Digit1");
+    expect(session.getSnapshot().rankingPeriod).toBe("all");
+    session.begin();
+    await vi.advanceTimersByTimeAsync(10);
+    handlers.onStateChange?.({ status: "open" });
+    const preventDefault = vi.fn();
+    fire("keydown", "Numpad2", { preventDefault });
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(session.getSnapshot().rankingPeriod).toBe("week");
+    press("Enter");
+    press("Digit1");
+    expect(session.getSnapshot().rankingPeriod).toBe("week");
+    session.dispose();
+  });
+
+  it("結果で期間キーを押しても、結果の画面に留まる", async () => {
+    const mock = parseResultMock("?outcome=goal&rank=57")!;
+    const session = new ScreenSession({} as HTMLElement, false, undefined, mock);
+    session.open();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(session.getSnapshot().rankingPeriod).toBe("day");
+    press("Digit3");
+    expect(session.getSnapshot()).toMatchObject({ flow: { kind: "result" }, rankingPeriod: "all" });
+    session.dispose();
+  });
+
   it("結果モックでは通信せず、スタートラインで結果の絵を出す", async () => {
     const mock = parseResultMock("?outcome=sat&mode=hard")!;
     const session = new ScreenSession({} as HTMLElement, false, undefined, mock);
@@ -438,7 +476,7 @@ describe("ScreenSession", () => {
       teamName: mock.teamName,
       teamNameInput: mock.teamName,
       speech: mock.speech,
-      ranking: { status: "ready", rankings: mock.ranking.rankings },
+      ranking: { status: "ready", boards: mock.boards },
     });
     expect(calls).toEqual(["reset", "stop"]);
     expect(resetModes).toEqual(["hard"]);
@@ -1216,9 +1254,14 @@ describe("ScreenSession", () => {
     await vi.advanceTimersByTimeAsync(3000);
     game.onEnd({ outcome: "goal", distanceM: 10, timeMs: 4000 });
     await vi.advanceTimersByTimeAsync(FINISH_MS);
-    expect(fetchRankings).toHaveBeenCalledExactlyOnceWith("normal", "tilt");
+    expect(vi.mocked(fetchRankings).mock.calls).toEqual(
+      RANKING_PERIODS.map((period) => ["normal", "tilt", period]),
+    );
     handlers.onMessage({ type: "ranking-rejected", timeMs: 4000, reason: "phones-missing" });
-    expect(session.getSnapshot().ranking).toEqual({ status: "ready", rankings: [] });
+    expect(session.getSnapshot().ranking).toEqual({
+      status: "ready",
+      boards: boardsFor({ rankings: [] }),
+    });
     expect(storage.setItem).not.toHaveBeenCalledWith(
       "funyaoji:auto-team-number",
       expect.anything(),
@@ -1295,8 +1338,15 @@ describe("ScreenSession", () => {
     expect(fetchRankings).not.toHaveBeenCalled();
     const entry = { rank: 2, teamName: "ABC", timeMs: 4000, createdAt: 2 };
     const rankings = [{ rank: 1, teamName: "先着", timeMs: 3500, createdAt: 1 }, entry];
-    handlers.onMessage({ type: "ranking-saved", timeMs: 4000, entry, rankings });
-    expect(session.getSnapshot().ranking).toEqual({ status: "ready", entry, rankings });
+    handlers.onMessage({
+      type: "ranking-saved",
+      timeMs: 4000,
+      boards: boardsFor({ entry, rankings }),
+    });
+    expect(session.getSnapshot().ranking).toEqual({
+      status: "ready",
+      boards: boardsFor({ entry, rankings }),
+    });
     session.setTeamName("結果での変更");
     expect(session.getSnapshot().teamName).toBe("ABC");
     press("KeyR");
@@ -1328,8 +1378,15 @@ describe("ScreenSession", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(session.getSnapshot().ranking).toEqual({ status: "failed" });
     const entry = { rank: 1, teamName: "テスト", timeMs: 4000, createdAt: 1 };
-    handlers.onMessage({ type: "ranking-saved", timeMs: 4000, entry, rankings: [entry] });
-    expect(session.getSnapshot().ranking).toEqual({ status: "ready", entry, rankings: [entry] });
+    handlers.onMessage({
+      type: "ranking-saved",
+      timeMs: 4000,
+      boards: boardsFor({ entry, rankings: [entry] }),
+    });
+    expect(session.getSnapshot().ranking).toEqual({
+      status: "ready",
+      boards: boardsFor({ entry, rankings: [entry] }),
+    });
     session.dispose();
   });
 
@@ -1342,14 +1399,21 @@ describe("ScreenSession", () => {
     await vi.advanceTimersByTimeAsync(3000);
     await goal(5000);
     const old = { rank: 1, teamName: "テスト", timeMs: 4000, createdAt: 1 };
-    handlers.onMessage({ type: "ranking-saved", timeMs: 4000, entry: old, rankings: [old] });
+    handlers.onMessage({
+      type: "ranking-saved",
+      timeMs: 4000,
+      boards: boardsFor({ entry: old, rankings: [old] }),
+    });
     expect(session.getSnapshot().ranking).toEqual({ status: "loading" });
     const entry = { rank: 2, teamName: "テスト", timeMs: 5000, createdAt: 2 };
-    handlers.onMessage({ type: "ranking-saved", timeMs: 5000, entry, rankings: [old, entry] });
+    handlers.onMessage({
+      type: "ranking-saved",
+      timeMs: 5000,
+      boards: boardsFor({ entry, rankings: [old, entry] }),
+    });
     expect(session.getSnapshot().ranking).toEqual({
       status: "ready",
-      entry,
-      rankings: [old, entry],
+      boards: boardsFor({ entry, rankings: [old, entry] }),
     });
     session.dispose();
   });
@@ -1380,10 +1444,30 @@ describe("ScreenSession", () => {
     expect(session.getSnapshot().speech).toBe("あいたたた…");
     expect(session.getSnapshot().ranking).toEqual({ status: "loading" });
     await vi.advanceTimersByTimeAsync(0);
-    expect(fetchRankings).toHaveBeenCalledExactlyOnceWith("hard", "camera");
-    expect(session.getSnapshot().ranking).toEqual({ status: "ready", rankings });
+    expect(vi.mocked(fetchRankings).mock.calls).toEqual(
+      RANKING_PERIODS.map((period) => ["hard", "camera", period]),
+    );
+    expect(session.getSnapshot().ranking).toEqual({
+      status: "ready",
+      boards: boardsFor({ rankings }),
+    });
     press("KeyR");
     expect(session.getSnapshot().speech).toBeUndefined();
+    session.dispose();
+  });
+
+  it("取得できない期間が一つでもあれば、結果のランキングを失敗にする", async () => {
+    vi.mocked(fetchRankings).mockImplementation(async (_mode, _input, period) => {
+      if (period === "week") throw new Error("今週の記録を読めませんでした");
+      return [];
+    });
+    const session = await open();
+    press("Enter");
+    await vi.advanceTimersByTimeAsync(3000);
+    game.onEnd({ outcome: "fell", distanceM: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchRankings).toHaveBeenCalledTimes(3);
+    expect(session.getSnapshot().ranking).toEqual({ status: "failed" });
     session.dispose();
   });
 
@@ -2578,6 +2662,18 @@ describe("ひとりで遊ぶ", () => {
     return session;
   }
 
+  it("ひとり用も、期間キーでロビーと結果のランキングを切り替える", async () => {
+    const session = await openSolo();
+    press("Numpad2");
+    expect(session.getSnapshot().rankingPeriod).toBe("week");
+    session.start();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await goal(8_000);
+    press("Numpad3");
+    expect(session.getSnapshot()).toMatchObject({ flow: { kind: "result" }, rankingPeriod: "all" });
+    session.dispose();
+  });
+
   it("通信せず、練習・カウントダウン・プレイでキーを使い、プレイ中は画面のボタンも使える", async () => {
     const session = await openSolo();
     expect(session.getSnapshot()).toMatchObject({
@@ -2699,7 +2795,10 @@ describe("ひとりで遊ぶ", () => {
       timeMs: 8_000,
     });
     await vi.advanceTimersByTimeAsync(FINISH_MS);
-    expect(session.getSnapshot().ranking).toMatchObject({ status: "ready", entry: soloEntry });
+    expect(session.getSnapshot().ranking).toMatchObject({
+      status: "ready",
+      boards: { all: { entry: soloEntry } },
+    });
     session.dispose();
   });
 
@@ -2723,7 +2822,11 @@ describe("ひとりで遊ぶ", () => {
     await goal(8_000);
     expect(finishSoloPlay).toHaveBeenCalledTimes(1);
     session.restart();
-    reply({ status: "saved", entry: soloEntry, rankings: [soloEntry] });
+    reply({
+      status: "saved",
+      entry: soloEntry,
+      boards: boardsFor({ rankings: [soloEntry], entry: soloEntry }),
+    });
     await vi.advanceTimersByTimeAsync(0);
     expect(session.getSnapshot().ranking).toEqual({ status: "idle" });
     expect(JSON.parse(records.get("funyaoji:solo-entry:normal")!)).toEqual({
@@ -2738,7 +2841,11 @@ describe("ひとりで遊ぶ", () => {
       status: "rejected",
       reason: "time-mismatch",
     });
-    vi.mocked(fetchSoloRankings).mockResolvedValueOnce({ mode: "normal", rankings: [soloEntry] });
+    vi.mocked(fetchSoloRankings).mockImplementation(async (mode, period) => ({
+      mode,
+      period,
+      rankings: [soloEntry],
+    }));
     const session = await openSolo();
     session.setSoloName("走者A");
     session.start();
@@ -2746,7 +2853,7 @@ describe("ひとりで遊ぶ", () => {
     await goal(8_000);
     await vi.advanceTimersByTimeAsync(0);
     expect(session.getSnapshot()).toMatchObject({
-      ranking: { status: "ready", rankings: [soloEntry] },
+      ranking: { status: "ready", boards: boardsFor({ rankings: [soloEntry] }) },
       soloRankingRejected: true,
     });
     session.dispose();

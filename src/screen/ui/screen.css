@@ -1302,7 +1302,6 @@ html[data-debug] .result-screen {
   position: absolute;
   display: grid;
   place-items: center;
-  grid-auto-flow: column;
   align-content: center;
   width: calc(96 * var(--u));
   height: calc(96 * var(--u));
@@ -1316,6 +1315,13 @@ html[data-debug] .result-screen {
   writing-mode: horizontal-tb;
   transform: rotate(-12deg);
   mix-blend-mode: multiply;
+}
+.result-stamp-period {
+  font-size: 0.38em;
+  margin-bottom: calc(3 * var(--u));
+}
+.result-stamp-rank--long {
+  font-size: 0.63em;
 }
 .result-stamp small {
   font-size: 0.5em;
@@ -1369,11 +1375,13 @@ html[data-debug] .result-screen {
   font-size: 0.45em;
 }
 
-/* ランキング。遠くから読めるよう、上位5件と今回の行と AI の記録だけを大きく出す */
+/* ランキング。上位と今回の前後の行を、画面の高さに収める */
 .result-board {
   right: var(--safe-x);
   top: var(--safe-y);
   width: calc(440 * var(--u));
+  display: flex;
+  flex-direction: column;
   max-height: calc(100% - var(--safe-y) - var(--result-bottom) - var(--band-h) - 150 * var(--u));
   padding: calc(14 * var(--u)) calc(18 * var(--u));
   overflow: hidden;
@@ -1400,6 +1408,11 @@ html[data-debug] .result-screen {
 .result-board-note {
   font-size: calc(22 * var(--u));
   font-weight: 700;
+}
+/* 入らない行は下で切る。スクリーンは操作せずに見るので、送らない */
+.result-board > .result-board-rows {
+  min-height: 0;
+  overflow: hidden;
 }
 .result-board-rows {
   padding: 0;
@@ -1459,6 +1472,35 @@ html[data-debug] .result-screen {
   border-radius: calc(6 * var(--u));
   font-family: var(--font-body);
   font-size: calc(20 * var(--u));
+}
+/* 自分の前後を足したときは、行を詰めて欄に収める */
+.result-board--around .board-row {
+  grid-template-columns: calc(70 * var(--u)) minmax(0, 1fr) auto;
+  column-gap: calc(8 * var(--u));
+  min-height: calc(33 * var(--u));
+}
+.result-board--around .board-rank,
+.result-board--around .board-time {
+  font-size: calc(26 * var(--u));
+}
+.result-board--around .board-name {
+  font-size: calc(23 * var(--u));
+}
+.result-board--around .board-rank {
+  height: calc(30 * var(--u));
+}
+.result-board--around .board-row--current .board-rank {
+  width: auto;
+  min-width: calc(32 * var(--u));
+  padding: 0 calc(4 * var(--u));
+  border-radius: calc(16 * var(--u));
+  font-size: calc(18 * var(--u));
+}
+.result-board--around .board-row--ai .board-rank {
+  font-size: calc(17 * var(--u));
+}
+.result-board--around .board-row--gap {
+  min-height: 0;
 }
 .board-row--gap {
   display: block;
@@ -2027,4 +2069,37 @@ html[data-debug]:has(.debug-controls) .ops-overlay {
     max-height: none;
     align-self: flex-start;
   }
+}
+
+.lobby-ranking-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(4 * var(--u));
+}
+
+.ranking-period-tabs {
+  display: flex;
+  flex: none;
+  gap: calc(4 * var(--u));
+  margin-bottom: calc(6 * var(--u));
+}
+.ranking-period-tabs button {
+  padding: calc(3 * var(--u)) calc(6 * var(--u));
+  border: calc(1 * var(--u)) solid currentColor;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: calc(16 * var(--u));
+  font-weight: 900;
+  cursor: pointer;
+}
+.ranking-period-tabs button[aria-pressed="true"] {
+  color: var(--color-mark);
+  background: var(--color-accent-soft);
+}
+.ranking-period-tabs kbd {
+  margin-left: calc(4 * var(--u));
+  font-size: 0.8em;
 }

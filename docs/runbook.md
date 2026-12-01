@@ -106,7 +106,7 @@ npx cf observability tail --worker funyaoji
 - Data Studio の問い合わせは、ふつうの使用量に数える（リクエスト・読み込み行・書き込み行）。消す前に確かめる `SELECT` と、消す `DELETE` で、数えるのは数回分
 - 手順3〜4の画面の操作は、公式のドキュメントをもとに書いた。画面ごとの細かい手順は公式のドキュメントに無く、まだ実際には試していない
 
-1. ランキングの画面か `GET /api/rankings`（上の「ランキングを空にする」の `curl`）で、消す記録のモード・操作方法・チーム名・タイム（ミリ秒）を控える
+1. ランキングの画面か `GET /api/rankings`（上の「ランキングを空にする」の `curl`）で、消す記録のモード・操作方法・チーム名・タイム（ミリ秒）を控える。`period` を省くと「全部」だけを返す。「全部」の1,000件から外れ、今日と今週にだけ残っている記録は、`&period=day` か `&period=week` を付けると出る
 2. `src/server/ranking.ts` の `RANKING_SEASON` を見て、今の Durable Object の名前（`rankings-<シーズン>`）を確かめる。プレビューのランキングは、そのプレビューの Worker の Durable Object にある
 3. Cloudflare のダッシュボードで、Durable Objects のページを開き、`Ranking` クラスの namespace を選んで、Data Studio を開く
 4. Durable Object の識別子に、名前（unique name）として `rankings-<シーズン>` を指定して開く
@@ -123,14 +123,14 @@ npx cf observability tail --worker funyaoji
    DELETE FROM rankings WHERE id = <手順5の id>;
    ```
 
-7. 手順5の `SELECT` をもう一度流して0行になったことと、`GET /api/rankings` からその記録が消えたことを確かめる
+7. 手順5の `SELECT` をもう一度流して0行になったことと、`GET /api/rankings` の今日・今週・全部（`period` の `day`・`week`・`all`）からその記録が消えたことを確かめる
 
 - 表の列の定義は `src/server/ranking-table.ts`
 - 同じチーム名・同じタイムの行が複数あるときは、`created_at` で見分けて1件ずつ消す
 
 ひとりで遊ぶページの記録は、同じ Durable Object の別の表（`solo_rankings`）にある。入力の記録（`solo_inputs`）も一緒に消す。
 
-1. ひとりで遊ぶページのランキングか `GET /api/solo/rankings?mode=<モード>` で、消す記録のモード・名前・タイム（ミリ秒）を控える
+1. ひとりで遊ぶページのランキングか `GET /api/solo/rankings?mode=<モード>&period=<期間>` で、消す記録のモード・名前・タイム（ミリ秒）を控える。期間は4人用の手順1と同じ
 2. 上の手順2〜4と同じく、Data Studio で `rankings-<シーズン>` を開く
 3. Query で、消す記録の行を `SELECT` する。`id` が1つに決まるまで絞る
 

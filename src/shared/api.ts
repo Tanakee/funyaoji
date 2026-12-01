@@ -1,9 +1,17 @@
 import * as v from "valibot";
 import { InputMethod, JOINTS, Mode } from "./messages.ts";
-import { RankingEntry } from "./ranking.ts";
+import { RankingBoards, RankingEntry, RankingPeriod } from "./ranking.ts";
 import { TeamName } from "./team-name.ts";
 
-export { RankingEntry, RANKING_TOP_COUNT } from "./ranking.ts";
+export {
+  RankingBoard,
+  RankingBoards,
+  RankingEntry,
+  RankingPeriod,
+  RANKING_PERIODS,
+  RANKING_PERIOD_LABELS,
+  RANKING_TOP_COUNT,
+} from "./ranking.ts";
 export { TeamName, TEAM_NAME_MAX_LENGTH } from "./team-name.ts";
 
 /** POST /api/rooms のレスポンス */
@@ -37,14 +45,14 @@ export type SubmitRankingRequest = v.InferOutput<typeof SubmitRankingRequest>;
 export const RankingsResponse = v.object({
   mode: Mode,
   input: InputMethod,
+  period: RankingPeriod,
   rankings: v.array(RankingEntry),
 });
 export type RankingsResponse = v.InferOutput<typeof RankingsResponse>;
 
-/** ランキングの Durable Object がルームに返す形。保存した1件と、保存したあとの上位 */
+/** ランキングの Durable Object がルームに返す形。今日・今週・全部の、保存した1件の順位と、保存したあとの上位と、前後の記録 */
 export const SubmitRankingResponse = v.object({
-  entry: RankingEntry,
-  rankings: v.array(RankingEntry),
+  boards: RankingBoards,
 });
 export type SubmitRankingResponse = v.InferOutput<typeof SubmitRankingResponse>;
 
@@ -118,7 +126,7 @@ export type StartSoloPlayResponse = v.InferOutput<typeof StartSoloPlayResponse>;
 
 export const SoloSavedResponse = v.object({
   entry: SoloRankingEntry,
-  rankings: v.array(RankingEntry),
+  boards: RankingBoards,
 });
 export type SoloSavedResponse = v.InferOutput<typeof SoloSavedResponse>;
 
@@ -129,7 +137,9 @@ export type SoloRejectedResponse = v.InferOutput<typeof SoloRejectedResponse>;
 
 export const SoloRankingsResponse = v.object({
   mode: Mode,
+  period: RankingPeriod,
   rankings: v.array(RankingEntry),
   entry: v.optional(SoloRankingEntry),
+  around: v.optional(v.array(RankingEntry)),
 });
 export type SoloRankingsResponse = v.InferOutput<typeof SoloRankingsResponse>;

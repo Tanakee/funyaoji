@@ -1404,6 +1404,11 @@
   min-height: 0;
 }
 
+.solo-ranking .ranking-period-tabs button {
+  min-height: clamp(30px, calc(34 * var(--u)), 44px);
+  font-size: clamp(12px, calc(16 * var(--u)), 16px);
+}
+
 .solo-ranking .result-board-title small {
   font-size: clamp(11px, calc(16 * var(--u)), 16px);
 }
