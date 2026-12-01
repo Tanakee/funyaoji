@@ -7,7 +7,7 @@ export { RankingEntry, RANKING_TOP_COUNT } from "./ranking.ts";
 export { TeamName, TEAM_NAME_MAX_LENGTH } from "./team-name.ts";
 
 /** POST /api/rooms のレスポンス */
-export const CreateRoomResponse = v.object({ roomCode: v.string() });
+export const CreateRoomResponse = v.object({ roomCode: v.string(), screenToken: v.string() });
 export type CreateRoomResponse = v.InferOutput<typeof CreateRoomResponse>;
 
 // ランキング。決めた値の理由は docs/design.md の「ランキング」

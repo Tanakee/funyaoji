@@ -27,8 +27,8 @@ export class CreateRoomError extends Error {
   }
 }
 
-/** ルームを作り、ルームコードを返す（POST /api/rooms） */
-export async function createRoom(signal?: AbortSignal): Promise<string> {
+/** ルームを作り、ルームコードとスクリーンのトークンを返す（POST /api/rooms） */
+export async function createRoom(signal?: AbortSignal): Promise<CreateRoomResponse> {
   const response = await fetch("/api/rooms", { method: "POST", signal });
   if (response.status === 429) {
     const rejected = v.safeParse(CreateRoomRejected, await response.json().catch(() => null));
@@ -41,7 +41,7 @@ export async function createRoom(signal?: AbortSignal): Promise<string> {
   if (!result.success) {
     throw new Error("/api/rooms のレスポンスの形が違います");
   }
-  return result.output.roomCode;
+  return result.output;
 }
 
 /** ランキングの上位を、速い順に返す（GET /api/rankings）。モードと操作方法の組ごとに分かれる */

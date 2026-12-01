@@ -36,7 +36,7 @@ npm run dev
 
 | エンドポイント | 内容 |
 |---|---|
-| `POST /api/rooms` | ルームを作り、ルームコードを返す |
+| `POST /api/rooms` | ルームを作り、ルームコードとスクリーンのトークンを返す |
 | `GET /api/rooms/<ルームコード>` | ルームがあるかを確かめる |
 | `GET /api/rooms/<ルームコード>/ws?role=screen` または `role=phone` | WebSocket で接続する（[API](api.md)） |
 | `GET /api/rankings` | ランキングの上位を取得する。保存はルームがする（[API](api.md) の「ランキングへの保存」） |

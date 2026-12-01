@@ -76,7 +76,7 @@ let frameTime = 0;
 
 vi.mock("../../net/api.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../net/api.ts")>()),
-  createRoom: vi.fn(async () => "ABCD"),
+  createRoom: vi.fn(async () => ({ roomCode: "ABCD", screenToken: "token-ABCD" })),
   fetchRankings: vi.fn(),
   fetchSoloRankings: vi.fn(),
   finishSoloPlay: vi.fn(),
@@ -153,7 +153,9 @@ beforeEach(() => {
   sent.length = 0;
   stopOptions.length = 0;
   connections.length = 0;
-  vi.mocked(createRoom).mockReset().mockResolvedValue("ABCD");
+  vi.mocked(createRoom)
+    .mockReset()
+    .mockResolvedValue({ roomCode: "ABCD", screenToken: "token-ABCD" });
   vi.mocked(fetchRankings).mockReset().mockResolvedValue([]);
   vi.mocked(fetchSoloRankings)
     .mockReset()
@@ -1685,7 +1687,7 @@ describe("ScreenSession", () => {
     expect(session.getSnapshot().flow.kind).toBe("lobby");
     expect(practiceModes).toEqual(["normal", "hard", "hard"]);
     // ルームを作り直しても、選んでいるモードで吊る
-    vi.mocked(createRoom).mockResolvedValueOnce("WXYZ");
+    vi.mocked(createRoom).mockResolvedValueOnce({ roomCode: "WXYZ", screenToken: "token-WXYZ" });
     const pending = session.recreateRoom();
     await vi.advanceTimersByTimeAsync(0);
     connections[1]!.handlers.onMessage({ type: "room", roomCode: "WXYZ", joints: [] });
@@ -1707,7 +1709,7 @@ describe("ScreenSession", () => {
     expect(session.getSnapshot().reserved).toEqual({ leftKnee: 10 });
     expect(session.getSnapshot().howtoRemainingSec).toBe(30);
     expect(session.getSnapshot().teamName).toBe("町内会チーム 1号");
-    vi.mocked(createRoom).mockResolvedValueOnce("WXYZ");
+    vi.mocked(createRoom).mockResolvedValueOnce({ roomCode: "WXYZ", screenToken: "token-WXYZ" });
     const pending = session.recreateRoom();
     await vi.advanceTimersByTimeAsync(0);
     connections[1]!.handlers.onMessage({ type: "room", roomCode: "WXYZ", joints: [] });
@@ -1728,7 +1730,7 @@ describe("ScreenSession", () => {
     press("Enter");
     await vi.advanceTimersByTimeAsync(3000);
     const old = connections[0]!;
-    vi.mocked(createRoom).mockResolvedValueOnce("WXYZ");
+    vi.mocked(createRoom).mockResolvedValueOnce({ roomCode: "WXYZ", screenToken: "token-WXYZ" });
     const pending = session.recreateRoom();
     await vi.advanceTimersByTimeAsync(0);
     expect(old.closed).toBe(false);
@@ -1791,7 +1793,7 @@ describe("ScreenSession", () => {
   it("新ルームにつながらなければ旧ルームを閉じず、作成の連打も受け付けない", async () => {
     const session = await open();
     const old = connections[0]!;
-    vi.mocked(createRoom).mockResolvedValueOnce("WXYZ");
+    vi.mocked(createRoom).mockResolvedValueOnce({ roomCode: "WXYZ", screenToken: "token-WXYZ" });
     const pending = session.recreateRoom();
     await session.recreateRoom();
     await vi.advanceTimersByTimeAsync(0);
@@ -1806,7 +1808,7 @@ describe("ScreenSession", () => {
 
   it("旧ルーム終了の返事が無いときは新ルームを破棄し、エラーを出す", async () => {
     const session = await open();
-    vi.mocked(createRoom).mockResolvedValueOnce("WXYZ");
+    vi.mocked(createRoom).mockResolvedValueOnce({ roomCode: "WXYZ", screenToken: "token-WXYZ" });
     const pending = session.recreateRoom();
     await vi.advanceTimersByTimeAsync(0);
     connections[1]!.handlers.onMessage({ type: "room", roomCode: "WXYZ", joints: [] });
@@ -1832,7 +1834,7 @@ describe("ScreenSession", () => {
 
   it("作成中に画面を閉じたら、遅い結果で新ルームへ切り替えない", async () => {
     const session = await open();
-    vi.mocked(createRoom).mockResolvedValueOnce("WXYZ");
+    vi.mocked(createRoom).mockResolvedValueOnce({ roomCode: "WXYZ", screenToken: "token-WXYZ" });
     const pending = session.recreateRoom();
     await vi.advanceTimersByTimeAsync(0);
     session.dispose();

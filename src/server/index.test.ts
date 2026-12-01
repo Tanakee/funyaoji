@@ -30,12 +30,12 @@ function getRoom(roomCode: string, ip: string = crypto.randomUUID()): Promise<Re
   });
 }
 
-async function createRoom(): Promise<string> {
+async function createRoom(): Promise<CreateRoomResponse> {
   const response = await postRooms();
   expect(response.status).toBe(200);
-  const { roomCode } = (await response.json()) as CreateRoomResponse;
-  createdRoomCodes.add(roomCode);
-  return roomCode;
+  const room = (await response.json()) as CreateRoomResponse;
+  createdRoomCodes.add(room.roomCode);
+  return room;
 }
 
 async function closeAll(clients: Client[]): Promise<void> {
@@ -43,14 +43,16 @@ async function closeAll(clients: Client[]): Promise<void> {
 }
 
 describe("POST /api/rooms", () => {
-  test("使える文字だけの4文字のルームコードを返す", async () => {
-    const roomCode = await createRoom();
+  test("4文字のルームコードと32バイトのスクリーンのトークンを返す", async () => {
+    const { roomCode, screenToken } = await createRoom();
     expect(roomCode).toHaveLength(ROOM_CODE_LENGTH);
     for (const char of roomCode) expect(ROOM_CODE_ALPHABET).toContain(char);
+    expect(screenToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 
   test("作るたびに別のルームコードを返す", async () => {
-    const codes = await Promise.all([createRoom(), createRoom(), createRoom()]);
+    const rooms = await Promise.all([createRoom(), createRoom(), createRoom()]);
+    const codes = rooms.map(({ roomCode }) => roomCode);
     expect(new Set(codes).size).toBe(codes.length);
   });
 
@@ -76,12 +78,12 @@ describe("GET /audio/*", () => {
 
 describe("GET /api/rooms/:roomCode", () => {
   test("存在・小文字・不正なコード・終了済みを区別し、参加枠を取らない", async () => {
-    const roomCode = await createRoom();
+    const { roomCode, screenToken } = await createRoom();
     const response = await getRoom(roomCode.toLowerCase());
     expect(response.status).toBe(204);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect((await getRoom("INVALID")).status).toBe(404);
-    const screen = new Client(roomCode, "screen");
+    const screen = Client.screen(roomCode, screenToken);
     expect(await screen.next()).toEqual({ type: "room", roomCode, joints: [] });
     await screen.send(JSON.stringify({ type: "close-room" }));
     expect(await screen.next()).toEqual({ type: "room-closed" });
@@ -90,7 +92,7 @@ describe("GET /api/rooms/:roomCode", () => {
   });
 
   test("同じ IP から続けて呼ぶと、429（too-many-requests）で断る", async () => {
-    const roomCode = await createRoom();
+    const { roomCode } = await createRoom();
     const ip = crypto.randomUUID();
     let response: Response | undefined;
     // ローカルでは時計の区切りで数え直すので、上限の2倍より1回多く試す
@@ -108,20 +110,20 @@ describe("GET /api/rooms/:roomCode", () => {
 
 describe("GET /api/rooms/:roomCode/ws", () => {
   test("Upgrade のヘッダーが無ければ 426 を返す", async () => {
-    const roomCode = await createRoom();
+    const { roomCode } = await createRoom();
     const response = await fetch(new URL(`/api/rooms/${roomCode}/ws?role=phone`, serverUrl));
     expect(response.status).toBe(426);
   });
 
   // 開発サーバーは 101 以外を返すと、ステータスを返さずに接続を切るので、つながらないことだけを確かめる
   test("role が無ければ、つながらない", async () => {
-    const roomCode = await createRoom();
+    const { roomCode } = await createRoom();
     const client = new Client(roomCode);
     expect(await client.opened).toBe(false);
   });
 
   test("role が screen・phone のどちらでもなければ、つながらない", async () => {
-    const roomCode = await createRoom();
+    const { roomCode } = await createRoom();
     const client = new Client(roomCode, "admin");
     expect(await client.opened).toBe(false);
   });
@@ -147,15 +149,48 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   });
 
   test("スクリーンがつなぐと、room が届く", async () => {
-    const roomCode = await createRoom();
-    const screen = new Client(roomCode, "screen");
+    const { roomCode, screenToken } = await createRoom();
+    const screen = Client.screen(roomCode, screenToken);
     expect(await screen.next()).toEqual({ type: "room", roomCode, joints: [] });
     await screen.close();
   });
 
+  test.each([
+    { type: "close-room" },
+    { type: "auth", token: "wrong-token" },
+    { type: "auth", token: 123 },
+  ])("最初のメッセージ %j で照合できないスクリーンを断る", async (firstMessage) => {
+    const { roomCode, screenToken } = await createRoom();
+    const screen = Client.screen(roomCode, screenToken);
+    expect(await screen.next()).toEqual({ type: "room", roomCode, joints: [] });
+
+    const pendingScreen = new Client(roomCode, "screen");
+    expect(await pendingScreen.opened).toBe(true);
+    const phone = new Client(roomCode, "phone");
+    expect(await phone.next()).toEqual({ type: "joined", joint: "rightHip" });
+    expect(await screen.next()).toEqual({ type: "room", roomCode, joints: ["rightHip"] });
+
+    // 照合の結果が返る前に次のメッセージを送っても、ルームを終了できない
+    await Promise.all([
+      pendingScreen.send(JSON.stringify(firstMessage)),
+      pendingScreen.send(JSON.stringify({ type: "close-room" })),
+    ]);
+    expect(await pendingScreen.next()).toEqual({ type: "rejected", reason: "not-owner" });
+    expect(await pendingScreen.closed).toBe(4001);
+    expect(pendingScreen.pending).toBe(0);
+
+    const secondPhone = new Client(roomCode, "phone");
+    expect(await secondPhone.next()).toEqual({ type: "joined", joint: "leftHip" });
+    expect(await screen.next()).toEqual({
+      type: "room",
+      roomCode,
+      joints: ["rightHip", "leftHip"],
+    });
+  });
+
   test("スマホには、つないだ順に rightHip・leftHip・rightKnee・leftKnee を割り当てる", async () => {
-    const roomCode = await createRoom();
-    const screen = new Client(roomCode, "screen");
+    const { roomCode, screenToken } = await createRoom();
+    const screen = Client.screen(roomCode, screenToken);
     await screen.next();
     const expected = ["rightHip", "leftHip", "rightKnee", "leftKnee"];
     const phones: Client[] = [];
@@ -181,7 +216,7 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   });
 
   test("ルームコードは小文字でも受け付ける", async () => {
-    const roomCode = await createRoom();
+    const { roomCode } = await createRoom();
     const phone = new Client(roomCode.toLowerCase(), "phone");
     expect(await phone.next()).toEqual({ type: "joined", joint: "rightHip" });
     expect(await phone.next()).toEqual({ type: "room", roomCode, joints: ["rightHip"] });
@@ -189,8 +224,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   });
 
   test("5台目のスマホは、閉じずに参加列に並べ、queued（full）を送る", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken);
     const fifth = new Client(roomCode, "phone");
     expect(await fifth.next()).toEqual({ type: "queued", reason: "full" });
     // 並んだスマホは席に入っていないので、room は変わらない
@@ -214,8 +249,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   });
 
   test("スマホの tilt を、担当の関節を付けてスクリーンに送る。別の関節が書かれていても上書きする", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken);
     // phones[2] の担当は rightKnee
     await phones[2]!.send(JSON.stringify({ type: "tilt", seq: 1, angle: 10, joint: "leftHip" }));
     expect(await screen.next()).toEqual({ type: "tilt", seq: 1, angle: 10, joint: "rightKnee" });
@@ -223,8 +258,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   });
 
   test("形の正しくないメッセージは捨てる", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken);
     const phone = phones[0]!;
     for (const data of [
       "not json",
@@ -244,8 +279,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   test.each(["start", "retry", "ready"])(
     "スマホの %s は担当の関節を付けてスクリーンに送る",
     async (type) => {
-      const roomCode = await createRoom();
-      const { screen, phones } = await fillRoom(roomCode);
+      const { roomCode, screenToken } = await createRoom();
+      const { screen, phones } = await fillRoom(roomCode, screenToken);
       await phones[0]!.send(JSON.stringify({ type }));
       expect(await screen.next()).toEqual({ type, joint: "rightHip" });
       await phones[2]!.send(JSON.stringify({ type, joint: "leftHip" }));
@@ -255,8 +290,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   );
 
   test("スマホのチーム名は正規化して担当の関節を付け、11文字なら捨てる", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken);
     await phones[2]!.send(JSON.stringify({ type: "set-team-name", name: "あ".repeat(11) }));
     await phones[2]!.send(
       JSON.stringify({ type: "set-team-name", name: "ＡＢＣ", joint: "leftHip" }),
@@ -280,8 +315,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
     { type: "phase", phase: "playing", mode: "normal", input: "tilt" },
     { type: "phase", phase: "result", result: { outcome: "fell", distanceM: 1 } },
   ])("$phase の間はスマホのチーム名を捨てる", async (phase) => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken);
     const phone = phones[3]!;
     await phone.next(); // room
     await screen.send(JSON.stringify(phase));
@@ -293,8 +328,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   });
 
   test("チーム名を全員に送り、あとから参加したスマホにも room の前に最後の名前を送る", async () => {
-    const roomCode = await createRoom();
-    const screen = new Client(roomCode, "screen");
+    const { roomCode, screenToken } = await createRoom();
+    const screen = Client.screen(roomCode, screenToken);
     await screen.next(); // room
     const phones = [];
     for (let i = 0; i < 3; i++) {
@@ -331,8 +366,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   });
 
   test("スクリーンが送った start、retry、ready と、スマホが送った howto は捨てる", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken);
     const phone = phones[3]!;
     await phone.next(); // room
     await screen.send(JSON.stringify({ type: "start", joint: "leftKnee" }));
@@ -352,8 +387,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   });
 
   test("スクリーンの howto は開いているスマホ全員に届く", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken);
     const howto = { type: "howto", ready: [] };
     await screen.send(JSON.stringify(howto));
     for (const [i, phone] of phones.entries()) {
@@ -368,8 +403,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   test.each([false, true])(
     "遊び方の間に接続すると順に状態が届く (保存済み phase: %s)",
     async (withPhase) => {
-      const roomCode = await createRoom();
-      const screen = new Client(roomCode, "screen");
+      const { roomCode, screenToken } = await createRoom();
+      const screen = Client.screen(roomCode, screenToken);
       await screen.next();
       const first = new Client(roomCode, "phone");
       await first.next(); // joined
@@ -396,8 +431,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   );
 
   test("同じ client には最後の howto が届き、phase の後は howto が届かない", async () => {
-    const roomCode = await createRoom();
-    const screen = new Client(roomCode, "screen");
+    const { roomCode, screenToken } = await createRoom();
+    const screen = Client.screen(roomCode, screenToken);
     await screen.next(); // 接続時の room
     const phone = new Client(roomCode, "phone", "a");
     const joined = { type: "joined", joint: "rightHip" };
@@ -427,8 +462,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   });
 
   test("遊び方の間に新しいスマホが空いた関節に入ると、前の人の準備OK を外し、スクリーンにも知らせる", async () => {
-    const roomCode = await createRoom();
-    const screen = new Client(roomCode, "screen");
+    const { roomCode, screenToken } = await createRoom();
+    const screen = Client.screen(roomCode, screenToken);
     await screen.next(); // room
     const first = new Client(roomCode, "phone"); // client が無いので、切れるとすぐ関節が空く
     await first.next(); // joined
@@ -452,8 +487,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   });
 
   test("スマホが切れると関節を空け、room を送り直す。次のスマホは空いた関節に入る", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken);
     await phones[1]!.close(); // leftHip
     const room = { type: "room", roomCode, joints: ["rightHip", "rightKnee", "leftKnee"] };
     expect(await screen.next()).toEqual(room);
@@ -469,9 +504,9 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   });
 
   test("スクリーンがつなぎ直すと、新しい接続に room を送り、tilt は新しい接続にだけ送る", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode);
-    const screen2 = new Client(roomCode, "screen");
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken);
+    const screen2 = Client.screen(roomCode, screenToken);
     expect(await screen2.next()).toEqual({
       type: "room",
       roomCode,
@@ -490,10 +525,10 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   // 開発サーバー（@cloudflare/vite-plugin）では、Durable Object が Hibernation の接続を閉じても、
   // クライアントに close が届かない。本番で確かめるまで飛ばす
   test.skip("スクリーンがつなぎ直すと、古い接続を 4000 で閉じる", async () => {
-    const roomCode = await createRoom();
-    const screen = new Client(roomCode, "screen");
+    const { roomCode, screenToken } = await createRoom();
+    const screen = Client.screen(roomCode, screenToken);
     await screen.next();
-    const screen2 = new Client(roomCode, "screen");
+    const screen2 = Client.screen(roomCode, screenToken);
     await screen2.next();
     expect(await screen.closed).toBe(4000);
     await screen2.close();
@@ -503,8 +538,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
     { phase: "lobby", nextId: "new-phone" },
     { phase: "result", nextId: "a" },
   ])("$phase で抜けた席には $nextId がすぐ入れる", async ({ phase, nextId }) => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode, ["a", "b", "c", "d"]);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken, ["a", "b", "c", "d"]);
     const leaving = phones[0]!;
     const remaining = phones[1]!;
     for (const [phone, count] of [
@@ -551,8 +586,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
   });
 
   test("leave を送ってすぐ閉じても、予約せずに席を空ける", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode, ["a", "b", "c", "d"]);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken, ["a", "b", "c", "d"]);
     await phones[0]!.send(JSON.stringify({ type: "leave" }));
     phones[0]!.dispose();
     expect(await screen.next()).toEqual({
@@ -569,8 +604,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
     const allJoints = ["rightHip", "leftHip", "rightKnee", "leftKnee"];
 
     test("予約している関節は、ほかのスマホに渡さない", async () => {
-      const roomCode = await createRoom();
-      const screen = new Client(roomCode, "screen");
+      const { roomCode, screenToken } = await createRoom();
+      const screen = Client.screen(roomCode, screenToken);
       await screen.next();
       const a = new Client(roomCode, "phone", "a");
       expect(await a.next()).toEqual({ type: "joined", joint: "rightHip" });
@@ -595,8 +630,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
     });
 
     test("同じ ID の接続がまだ開いているうちにつなぎ直すと、新しい接続に置き換え、関節は room から抜けない", async () => {
-      const roomCode = await createRoom();
-      const { screen, phones } = await fillRoom(roomCode, ["a", "b", "c", "d"]);
+      const { roomCode, screenToken } = await createRoom();
+      const { screen, phones } = await fillRoom(roomCode, screenToken, ["a", "b", "c", "d"]);
       const again = new Client(roomCode, "phone", "c");
       expect(await again.next()).toEqual({ type: "joined", joint: "rightKnee" });
       expect(await again.next()).toEqual({ type: "room", roomCode, joints: allJoints });
@@ -613,8 +648,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
     });
 
     test("プレイ中でも、予約か開いた接続のある ID のスマホには関節を返す。ほかのスマホは queued（playing）で並べる", async () => {
-      const roomCode = await createRoom();
-      const { screen, phones } = await fillRoom(roomCode, ["a", "b", "c", "d"]);
+      const { roomCode, screenToken } = await createRoom();
+      const { screen, phones } = await fillRoom(roomCode, screenToken, ["a", "b", "c", "d"]);
       const playing = { type: "phase", phase: "playing", mode: "normal", input: "tilt" };
       await screen.send(JSON.stringify(playing));
       for (const phone of phones) {
@@ -646,8 +681,8 @@ describe("GET /api/rooms/:roomCode/ws", () => {
     });
 
     test("スマホが戻ったときはカウントダウンの残り時間を送り、開始後は playing だけを送る", async () => {
-      const roomCode = await createRoom();
-      const screen = new Client(roomCode, "screen");
+      const { roomCode, screenToken } = await createRoom();
+      const screen = Client.screen(roomCode, screenToken);
       await screen.next(); // room
       const phone = new Client(roomCode, "phone", "a");
       await phone.next(); // joined
@@ -685,7 +720,7 @@ describe("GET /api/rooms/:roomCode/ws", () => {
       expect(await afterGo.next()).toEqual({ type: "joined", joint: "rightHip" });
       expect(await afterGo.next()).toEqual(playing);
 
-      const returnedScreen = new Client(roomCode, "screen");
+      const returnedScreen = Client.screen(roomCode, screenToken);
       await returnedScreen.next(); // room
       expect(await returnedScreen.next()).toEqual(phase);
       await closeAll([screen, phone, returned, afterGo, returnedScreen]);
@@ -707,8 +742,8 @@ describe("参加列", () => {
   }
 
   test("席が空くと、並んだ順に同じ接続へ joined を送る", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode, ["a", "b", "c", "d"]);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken, ["a", "b", "c", "d"]);
     const first = new Client(roomCode, "phone", "q1");
     expect(await first.next()).toEqual({ type: "queued", reason: "full" });
     const second = new Client(roomCode, "phone", "q2");
@@ -735,8 +770,8 @@ describe("参加列", () => {
   });
 
   test("プレイ中は席が空いても渡さず、結果になったら渡す。残ったスマホには理由を送り直す", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode, ["a", "b", "c", "d"]);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken, ["a", "b", "c", "d"]);
     await screen.send(JSON.stringify(playing));
     const first = new Client(roomCode, "phone", "q1");
     expect(await first.next()).toEqual({ type: "queued", reason: "playing" });
@@ -760,8 +795,8 @@ describe("参加列", () => {
   });
 
   test("切れたスマホは、同じ ID で戻れば列の元の位置に戻る。戻るまでのあいだに空いた席は、次のスマホに渡す", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode, ["a", "b", "c", "d"]);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken, ["a", "b", "c", "d"]);
     const first = new Client(roomCode, "phone", "q1");
     expect(await first.next()).toEqual({ type: "queued", reason: "full" });
     const second = new Client(roomCode, "phone", "q2");
@@ -786,8 +821,8 @@ describe("参加列", () => {
   });
 
   test("同じ ID で別のタブから並ぶと、前の接続を置き換えて列の位置を引き継ぐ", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode, ["a", "b", "c", "d"]);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken, ["a", "b", "c", "d"]);
     const first = new Client(roomCode, "phone", "q1");
     expect(await first.next()).toEqual({ type: "queued", reason: "full" });
     const second = new Client(roomCode, "phone", "q2");
@@ -807,8 +842,8 @@ describe("参加列", () => {
   });
 
   test("並んだスマホの leave は、列から外して left を送り、位置を予約しない", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode, ["a", "b", "c", "d"]);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken, ["a", "b", "c", "d"]);
     const first = new Client(roomCode, "phone", "q1");
     expect(await first.next()).toEqual({ type: "queued", reason: "full" });
     const second = new Client(roomCode, "phone", "q2");
@@ -826,8 +861,8 @@ describe("参加列", () => {
   });
 
   test("並んでいるあいだは team-name を送らず、席に入ったときに保持しているものを送る", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken);
     const fifth = new Client(roomCode, "phone");
     expect(await fifth.next()).toEqual({ type: "queued", reason: "full" });
     const teamName = { type: "team-name", name: "ふにゃ組" };
@@ -842,8 +877,8 @@ describe("参加列", () => {
   });
 
   test("並んだスマホが送った tilt・start・ready は捨てる", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken);
     const fifth = new Client(roomCode, "phone");
     expect(await fifth.next()).toEqual({ type: "queued", reason: "full" });
     for (const type of ["start", "retry", "ready"]) await fifth.send(JSON.stringify({ type }));
@@ -863,8 +898,8 @@ describe("野次専門", () => {
     }
   }
   test("spectator=1 でつなぐと spectating が届き、席が空いていても関節を受け取らない", async () => {
-    const roomCode = await createRoom();
-    const screen = new Client(roomCode, "screen");
+    const { roomCode, screenToken } = await createRoom();
+    const screen = Client.screen(roomCode, screenToken);
     await screen.next();
     const watcher = new SpectatorClient(roomCode, "w");
     expect(await watcher.next()).toEqual({ type: "spectating" });
@@ -881,8 +916,8 @@ describe("野次専門", () => {
   });
 
   test("参加列の spectate で野次専門になり、席が空いても渡さない。join-queue で列の後ろにつく", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode, ["a", "b", "c", "d"]);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken, ["a", "b", "c", "d"]);
     const first = new Client(roomCode, "phone", "q1");
     expect(await first.next()).toEqual({ type: "queued", reason: "full" });
     const second = new Client(roomCode, "phone", "q2");
@@ -905,8 +940,8 @@ describe("野次専門", () => {
   });
 
   test("席が空いているときに join-queue を送ると、すぐ席に入る", async () => {
-    const roomCode = await createRoom();
-    const screen = new Client(roomCode, "screen");
+    const { roomCode, screenToken } = await createRoom();
+    const screen = Client.screen(roomCode, screenToken);
     await screen.next();
     const watcher = new SpectatorClient(roomCode, "w");
     expect(await watcher.next()).toEqual({ type: "spectating" });
@@ -916,8 +951,8 @@ describe("野次専門", () => {
   });
 
   test("同じ ID で野次専門としてつなぐと、席を持つ接続を置き換えて、席を予約せずに空ける", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode, ["a", "b", "c", "d"]);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken, ["a", "b", "c", "d"]);
     const queued = new Client(roomCode, "phone", "q1");
     expect(await queued.next()).toEqual({ type: "queued", reason: "full" });
     const watcher = new SpectatorClient(roomCode, "b");
@@ -929,8 +964,8 @@ describe("野次専門", () => {
   });
 
   test("野次専門の leave は left を送って閉じ、ほかのメッセージは捨てる", async () => {
-    const roomCode = await createRoom();
-    const screen = new Client(roomCode, "screen");
+    const { roomCode, screenToken } = await createRoom();
+    const screen = Client.screen(roomCode, screenToken);
     await screen.next();
     const watcher = new SpectatorClient(roomCode);
     expect(await watcher.next()).toEqual({ type: "spectating" });
@@ -970,8 +1005,8 @@ describe("野次のスタンプ", () => {
   }
 
   test("列と野次専門にも phase を送り、プレイ中だけスタンプをスクリーンに中継する", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken);
     const queued = new Client(roomCode, "phone", "q1");
     expect(await queued.next()).toEqual({ type: "queued", reason: "full" });
     const watcher = new SpectatorClient(roomCode, "w");
@@ -1004,8 +1039,8 @@ describe("野次のスタンプ", () => {
   });
 
   test("カウントダウンのあいだは捨て、あとから来た野次専門には残りを計算し直した phase を送る", async () => {
-    const roomCode = await createRoom();
-    const screen = new Client(roomCode, "screen");
+    const { roomCode, screenToken } = await createRoom();
+    const screen = Client.screen(roomCode, screenToken);
     await screen.next();
     const countdown = { kind: "count", durationMs: 3000, remainingMs: 1500, delayMs: {} };
     await screen.send(JSON.stringify({ ...playing, countdown }));
@@ -1037,8 +1072,8 @@ describe("野次の玉", () => {
   }
 
   test("玉ありのプレイ中だけ、列と野次専門の玉をスクリーンに中継する", async () => {
-    const roomCode = await createRoom();
-    const { screen, phones } = await fillRoom(roomCode);
+    const { roomCode, screenToken } = await createRoom();
+    const { screen, phones } = await fillRoom(roomCode, screenToken);
     const queued = new Client(roomCode, "phone", "q1");
     expect(await queued.next()).toEqual({ type: "queued", reason: "full" });
     const watcher = new Client(roomCode, "phone", "w", true);
@@ -1067,8 +1102,8 @@ describe("野次の玉", () => {
   });
 
   test("カウントダウンのあいだは捨て、あとから来た野次専門にも玉ありを送る", async () => {
-    const roomCode = await createRoom();
-    const screen = new Client(roomCode, "screen");
+    const { roomCode, screenToken } = await createRoom();
+    const screen = Client.screen(roomCode, screenToken);
     await screen.next();
     const countdown = { kind: "count", durationMs: 3000, remainingMs: 1500, delayMs: {} };
     await screen.send(JSON.stringify({ ...playing, balls: true, countdown }));
@@ -1083,8 +1118,11 @@ describe("野次の玉", () => {
 });
 
 test("スクリーンがルームを閉じると全員に終了が届き、旧コードではスクリーンもスマホも入れない", async () => {
-  const roomCode = await createRoom();
-  const { screen, phones } = await fillRoom(roomCode, ["reset-test-a", "reset-test-b"]);
+  const { roomCode, screenToken } = await createRoom();
+  const { screen, phones } = await fillRoom(roomCode, screenToken, [
+    "reset-test-a",
+    "reset-test-b",
+  ]);
   // スマホから同じ命令を送っても、ルームは閉じられない。
   await phones[0]!.send(JSON.stringify({ type: "close-room" }));
   await phones[0]!.send(JSON.stringify({ type: "tilt", seq: 1, angle: 30 }));

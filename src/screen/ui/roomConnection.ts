@@ -16,6 +16,7 @@ export interface PreparedScreen {
 
 export function prepareScreen(
   roomCode: string,
+  screenToken: string,
   signal: AbortSignal,
   transport?: ClientOptions["transport"],
 ): Promise<PreparedScreen> {
@@ -82,7 +83,7 @@ export function prepareScreen(
           }
         },
       },
-      { baseUrl: location.href, transport },
+      { baseUrl: location.href, screenToken, transport },
     );
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) abort();

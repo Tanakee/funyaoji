@@ -51,21 +51,24 @@ class Inbox<T> {
   }
 }
 
-async function createRoom(): Promise<string> {
+async function createRoom(): Promise<CreateRoomResponse> {
   // IP ごとの回数の上限（1分に10回）に当たらないように、呼ぶたびに別の IP にする
   const response = await fetch(new URL("/api/rooms", serverUrl), {
     method: "POST",
     headers: { "cf-connecting-ip": crypto.randomUUID() },
   });
   expect(response.status).toBe(200);
-  const { roomCode } = (await response.json()) as CreateRoomResponse;
-  return roomCode;
+  return (await response.json()) as CreateRoomResponse;
 }
 
 test("スクリーンがスマホの tilt を受け取り、小さいシーケンス番号のものは捨てる", async () => {
-  const roomCode = await createRoom();
+  const { roomCode, screenToken } = await createRoom();
   const screenInbox = new Inbox<ScreenReceived>();
-  const screen = connectScreen(roomCode, { onMessage: screenInbox.push }, { baseUrl: serverUrl });
+  const screen = connectScreen(
+    roomCode,
+    { onMessage: screenInbox.push },
+    { baseUrl: serverUrl, screenToken },
+  );
   openConnections.add(screen);
   expect(await screenInbox.next()).toEqual({ type: "room", roomCode, joints: [] });
 
@@ -83,9 +86,13 @@ test("スクリーンがスマホの tilt を受け取り、小さいシーケ�
 });
 
 test("スマホが抜けた関節に次のスマホが入ると、シーケンス番号 0 から受け取る", async () => {
-  const roomCode = await createRoom();
+  const { roomCode, screenToken } = await createRoom();
   const screenInbox = new Inbox<ScreenReceived>();
-  const screen = connectScreen(roomCode, { onMessage: screenInbox.push }, { baseUrl: serverUrl });
+  const screen = connectScreen(
+    roomCode,
+    { onMessage: screenInbox.push },
+    { baseUrl: serverUrl, screenToken },
+  );
   openConnections.add(screen);
   expect(await screenInbox.next()).toEqual({ type: "room", roomCode, joints: [] });
 
@@ -115,13 +122,13 @@ test("スマホが抜けた関節に次のスマホが入ると、シーケン�
 });
 
 test("スクリーンが ping を送り、スマホが自動で返した pong から関節ごとの遅延を出す", async () => {
-  const roomCode = await createRoom();
+  const { roomCode, screenToken } = await createRoom();
   const screenInbox = new Inbox<ScreenReceived>();
   const latencyInbox = new Inbox<Partial<Record<string, Latency>>>();
   const screen = connectScreen(
     roomCode,
     { onMessage: screenInbox.push, onLatency: latencyInbox.push },
-    { baseUrl: serverUrl },
+    { baseUrl: serverUrl, screenToken },
   );
   openConnections.add(screen);
   expect(await screenInbox.next()).toEqual({ type: "room", roomCode, joints: [] });
@@ -137,7 +144,7 @@ test("スクリーンが ping を送り、スマホが自動で返した pong �
 });
 
 test("pong が返ったら、次の ping を待たずに遅延を渡す", async () => {
-  const roomCode = await createRoom();
+  const { roomCode, screenToken } = await createRoom();
   const screenInbox = new Inbox<ScreenReceived>();
   const reports: { at: number; latency: Partial<Record<string, Latency>> }[] = [];
   const screen = connectScreen(
@@ -146,7 +153,7 @@ test("pong が返ったら、次の ping を待たずに遅延を渡す", async 
       onMessage: screenInbox.push,
       onLatency: (latency) => reports.push({ at: performance.now(), latency }),
     },
-    { baseUrl: serverUrl },
+    { baseUrl: serverUrl, screenToken },
   );
   openConnections.add(screen);
   expect(await screenInbox.next()).toEqual({ type: "room", roomCode, joints: [] });

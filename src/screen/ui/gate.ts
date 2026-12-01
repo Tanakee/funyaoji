@@ -60,6 +60,7 @@ function closedReason(view: ScreenView, code: number, rejected: string | undefin
   if (view.recreation.status === "failed") return view.recreation.message;
   if (code === REPLACED_CODE) return "別のスクリーンに切り替わりました";
   if (rejected === "no-room") return "このルームはもうありません";
+  if (rejected === "not-owner") return "このルームには、ルームを作った画面しかつなげません";
   return MAYBE_NETWORK;
 }
 

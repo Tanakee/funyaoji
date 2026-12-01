@@ -57,7 +57,7 @@ const NORMAL_CLOSURE = 1000;
 /** サーバーが、新しいスクリーンに置き換えて閉じたときの close コード */
 const REPLACED = 4000;
 /** これで断られたら、つなぎ直しても入れない。いまサーバーが断る理由はこれだけ */
-const FINAL_REJECTIONS: readonly RejectedMessage["reason"][] = ["no-room"];
+const FINAL_REJECTIONS: readonly RejectedMessage["reason"][] = ["no-room", "not-owner"];
 
 /** ブラウザの document のうち、使うところだけ。Node.js（scripts/fake-phone.ts）には無い */
 interface Page {
@@ -123,7 +123,7 @@ export function connect<Receive extends { type: string }, Send>(
     setState({ status: "closed", code, reason });
   };
 
-  /** いまのトランスポートを捨てる。no-room で断られたかルームが終了したときは、つなぎ直さない */
+  /** いまのトランスポートを捨てる。つなぎ直しても入れないときは終了する */
   const dropAndReconnect = () => {
     generation++;
     clearInterval(heartbeat);

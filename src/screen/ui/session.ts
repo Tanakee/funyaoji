@@ -796,10 +796,10 @@ export class ScreenSession {
   }
 
   private async openRoom(): Promise<void> {
-    let roomCode: string;
+    let created: Awaited<ReturnType<typeof createRoom>>;
     try {
       this.usage.record("http", Date.now(), 2);
-      roomCode = await createRoom(this.lifetime.signal);
+      created = await createRoom(this.lifetime.signal);
     } catch (error) {
       if (this.disposed) return;
       this.update({
@@ -812,10 +812,12 @@ export class ScreenSession {
       return;
     }
     if (this.disposed) return;
+    const { roomCode, screenToken } = created;
     this.update({ room: { status: "ready", roomCode, connection: { status: "connecting" } } });
     const generation = ++this.roomGeneration;
     this.connection = connectScreen(roomCode, this.roomHandlers(generation), {
       baseUrl: location.href,
+      screenToken,
       transport: this.transport,
     });
   }
@@ -875,9 +877,9 @@ export class ScreenSession {
     let prepared: Awaited<ReturnType<typeof prepareScreen>> | undefined;
     try {
       this.usage.record("http", Date.now(), 2);
-      const roomCode = await createRoom(this.lifetime.signal);
+      const { roomCode, screenToken } = await createRoom(this.lifetime.signal);
       if (this.disposed) return;
-      prepared = await prepareScreen(roomCode, this.lifetime.signal, this.transport);
+      prepared = await prepareScreen(roomCode, screenToken, this.lifetime.signal, this.transport);
       if (this.disposed) {
         prepared.discard();
         return;

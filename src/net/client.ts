@@ -4,6 +4,7 @@ import {
   ScreenToServerMessage,
   ServerToPhoneMessage,
   ServerToScreenMessage,
+  type AuthMessage,
   type HeartbeatMessage,
   type Joint,
   type PingMessage,
@@ -22,8 +23,8 @@ export type Role = "screen" | "phone";
 
 /** スクリーンが受け取るメッセージ。ハートビートの返事と pong は接続が受け取るので含まない */
 export type ScreenReceived = Exclude<ServerToScreenMessage, HeartbeatMessage | RelayedPongMessage>;
-/** スクリーンが送るメッセージ。ハートビートは接続が送るので含まない */
-export type ScreenSent = Exclude<ScreenToServerMessage, HeartbeatMessage>;
+/** スクリーンが送るメッセージ。ハートビートと auth は接続が送るので含まない */
+export type ScreenSent = Exclude<ScreenToServerMessage, HeartbeatMessage | AuthMessage>;
 /** スマホが受け取るメッセージ。ハートビートの返事と ping は接続が受け取るので含まない */
 export type PhoneReceived = Exclude<ServerToPhoneMessage, HeartbeatMessage | PingMessage>;
 /** スマホが送るメッセージ。ハートビートは接続が送るので含まない */
@@ -47,6 +48,10 @@ export interface ClientOptions {
   baseUrl: string | URL;
   /** トランスポートを差し替える。省くと WebSocket */
   transport?: (url: URL) => OpenTransport;
+}
+
+export interface ScreenOptions extends ClientOptions {
+  screenToken: string;
 }
 
 export interface PhoneOptions extends ClientOptions {
@@ -90,7 +95,7 @@ export function roomSocketUrl(
 export function connectScreen(
   roomCode: string,
   handlers: ScreenHandlers,
-  options: ClientOptions,
+  options: ScreenOptions,
 ): Connection<ScreenSent> {
   let tilts = new TiltSequencer();
   const latency = new LatencyTracker();
@@ -107,7 +112,7 @@ export function connectScreen(
     }
   };
 
-  const connection = connect<ServerToScreenMessage, ScreenSent>({
+  const connection = connect<ServerToScreenMessage, ScreenSent | AuthMessage>({
     open: openTransport(roomCode, "screen", options),
     schema: ServerToScreenMessage,
     onMessage(message) {
@@ -130,6 +135,8 @@ export function connectScreen(
       clearInterval(pinger);
       pinger = undefined;
       if (state.status === "open") {
+        // 呼び出し元が open を受けて送るメッセージより先に届ける
+        connection.send({ type: "auth", token: options.screenToken });
         tilts = new TiltSequencer();
         // 前の接続の計測と ping は全部忘れる。関節は、つないだときに届く room で知る
         latency.reset();
