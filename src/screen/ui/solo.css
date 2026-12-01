@@ -1498,6 +1498,22 @@
 
   .solo-result:has(.solo-ranking) .solo-result-side {
     max-height: 100%;
+    min-height: 0;
+  }
+
+  /* 結果も、ランキングの札を段の高さまで伸ばし、入らない行だけを札の中で送る */
+  .solo-result-side > * {
+    flex: none;
+  }
+
+  .solo-result-side .solo-ranking {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+
+  .solo-result-side .solo-ranking .result-board-rows {
+    min-height: 0;
+    max-height: none;
   }
 
   .solo-result:has(.solo-ranking) .solo-actions {
@@ -1563,10 +1579,6 @@
   .solo-lobby--b .solo-guide,
   .solo-lobby-side .solo-ranking {
     padding: 4px 8px;
-  }
-
-  .solo-result .solo-ranking .result-board-rows {
-    max-height: 28dvh;
   }
 }
 
