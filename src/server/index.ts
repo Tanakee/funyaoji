@@ -25,6 +25,7 @@ import {
   ROOM_CODE_LENGTH,
 } from "../shared/room.ts";
 
+import { ogTrial } from "./og-trial.ts";
 import { RANKING_OBJECT_NAME } from "./ranking.ts";
 import { importSoloPlayKey, signSoloPlay, verifySoloPlay } from "./solo-ranking.ts";
 
@@ -66,6 +67,8 @@ app.get("/audio/*", async (c) => {
   const response = key && (await serveAudio(c.env.AUDIO, key, c.req.raw));
   return response || c.notFound();
 });
+
+app.route("/api/og-trial", ogTrial);
 
 app.post("/api/rooms", async (c) => {
   const rejected = await rejectRoomCreation(c);
