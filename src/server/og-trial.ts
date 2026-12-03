@@ -2,6 +2,8 @@
 // プレビュー（本番と同じ Cloudflare の無料プラン）で動かし、CPU 時間と Error 1102（CPU の上限）が出るかを測る。
 //   GET /api/og-trial/takumi/<タイムのミリ秒>?format=png|jpeg … Takumi（wasm）が、HTML を Worker の中で画像にする
 //   GET /api/og-trial/images/<タイムのミリ秒>?format=png|jpeg … Images の binding が、背景の画像にタイムの文字を重ねる
+//   GET /api/og-trial/share/<タイムのミリ秒>?via=takumi|images … og:image が上のどちらかを指すページ。Discord や X に
+//     貼って、カードにタイムが出るかを見る。人が開いたら /solo へ移る
 // 背景は #309 の solo-goal の「??.??」を消した画像（public/og-trial/bg.png）。測るために、どちらもキャッシュしない
 import { initSync, Renderer } from "@takumi-rs/wasm";
 // workerd では、コンパイル済みの WebAssembly.Module を返す（Worker は実行中に wasm をコンパイルできない）
@@ -77,6 +79,35 @@ ogTrial.get("/images/:time", async (c) => {
     .draw(text, { left: TIME_BOX.left + 12, top: TIME_BOX.top + 6 })
     .output(jpeg ? { format: "image/jpeg", quality: 85 } : { format: "image/png" });
   return result.response({ headers: { "Cache-Control": "no-store" } });
+});
+
+ogTrial.get("/share/:time", (c) => {
+  const timeMs = parseTime(c.req.param("time"));
+  if (timeMs === undefined) return c.notFound();
+  const via = c.req.query("via") === "images" ? "images" : "takumi";
+  const url = new URL(c.req.url);
+  // タイムは整数に限っているので、そのまま HTML に入れてよい
+  const image = `${url.origin}/api/og-trial/${via}/${timeMs}?format=jpeg`;
+  const description = `ひとりでおじさんを操って「10m走・ノーマル」を${formatTime(timeMs)}秒で走りぬきました！あなたは何秒で走らせられる？`;
+  return c.html(`<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<title>ふにゃおじ</title>
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="ふにゃおじ" />
+<meta property="og:title" content="ふにゃおじ" />
+<meta property="og:description" content="${description}" />
+<meta property="og:url" content="${url.origin}${url.pathname}?via=${via}" />
+<meta property="og:image" content="${image}" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:locale" content="ja_JP" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta http-equiv="refresh" content="0;url=/solo" />
+</head>
+<body><a href="/solo">ふにゃおじ</a></body>
+</html>`);
 });
 
 function parseTime(raw: string): number | undefined {
